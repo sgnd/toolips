@@ -16,18 +16,21 @@ There are no accounts, billing gates or feature flags in the CLI.
 ## Grammar
 
 ```
-toolips <noun> <verb> [files...] [flags]
+toolips TYPE [KIND] [AREA] VERB INPUT [flags]
 ```
 
-Nouns: `pdf`, `image`, `tls`, `headers`, `secret`, `ct`, `dns`, `hash`, `jwt`, plus
-`version`, `list`, `guide`.
+Types in this release: `document`, `image`, `file`, `security`, `network`,
+and `agent` for toolips' own setup, plus `list`, `version` and `schema`. The
+verbs come from one closed list. `toolips schema` prints every command; the
+capability table in `internal/cli/table.go` is where they are written.
 
 ## Output
 
-- One JSON envelope on stdout for agents (`contract: 1`).
+- One JSON envelope on stdout for agents (`contract: 2`).
 - Text for humans. Global `-o` is the format (`text|json|auto`).
-- File destinations use `--out` / `--outdir` (never overload `-o`).
-- Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 network.
+- File destinations use `--to` / `--to-dir` (never overload `-o`).
+- Exit codes 0 to 8: ok, local failure, invalid or usage, not found,
+  unreachable, denied, approval needed, timeout, output exists.
 - Write commands honour `--dry-run`.
 
 ## Technical rules

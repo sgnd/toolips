@@ -33,7 +33,7 @@ func Strip(in, out string) (StripResult, error) {
 	case bytes.HasPrefix(data, pngMagic):
 		clean, res, err = stripPNG(data)
 	default:
-		return res, fmt.Errorf("strip works on JPG and PNG only; convert %s first", filepath.Base(in))
+		return res, &UnsupportedError{Msg: fmt.Sprintf("strip works on JPG and PNG only; convert %s first", filepath.Base(in))}
 	}
 	if err != nil {
 		return res, err
@@ -173,3 +173,9 @@ func stripPNG(data []byte) ([]byte, StripResult, error) {
 	}
 	return nil, res, errors.New("broken PNG: no end chunk")
 }
+
+// UnsupportedError means the file is in a format the operation does not
+// handle, as opposed to a file that is damaged.
+type UnsupportedError struct{ Msg string }
+
+func (e *UnsupportedError) Error() string { return e.Msg }

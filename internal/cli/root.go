@@ -2,8 +2,8 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"runtime/debug"
 	"strconv"
@@ -23,6 +23,7 @@ type globalFlags struct {
 	output string
 	pretty bool
 	dryRun bool
+	yes    bool
 }
 
 var g globalFlags
@@ -42,6 +43,7 @@ func executeArgs(args []string) int {
 			Version = bi.Main.Version
 		}
 	}
+	invoked = args
 	out.P.Version = Version
 	out.P.Start = time.Now()
 	if f, ok := outputFormat(os.Getenv("TOOLIPS_OUTPUT")); ok {
@@ -61,13 +63,14 @@ func executeArgs(args []string) int {
 	if cmd != nil {
 		name = commandID(cmd)
 	}
-	if f, ok := outputFormat(outputFlag()); ok {
+	if f, ok := outputFormat(outputFlag(args)); ok {
 		out.P.Format = f
 	}
 	var oe *out.Error
 	if !errors.As(err, &oe) && isUsageErr(err) {
 		err = out.Usage("%s", err.Error())
 	}
+	setHintCommands(cmd)
 	return out.P.Fail(name, err)
 }
 
@@ -82,8 +85,10 @@ func newRoot() *cobra.Command {
 		Long: `One local command line for your PDFs, images, secret scans and TLS
 checks. For you and your AI agent.
 
-Private: pdf, image and secret commands work on local files only and never
-use the network. Only tls, headers, ct and dns connect to the host you name.`,
+Private: document, image, file and security commands work on local files
+only and never use the network. Only network commands connect, and only to
+the target you name.`,
+		Example:       "Start: toolips list",
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -103,25 +108,51 @@ use the network. Only tls, headers, ct and dns connect to the host you name.`,
 			}
 			out.P.Format = f
 			out.P.Pretty = g.pretty || (f == "json" && term.IsTerminal(int(os.Stdout.Fd())))
-			return nil
-		},
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return cmd.Help()
+			setHintCommands(cmd)
+			return guardTier(cmd)
 		},
 	}
 	root.PersistentFlags().StringVarP(&g.output, "output", "o", "auto", "output format: text, json or auto")
 	root.PersistentFlags().BoolVar(&g.pretty, "pretty", false, "pretty-print JSON")
 	root.PersistentFlags().BoolVar(&g.dryRun, "dry-run", false, "show what would change without writing")
+	root.PersistentFlags().BoolVarP(&g.yes, "yes", "y", false, flagDict["yes"].usage)
 
-	root.AddCommand(cmdVersion(), cmdList(), cmdGuide())
-	root.AddCommand(cmdPDF(), cmdImage(), cmdTLS(), cmdHeaders(), cmdSecret(), cmdCT(), cmdDNS(), cmdHash(), cmdJWT(), cmdQR())
+	buildTree(root)
+	// Help is `--help` at each level. There is no `help` command.
+	root.SetHelpCommand(&cobra.Command{Hidden: true})
+	root.SetHelpCommandGroupID("builtins")
+	root.SetUsageTemplate(usageTemplate)
 	root.InitDefaultCompletionCmd()
 	markUsageErrors(root)
 	return root
 }
 
+// usageTemplate is cobra's, with the worked example last: a level lists its
+// commands in groups and ends with one example.
+const usageTemplate = `Usage:{{if .Runnable}}
+  {{.UseLine}}{{end}}{{if .HasAvailableSubCommands}}
+  {{.CommandPath}} COMMAND{{end}}
+{{if .HasAvailableSubCommands}}{{range $group := .Groups}}
+{{.Title}}{{range $.Commands}}{{if (and (eq .GroupID $group.ID) .IsAvailableCommand)}}
+  {{rpad .Name .NamePadding}} {{.Short}}{{end}}{{end}}
+{{end}}{{if not .AllChildCommandsHaveGroup}}
+Other commands:{{range .Commands}}{{if (and (eq .GroupID "") .IsAvailableCommand)}}
+  {{rpad .Name .NamePadding}} {{.Short}}{{end}}{{end}}
+{{end}}{{end}}{{if .HasAvailableLocalFlags}}
+Flags:
+{{.LocalFlags.FlagUsages | trimTrailingWhitespaces}}
+{{end}}{{if .HasAvailableInheritedFlags}}
+Global flags:
+{{.InheritedFlags.FlagUsages | trimTrailingWhitespaces}}
+{{end}}{{if .HasExample}}
+{{if .HasParent}}Example:
+{{end}}{{.Example}}
+{{end}}`
+
 // markUsageErrors makes every argument and flag mistake a USAGE error (exit 2)
-// by type, so it does not depend on cobra's message text.
+// by type, so it does not depend on cobra's message text. A level above the
+// verbs (the root, a type, a kind) shows its help at a terminal and answers
+// USAGE with the choices when its output is piped.
 func markUsageErrors(cmd *cobra.Command) {
 	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return out.Usage("%s", err.Error())
@@ -135,18 +166,43 @@ func markUsageErrors(cmd *cobra.Command) {
 		}
 	}
 	if cmd.HasSubCommands() && cmd.Run == nil && cmd.RunE == nil {
-		// A group such as `pdf`: no args shows help, an unknown verb is USAGE.
 		cmd.Args = cobra.ArbitraryArgs
 		cmd.RunE = func(c *cobra.Command, a []string) error {
 			if len(a) > 0 {
-				return out.Usage("unknown command %q for %q", a[0], c.CommandPath())
+				return unknownCommand(c, a[0])
 			}
-			return c.Help()
+			if term.IsTerminal(int(os.Stdout.Fd())) {
+				return c.Help()
+			}
+			return out.Usage("%s needs a command", c.CommandPath()).
+				WithHint("choose one of: " + strings.Join(childNames(c), ", ") + "; `" + c.CommandPath() + " --help` shows them with an example")
 		}
 	}
 	for _, sub := range cmd.Commands() {
 		markUsageErrors(sub)
 	}
+}
+
+// unknownCommand is the plain "unknown command" answer. It names no new path
+// for a removed name; a close spelling is offered by edit distance only.
+func unknownCommand(c *cobra.Command, name string) error {
+	e := out.Usage("unknown command %q for %q", name, c.CommandPath())
+	e.Hint = "run `" + c.CommandPath() + " --help` to see the commands"
+	c.SuggestionsMinimumDistance = 2
+	if s := c.SuggestionsFor(name); len(s) > 0 {
+		e.Suggestion = s[0]
+	}
+	return e
+}
+
+func childNames(c *cobra.Command) []string {
+	var names []string
+	for _, ch := range c.Commands() {
+		if ch.IsAvailableCommand() {
+			names = append(names, ch.Name())
+		}
+	}
+	return names
 }
 
 func autoFormat() string {
@@ -167,8 +223,7 @@ func outputFormat(s string) (string, bool) {
 	}
 }
 
-func outputFlag() string {
-	args := os.Args[1:]
+func outputFlag(args []string) string {
 	for i := 0; i < len(args) && args[i] != "--"; i++ {
 		a := args[i]
 		switch {
@@ -203,33 +258,76 @@ func commandID(cmd *cobra.Command) string {
 	return strings.Join(parts[1:], ".")
 }
 
+// inputOut puts the input of a command in its result, under the word of the
+// command's type: {"document": ["a.pdf"], ...}. The field holds a list for
+// every command, so its type never changes.
+type inputOut struct {
+	field  string
+	inputs []string
+	data   any
+}
+
+func (r inputOut) MarshalJSON() ([]byte, error) {
+	body, err := marshalNoEscape(r.data)
+	if err != nil {
+		return nil, err
+	}
+	if len(body) < 2 || body[0] != '{' {
+		return body, nil
+	}
+	name, _ := marshalNoEscape(r.field)
+	list, _ := marshalNoEscape(r.inputs)
+	head := append(append(append([]byte("{"), name...), ':'), list...)
+	if string(body) != "{}" {
+		head = append(head, ',')
+	}
+	return append(head, body[1:]...), nil
+}
+
+func marshalNoEscape(v any) ([]byte, error) {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return []byte(strings.TrimSuffix(b.String(), "\n")), nil
+}
+
+// Text shows what the command's own result shows.
+func (r inputOut) Text() string {
+	if t, ok := r.data.(out.Texter); ok {
+		return t.Text()
+	}
+	return ""
+}
+
+func withInput(cmd *cobra.Command, data any) any {
+	field := cmd.Annotations["field"]
+	args := cmd.Flags().Args()
+	if field == "" || len(args) == 0 || data == nil {
+		return data
+	}
+	if _, ok := data.(out.Texter); !ok {
+		return data
+	}
+	return inputOut{field: field, inputs: args, data: data}
+}
+
+func emit(cmd *cobra.Command, data any, soft *out.Error) {
+	out.P.Print(commandID(cmd), withInput(cmd, data), soft)
+}
+
 func done(cmd *cobra.Command, data any) error {
-	out.P.Print(commandID(cmd), data, nil)
+	emit(cmd, data, nil)
 	return exitCode(0)
 }
 
-func writeFlag(cmd *cobra.Command) (outPath, outDir string) {
-	outPath, _ = cmd.Flags().GetString("out")
-	outDir, _ = cmd.Flags().GetString("outdir")
-	return outPath, outDir
-}
-
-func addWriteFlags(cmd *cobra.Command) {
-	cmd.Flags().String("out", "", "output file path")
-	cmd.Flags().String("outdir", "", "output directory for batch writes")
-	cmd.Flags().Bool("force", false, "replace output files that already exist")
-}
-
-// refuseOverwrite stops a write that would replace an existing file, unless
-// --force is set. It runs in --dry-run too, so the plan shows the stop.
-func refuseOverwrite(cmd *cobra.Command, path string) error {
-	if force, _ := cmd.Flags().GetBool("force"); force {
-		return nil
-	}
-	if _, err := os.Lstat(path); err == nil {
-		return out.Errf(out.ExitError, "EXISTS", "pass --force to replace it, or choose another --out", "%s already exists", path)
-	}
-	return nil
+// softFail prints a result that carries data and an error, and exits with
+// the error's code.
+func softFail(cmd *cobra.Command, data any, e *out.Error) error {
+	emit(cmd, data, e)
+	return exitCode(e.Exit)
 }
 
 func fileResultText(paths []string) string {
@@ -238,7 +336,7 @@ func fileResultText(paths []string) string {
 	}
 	var b strings.Builder
 	for _, p := range paths {
-		fmt.Fprintf(&b, "%s\n", out.SafeText(p))
+		b.WriteString(out.SafeText(p) + "\n")
 	}
 	return b.String()
 }
@@ -259,15 +357,4 @@ func (f filesOut) Text() string {
 
 func newFilesOut(paths []string, note string) filesOut {
 	return filesOut{Files: paths, Count: len(paths), Note: note}
-}
-
-// requireFiles returns a NOT_FOUND error (exit 3) for the first path that does
-// not exist, so a missing input fails the same way in every command.
-func requireFiles(paths []string) error {
-	for _, p := range paths {
-		if _, err := os.Stat(p); err != nil {
-			return out.Errf(out.ExitNotFound, "NOT_FOUND", "check the file path", "%s: no such file", p)
-		}
-	}
-	return nil
 }

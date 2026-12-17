@@ -26,7 +26,7 @@ func TestFailUsage(t *testing.T) {
 	var buf bytes.Buffer
 	p := &Printer{Format: "json", Version: "test", Start: time.Now(), W: &buf}
 	code := p.Fail("pdf.merge", Usage("need at least two files"))
-	if code != ExitUsage {
+	if code != ExitInvalid {
 		t.Fatalf("exit=%d", code)
 	}
 	var env Envelope
@@ -79,21 +79,21 @@ func TestPrintTextCases(t *testing.T) {
 func TestFailTextAndDefaults(t *testing.T) {
 	var buf bytes.Buffer
 	p := &Printer{Format: "text", W: &buf, Start: time.Now()}
-	if code := p.Fail("x", errors.New("boom")); code != ExitError {
+	if code := p.Fail("x", errors.New("boom")); code != ExitFailed {
 		t.Fatalf("exit %d", code)
 	}
 	if buf.Len() != 0 {
 		t.Fatalf("text errors go to stderr, stdout got %q", buf.String())
 	}
-	p.Print("x", texter{"partial"}, Errf(ExitNetwork, "NET", "", "down"))
+	p.Print("x", texter{"partial"}, E(CodeHostUnreachable, "", "down"))
 
-	for _, exit := range []int{ExitError, ExitUsage, ExitNotFound, ExitNetwork} {
+	for _, exit := range []int{ExitFailed, ExitInvalid, ExitNotFound, ExitUnreachable, ExitRequired, ExitExists} {
 		if defaultHint(exit) == "" {
 			t.Errorf("no default hint for exit %d", exit)
 		}
 	}
-	e := Errf(ExitError, "CODE", "", "msg").WithHint("do this")
-	if e.Hint != "do this" || !strings.Contains(e.Error(), "CODE: msg") {
+	e := E(CodeWriteFailed, "", "msg").WithHint("do this")
+	if e.Hint != "do this" || !strings.Contains(e.Error(), "WRITE_FAILED: msg") {
 		t.Errorf("got %+v / %q", e, e.Error())
 	}
 	p.DryRun = true
@@ -117,5 +117,24 @@ func TestSafeText(t *testing.T) {
 		if got := SafeText(in); got != want {
 			t.Errorf("SafeText(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestWouldNeedIsOnceAndReset(t *testing.T) {
+	var buf bytes.Buffer
+	p := &Printer{Format: "json", W: &buf, Start: time.Now(), DryRun: true}
+	p.Need("--yes")
+	p.Need("--yes")
+	p.Print("x", map[string]int{"n": 1}, nil)
+	var env Envelope
+	if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.Meta.WouldNeed) != 1 || env.Meta.Contract != 2 {
+		t.Errorf("meta = %+v", env.Meta)
+	}
+	p.Reset()
+	if p.WouldNeed != nil {
+		t.Error("Reset kept WouldNeed")
 	}
 }

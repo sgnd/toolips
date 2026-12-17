@@ -9,11 +9,26 @@ import (
 	"github.com/sgnd/toolips/internal/secx"
 )
 
-func cmdJWT() *cobra.Command {
-	j := &cobra.Command{Use: "jwt", Short: "JSON Web Tokens"}
-	decode := &cobra.Command{
-		Use:   "decode [FILE]",
-		Short: "Show a JWT's header and claims, with readable exp, iat and nbf times",
+func secretCheck() *cobra.Command {
+	return &cobra.Command{
+		Long: `Look for keys and tokens in files and folders with local patterns. A found
+secret is never printed in full: only its place and its kind.`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireFiles(args); err != nil {
+				return err
+			}
+			res, err := secx.ScanPaths(args)
+			if err != nil {
+				return out.E(out.CodeReadFailed, "check the paths", "%v", err)
+			}
+			return done(cmd, res)
+		},
+	}
+}
+
+func jwtShow() *cobra.Command {
+	return &cobra.Command{
 		Long: `Show a JWT's header and claims, with readable exp, iat and nbf times.
 
 The token is read from FILE, or from stdin when FILE is left out or is "-",
@@ -32,11 +47,9 @@ the token never leaves this machine.`,
 			}
 			res, err := secx.DecodeJWT(tok, time.Now())
 			if err != nil {
-				return out.Errf(out.ExitError, "JWT", "pass a compact JWT: header.payload.signature", "%v", err)
+				return out.E(out.CodeJWTInvalid, "pass a compact JWT: header.payload.signature", "%v", err)
 			}
 			return done(cmd, res)
 		},
 	}
-	j.AddCommand(decode)
-	return j
 }

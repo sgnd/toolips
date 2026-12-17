@@ -3,6 +3,7 @@ package secx
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"github.com/sgnd/toolips/internal/out"
 	"net"
@@ -27,6 +28,8 @@ type TLSResult struct {
 	ChainLen       int      `json:"chain_len,omitempty"`
 	VerifiedChains int      `json:"verified_chains,omitempty"`
 	Error          string   `json:"error,omitempty"`
+	// Dial is true when the connection itself failed, before any TLS talk.
+	Dial bool `json:"-"`
 }
 
 func (r TLSResult) Text() string {
@@ -62,6 +65,8 @@ func CheckTLSWithRoots(host, port string, timeout time.Duration, roots *x509.Cer
 	conn, err := tls.DialWithDialer(dialer, "tcp", addr, cfg)
 	if err != nil {
 		res.Error = err.Error()
+		var op *net.OpError
+		res.Dial = errors.As(err, &op) && op.Op == "dial"
 		return res
 	}
 	defer conn.Close()

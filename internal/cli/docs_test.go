@@ -12,21 +12,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// metaCommands are listed in the docs as "about toolips" commands, not as
-// tools, so the docs lists below leave them out.
-var metaCommands = map[string]bool{"version": true, "list": true, "completion": true, "help": true}
-
-// leafCommands is "noun verb" for every command the binary has.
+// leafCommands is the path of every tool command the binary has: the table
+// without the built-ins, which the docs list apart (`list`, `version`,
+// `schema`, `completion`).
 func leafCommands() []string {
 	var got []string
-	for _, n := range newRoot().Commands() {
-		if n.Hidden || metaCommands[n.Name()] {
-			continue
-		}
-		for _, v := range n.Commands() {
-			if !v.Hidden && v.Name() != "help" {
-				got = append(got, n.Name()+" "+v.Name())
-			}
+	for _, c := range caps {
+		if c.Type != "" {
+			got = append(got, c.path())
 		}
 	}
 	sort.Strings(got)
@@ -72,7 +65,7 @@ func commandsSection(t *testing.T, body string) string {
 	return rest
 }
 
-var commandLine = regexp.MustCompile("(?m)^- `toolips ([a-z-]+ [a-z-]+)`")
+var commandLine = regexp.MustCompile("(?m)^- `toolips ([a-z]+(?: [a-z]+){1,3})`")
 
 func listedCommands(t *testing.T, file, body string) []string {
 	t.Helper()
@@ -86,19 +79,6 @@ func listedCommands(t *testing.T, file, body string) []string {
 	return got
 }
 
-func TestCatalogVerbsMatchCommands(t *testing.T) {
-	var got []string
-	for _, e := range catalog {
-		if metaCommands[e.Noun] {
-			continue
-		}
-		for _, v := range e.Verbs {
-			got = append(got, e.Noun+" "+v)
-		}
-	}
-	sameSet(t, "`toolips list`", got, leafCommands())
-}
-
 func TestSkillListsEveryCommand(t *testing.T) {
 	sameSet(t, "skills/toolips/SKILL.md", listedCommands(t, "SKILL.md", repoFile(t, "skills", "toolips", "SKILL.md")), leafCommands())
 }
@@ -107,8 +87,12 @@ func TestAgentsListsEveryCommand(t *testing.T) {
 	sameSet(t, "AGENTS.md", listedCommands(t, "AGENTS.md", repoFile(t, "AGENTS.md")), leafCommands())
 }
 
-// TestReadmeListsEveryCommand reads the command table: a first cell such as
-// `pdf merge / split` stands for `pdf merge` and `pdf split`.
+// metaCommands are the built-ins, which the docs list apart from the tools.
+var metaCommands = map[string]bool{"version": true, "list": true, "schema": true, "completion": true}
+
+// TestReadmeListsEveryCommand reads the command table. A first cell such as
+// `document pdf merge / split` stands for `document pdf merge` and
+// `document pdf split`: the words after " / " are verbs of the first path.
 func TestReadmeListsEveryCommand(t *testing.T) {
 	var got []string
 	for _, line := range strings.Split(commandsSection(t, repoFile(t, "README.md")), "\n") {
@@ -116,24 +100,61 @@ func TestReadmeListsEveryCommand(t *testing.T) {
 		if len(cells) < 3 || !strings.HasPrefix(strings.TrimSpace(cells[1]), "`") {
 			continue
 		}
-		parts := strings.Fields(strings.ReplaceAll(cells[1], "`", ""))
-		if len(parts) < 2 || metaCommands[parts[0]] {
+		items := strings.Split(strings.ReplaceAll(cells[1], "`", ""), " / ")
+		first := strings.Fields(items[0])
+		if len(first) < 2 || metaCommands[first[0]] {
 			continue
 		}
-		noun := parts[0]
-		for _, v := range strings.Split(strings.Join(parts[1:], " "), " / ") {
-			got = append(got, noun+" "+strings.TrimSpace(v))
+		prefix := first[:len(first)-1]
+		got = append(got, strings.Join(first, " "))
+		for _, v := range items[1:] {
+			got = append(got, strings.Join(append(append([]string{}, prefix...), strings.Fields(v)...), " "))
 		}
 	}
 	sameSet(t, "README.md", got, leafCommands())
 }
 
-// A command nobody can find from `toolips list` or the guide is a drift too.
+// TestDocsNameRealCommands keeps SKILL.md, AGENTS.md and README.md honest:
+// every `toolips ...` in backticks must name a command of the tree, and a
+// level (such as `toolips document pdf`) must not be followed by a word that
+// is not one of its commands.
+func TestDocsNameRealCommands(t *testing.T) {
+	re := regexp.MustCompile("`toolips ([^`]+)`")
+	word := regexp.MustCompile(`^[a-z][a-z-]*$`)
+	root := newRoot()
+	found := 0
+	for _, file := range [][]string{{"skills", "toolips", "SKILL.md"}, {"AGENTS.md"}, {"README.md"}} {
+		for _, m := range re.FindAllStringSubmatch(repoFile(t, file...), -1) {
+			cmd := root
+			for _, f := range strings.Fields(m[1]) {
+				var next *cobra.Command
+				for _, ch := range cmd.Commands() {
+					if ch.Name() == f {
+						next = ch
+					}
+				}
+				if next == nil {
+					if word.MatchString(f) && (cmd.HasSubCommands() || cmd == root) {
+						t.Errorf("%s names `toolips %s`, but %q has no command %q", filepath.Join(file...), m[1], cmd.CommandPath(), f)
+					}
+					break
+				}
+				cmd = next
+			}
+			found++
+		}
+	}
+	if found < 10 {
+		t.Fatalf("only %d commands found in the docs; is the pattern still right?", found)
+	}
+}
+
+// A command nobody can find from `toolips list` or the help is a drift too.
 func TestEveryCommandHasHelp(t *testing.T) {
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
 		for _, s := range c.Commands() {
-			if s.Hidden || s.Name() == "help" || s.Name() == "completion" {
+			if s.Hidden || s.Name() == "completion" {
 				continue
 			}
 			if s.Short == "" {
@@ -143,4 +164,23 @@ func TestEveryCommandHasHelp(t *testing.T) {
 		}
 	}
 	walk(newRoot())
+}
+
+// The help of a type ends with one worked example, and the root ends with a
+// "Start:" line.
+func TestHelpShape(t *testing.T) {
+	root := newRoot()
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		if c.HasSubCommands() && c != root && c.Name() != "completion" && c.Example == "" {
+			t.Errorf("%s has no worked example", c.CommandPath())
+		}
+		for _, s := range c.Commands() {
+			walk(s)
+		}
+	}
+	walk(root)
+	if !strings.HasPrefix(root.Example, "Start:") {
+		t.Errorf("the root help does not end with a Start: line: %q", root.Example)
+	}
 }

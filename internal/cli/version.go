@@ -8,9 +8,7 @@ import (
 
 func cmdVersion() *cobra.Command {
 	return &cobra.Command{
-		Use:   "version",
-		Short: "Print toolips version",
-		Args:  cobra.NoArgs,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			data := versionOut{
 				Version: Version,

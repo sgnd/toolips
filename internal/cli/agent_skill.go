@@ -45,11 +45,9 @@ func (r skillResult) Text() string {
 	return b.String()
 }
 
-func guideInstallCmd() *cobra.Command {
+func skillInstall() *cobra.Command {
 	var project bool
 	c := &cobra.Command{
-		Use:   "install",
-		Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use toolips",
 		Long: `Teaches Claude Code, Codex, Cursor and Gemini CLI to use toolips.
 Then restart the agent.
 
@@ -58,12 +56,15 @@ skills from: ~/.claude/skills (Claude Code) and ~/.agents/skills (Codex,
 Cursor, Gemini CLI and others). The agent then uses toolips by itself when a
 task needs a PDF, image, checksum, QR code, JWT, TLS, header or DNS check.
 
-It writes only those two files and sends nothing anywhere. Unlike komando's
-installer it adds no guard hook, because toolips holds no secrets to guard. Safe to run
-again, for example after an update: a changed file is kept as .bak.`,
-		Example: `  toolips guide install             # for every project on this computer
-  toolips guide install --project   # only for the folder you are in
-  toolips guide install --dry-run   # show where it would go`,
+It writes only those two files and sends nothing anywhere. It adds no guard
+hook, because toolips holds no secrets to guard. Safe to run again, for
+example after an update: a changed file is kept as .bak.
+
+Only a person may install for the whole computer. An AI agent gets
+NEEDS_PERSON; it may use --project and --dry-run.`,
+		Example: `  toolips agent skill install             # for every project on this computer
+  toolips agent skill install --project   # only for the folder you are in
+  toolips agent skill install --dry-run   # show where it would go`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			base, err := os.UserHomeDir()
@@ -71,7 +72,7 @@ again, for example after an update: a changed file is kept as .bak.`,
 				base, err = os.Getwd()
 			}
 			if err != nil {
-				return out.Errf(out.ExitError, "NO_FOLDER", "set HOME, or run it from the project folder", "cannot find the folder to install into: %v", err)
+				return out.E(out.CodeWriteFailed, "set HOME, or run it from the project folder", "cannot find the folder to install into: %v", err)
 			}
 			dry := out.P.DryRun
 			var paths []string
@@ -80,21 +81,25 @@ again, for example after an update: a changed file is kept as .bak.`,
 			}
 			if project {
 				if err := noLinksUnder(base, paths); err != nil {
-					return out.Errf(out.ExitError, "WRITE_FAILED", "remove the link, or install for your home folder without --project", "%v", err)
+					return out.E(out.CodeWriteFailed, "remove the link, or install for your home folder without --project", "%v", err)
 				}
 			}
 			res := skillResult{Files: []skillFile{}}
 			for _, p := range paths {
 				f, err := installSkill(p, dry)
 				if err != nil {
-					return out.Errf(out.ExitError, "WRITE_FAILED", "check that you may write to this folder", "%v", err)
+					return out.E(out.CodeWriteFailed, "check that you may write to this folder", "%v", err)
 				}
 				res.Files = append(res.Files, f)
 			}
 			return done(cmd, res)
 		},
 	}
-	c.Flags().BoolVar(&project, "project", false, "install into the current folder instead of your home folder")
+	c.Flags().BoolVar(&project, "project", false, "install into the current folder instead of your home folder; an agent may use it")
+	_ = c.Flags().SetAnnotation("project", "tier", []string{string(tierChange)})
+	// Only a flag with this mark lowers a person-tier command, and only
+	// while it is true.
+	_ = c.Flags().SetAnnotation("project", "lowers", []string{string(tierPerson)})
 	return c
 }
 

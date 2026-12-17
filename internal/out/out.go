@@ -13,17 +13,8 @@ import (
 	"time"
 )
 
-// Exit codes are part of the public contract. Agents may branch on them.
-const (
-	ExitOK       = 0
-	ExitError    = 1 // generic / internal error
-	ExitUsage    = 2 // bad flags or arguments
-	ExitNotFound = 3 // file or resource not found
-	ExitNetwork  = 4 // network / TLS failure
-)
-
 // Contract is the version of toolips's output contract.
-const Contract = 1
+const Contract = 2
 
 // UsageHint is the default hint for usage errors.
 const UsageHint = "run with --help or `toolips list` for available commands"
@@ -33,7 +24,10 @@ type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Hint    string `json:"hint,omitempty"`
-	Exit    int    `json:"-"`
+	// Suggestion is a command name close to a mistyped one, found by edit
+	// distance. It is never a pointer from an old name to a new one.
+	Suggestion string `json:"suggestion,omitempty"`
+	Exit       int    `json:"-"`
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
@@ -57,24 +51,23 @@ func (e Error) MarshalJSON() ([]byte, error) {
 
 func defaultHint(exit int) string {
 	switch exit {
-	case ExitUsage:
+	case ExitInvalid:
 		return UsageHint
 	case ExitNotFound:
 		return "check the path; `toolips list` shows the commands"
-	case ExitNetwork:
+	case ExitUnreachable:
 		return "check the host, port and network connection"
+	case ExitRequired:
+		return "ask the user, then run it again with `--yes`"
+	case ExitExists:
+		return "choose another output, or run it again with `--overwrite`"
 	}
 	return "read the message; run with --help for usage"
 }
 
-// Errf builds a typed error.
-func Errf(exit int, code, hint, format string, a ...any) *Error {
-	return &Error{Code: code, Message: fmt.Sprintf(format, a...), Hint: hint, Exit: exit}
-}
-
 // Usage is a usage/argument error (exit 2).
 func Usage(format string, a ...any) *Error {
-	return Errf(ExitUsage, "USAGE", UsageHint, format, a...)
+	return E(CodeUsage, UsageHint, format, a...)
 }
 
 // Envelope is the single JSON object printed on stdout for every command.
@@ -92,6 +85,9 @@ type Meta struct {
 	Version    string `json:"version"`
 	DurationMS int64  `json:"duration_ms"`
 	DryRun     bool   `json:"dry_run,omitempty"`
+	// WouldNeed lists the approvals the real run needs: what a dry run
+	// found, so a caller can ask for them before it runs.
+	WouldNeed []string `json:"would_need,omitempty"`
 }
 
 // Printer is configured once by the root command.
@@ -101,7 +97,12 @@ type Printer struct {
 	Version string
 	Start   time.Time
 	DryRun  bool
-	W       io.Writer
+	// Help and Retry are the commands a hint names: the help of the running
+	// command, and the same run again. The root command sets them.
+	Help, Retry string
+	// WouldNeed collects approvals a dry run found (see Meta.WouldNeed).
+	WouldNeed []string
+	W         io.Writer
 }
 
 // P is the process-wide printer.
@@ -116,22 +117,62 @@ func (p *Printer) meta() Meta {
 		Version:    p.Version,
 		DurationMS: time.Since(p.Start).Milliseconds(),
 		DryRun:     p.DryRun,
+		WouldNeed:  p.WouldNeed,
 	}
 }
 
+// Need records an approval the real run would need, once.
+func (p *Printer) Need(what string) {
+	for _, w := range p.WouldNeed {
+		if w == what {
+			return
+		}
+	}
+	p.WouldNeed = append(p.WouldNeed, what)
+}
+
 // Reset forgets what one command recorded (tests run many in one process).
+// FinishHint makes a hint end in an exact command: one that already names a
+// `toolips` command stays; a usage error points to the command's help; any
+// other error says to run the same command again once the cause is fixed.
+func (p *Printer) FinishHint(e *Error) {
+	if e == nil {
+		return
+	}
+	if e.Hint == "" {
+		e.Hint = defaultHint(e.Exit)
+	}
+	if strings.Contains(e.Hint, "`toolips ") || p.Help == "" {
+		return
+	}
+	switch {
+	case e.Exit == ExitInvalid && e.Hint == UsageHint:
+		e.Hint = "run " + p.Help + " for the arguments and flags"
+	case e.Exit == ExitInvalid:
+		e.Hint = e.Hint + "; run " + p.Help + " for the flags"
+	default:
+		e.Hint = strings.TrimRight(e.Hint, ". ") + ", then run " + p.Retry
+	}
+}
+
+// Reset forgets the state of the last command: dry run, approvals and clock.
 func (p *Printer) Reset() {
 	p.DryRun = false
+	p.WouldNeed = nil
 	p.Start = time.Now()
 }
 
 // Print prints data. A non-nil softErr marks the envelope not-ok but still
 // carries data.
 func (p *Printer) Print(command string, data any, softErr *Error) {
+	p.FinishHint(softErr)
 	env := Envelope{OK: softErr == nil, Command: command, Data: data, Error: softErr, Meta: p.meta()}
 	if p.Format == "text" {
 		if p.DryRun {
 			fmt.Fprintln(os.Stderr, "Dry run: nothing was changed")
+			if len(p.WouldNeed) > 0 {
+				fmt.Fprintf(os.Stderr, "The real run needs: %s\n", strings.Join(p.WouldNeed, ", "))
+			}
 		}
 		if t, ok := data.(Texter); ok {
 			s := t.Text()
@@ -158,11 +199,9 @@ func (p *Printer) Print(command string, data any, softErr *Error) {
 func (p *Printer) Fail(command string, err error) int {
 	var e *Error
 	if !errors.As(err, &e) {
-		e = &Error{Code: "ERROR", Message: err.Error(), Exit: ExitError}
+		e = &Error{Code: CodeCommandFailed.Name, Message: err.Error(), Exit: ExitFailed}
 	}
-	if e.Hint == "" {
-		e.Hint = defaultHint(e.Exit)
-	}
+	p.FinishHint(e)
 	if p.Format == "text" {
 		p.printErr(e)
 		return e.Exit

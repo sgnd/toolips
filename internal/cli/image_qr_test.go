@@ -11,9 +11,9 @@ import (
 	"rsc.io/qr"
 )
 
-func TestQRMakeWritesPNGOfTheRightSize(t *testing.T) {
+func TestQRCreateWritesPNGOfTheRightSize(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "q.png")
-	code, env := runFailure(t, []string{"qr", "make", "https://toolips.efolusi.com", "--out", out, "--scale", "5", "-o", "json"})
+	code, env := runFailure(t, []string{"image", "qr", "create", "https://toolips.efolusi.com", "--to", out, "--scale", "5", "-o", "json"})
 	if code != 0 {
 		t.Fatalf("exit %d: %v", code, env)
 	}
@@ -40,11 +40,11 @@ func TestQRMakeWritesPNGOfTheRightSize(t *testing.T) {
 	}
 }
 
-func TestQRMakeLevelChangesTheCode(t *testing.T) {
+func TestQRCreateLevelChangesTheCode(t *testing.T) {
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a.png"), filepath.Join(dir, "b.png")
-	runFailure(t, []string{"qr", "make", "hello world", "--out", a, "--level", "L", "-o", "json"})
-	runFailure(t, []string{"qr", "make", "hello world", "--out", b, "--level", "H", "-o", "json"})
+	runFailure(t, []string{"image", "qr", "create", "hello world", "--to", a, "--level", "L", "-o", "json"})
+	runFailure(t, []string{"image", "qr", "create", "hello world", "--to", b, "--level", "H", "-o", "json"})
 	ba, _ := os.ReadFile(a)
 	bb, _ := os.ReadFile(b)
 	if len(ba) == 0 || string(ba) == string(bb) {
@@ -52,7 +52,7 @@ func TestQRMakeLevelChangesTheCode(t *testing.T) {
 	}
 }
 
-func TestQRMakeReadsStdin(t *testing.T) {
+func TestQRCreateReadsStdin(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "s.png")
 	in := filepath.Join(t.TempDir(), "in.txt")
 	if err := os.WriteFile(in, []byte("from stdin\n"), 0o600); err != nil {
@@ -66,7 +66,7 @@ func TestQRMakeReadsStdin(t *testing.T) {
 	old := os.Stdin
 	os.Stdin = f
 	defer func() { os.Stdin = old }()
-	if code, env := runFailure(t, []string{"qr", "make", "-", "--out", out, "-o", "json"}); code != 0 {
+	if code, env := runFailure(t, []string{"image", "qr", "create", "-", "--to", out, "-o", "json"}); code != 0 {
 		t.Fatalf("exit %d: %v", code, env)
 	}
 	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
@@ -74,7 +74,7 @@ func TestQRMakeReadsStdin(t *testing.T) {
 	}
 }
 
-func TestQRMakeErrors(t *testing.T) {
+func TestQRCreateErrors(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "e.png")
 	cases := []struct {
@@ -83,10 +83,10 @@ func TestQRMakeErrors(t *testing.T) {
 		exit int
 		code string
 	}{
-		{"bad level", []string{"qr", "make", "x", "--out", out, "--level", "Z"}, 2, "USAGE"},
-		{"bad scale", []string{"qr", "make", "x", "--out", out, "--scale", "0"}, 2, "USAGE"},
-		{"too long", []string{"qr", "make", strings.Repeat("x", 4000), "--out", out}, 1, "QR_TOO_LONG"},
-		{"empty", []string{"qr", "make", "", "--out", out}, 2, "USAGE"},
+		{"bad level", []string{"image", "qr", "create", "x", "--to", out, "--level", "Z"}, 2, "USAGE"},
+		{"bad scale", []string{"image", "qr", "create", "x", "--to", out, "--scale", "0"}, 2, "USAGE"},
+		{"too long", []string{"image", "qr", "create", strings.Repeat("x", 4000), "--to", out}, 2, "QR_TOO_LONG"},
+		{"empty", []string{"image", "qr", "create", "", "--to", out}, 2, "USAGE"},
 	}
 	for _, c := range cases {
 		code, env := runFailure(t, append(c.args, "-o", "json"))
@@ -100,26 +100,26 @@ func TestQRMakeErrors(t *testing.T) {
 	}
 }
 
-func TestQRMakeDryRunAndOverwrite(t *testing.T) {
+func TestQRCreateDryRunAndOverwrite(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "d.png")
-	if code, _ := runFailure(t, []string{"qr", "make", "x", "--out", out, "--dry-run", "-o", "json"}); code != 0 {
+	if code, _ := runFailure(t, []string{"image", "qr", "create", "x", "--to", out, "--dry-run", "-o", "json"}); code != 0 {
 		t.Fatalf("dry run exit %d", code)
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Fatal("dry run wrote the file")
 	}
-	runFailure(t, []string{"qr", "make", "x", "--out", out, "-o", "json"})
-	code, env := runFailure(t, []string{"qr", "make", "y", "--out", out, "-o", "json"})
-	if e, _ := env["error"].(map[string]any); code != 1 || e["code"] != "EXISTS" {
+	runFailure(t, []string{"image", "qr", "create", "x", "--to", out, "-o", "json"})
+	code, env := runFailure(t, []string{"image", "qr", "create", "y", "--to", out, "-o", "json"})
+	if e, _ := env["error"].(map[string]any); code != 8 || e["code"] != "OUTPUT_EXISTS" {
 		t.Errorf("overwrite: exit %d %v", code, e)
 	}
-	if code, _ := runFailure(t, []string{"qr", "make", "y", "--out", out, "--force", "-o", "json"}); code != 0 {
-		t.Errorf("--force exit %d", code)
+	if code, _ := runFailure(t, []string{"image", "qr", "create", "y", "--to", out, "--overwrite", "-o", "json"}); code != 0 {
+		t.Errorf("--overwrite exit %d", code)
 	}
 }
 
 // A big code at a big --scale would make an image of hundreds of MB.
-func TestQRMakeCapsImageSide(t *testing.T) {
+func TestQRCreateCapsImageSide(t *testing.T) {
 	text := strings.Repeat("toolips ", 250) // 2000 bytes: a version 30-ish code
 	c, err := qr.Encode(text, qr.L)
 	if err != nil {
@@ -132,11 +132,11 @@ func TestQRMakeCapsImageSide(t *testing.T) {
 	}
 	out := filepath.Join(t.TempDir(), "big.png")
 
-	code, env := runFailure(t, []string{"qr", "make", text, "--level", "L", "--scale", strconv.Itoa(under), "--out", out, "--dry-run", "-o", "json"})
+	code, env := runFailure(t, []string{"image", "qr", "create", text, "--level", "L", "--scale", strconv.Itoa(under), "--to", out, "--dry-run", "-o", "json"})
 	if code != 0 {
 		t.Errorf("scale %d (%d px) refused: exit %d %v", under, under*modules, code, env["error"])
 	}
-	code, env = runFailure(t, []string{"qr", "make", text, "--level", "L", "--scale", strconv.Itoa(under + 1), "--out", out, "--dry-run", "-o", "json"})
+	code, env = runFailure(t, []string{"image", "qr", "create", text, "--level", "L", "--scale", strconv.Itoa(under + 1), "--to", out, "--dry-run", "-o", "json"})
 	e, _ := env["error"].(map[string]any)
 	if code != 2 || e["code"] != "USAGE" || !strings.Contains(e["message"].(string), "8192") {
 		t.Errorf("scale %d (%d px) not refused: exit %d %v", under+1, (under+1)*modules, code, e)

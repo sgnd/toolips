@@ -1,0 +1,104 @@
+package cli
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+	"golang.org/x/term"
+
+	"github.com/sgnd/toolips/internal/out"
+)
+
+// agentEnv are variables that the hosts of AI agents set in the programs
+// they start. One of them set means an agent called toolips.
+var agentEnv = []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "GEMINI_CLI", "CURSOR_AGENT", "CI"}
+
+// callerIsAgent says whether an AI agent, or a run with nobody at a
+// terminal, called toolips. Tests replace it. A caller that is not a person
+// at a terminal gets the stops that need a person.
+var callerIsAgent = func() bool {
+	for _, k := range agentEnv {
+		if os.Getenv(k) != "" {
+			return true
+		}
+	}
+	return !term.IsTerminal(int(os.Stdin.Fd()))
+}
+
+// guardTier is the stop that the tier table gives a command, run before the
+// command. A person-tier command is for a person unless a flag lowers its
+// tier to change, and only while its value is true: --project=false does not
+// lower it. It runs in the root PersistentPreRunE; a subcommand that defines
+// its own PersistentPreRun would drop it, and a test forbids that.
+// A command without a tier never runs.
+func guardTier(cmd *cobra.Command) error {
+	path := cmd.Annotations["path"]
+	if path == "" {
+		return nil
+	}
+	for _, c := range caps {
+		if c.path() != path {
+			continue
+		}
+		t, ok := tierOf(c)
+		if !ok {
+			return out.E(out.CodeCommandFailed, "report it as a bug in toolips", "the table has no tier for %q", path)
+		}
+		if t != tierPerson {
+			return nil
+		}
+		lowered := false
+		cmd.Flags().Visit(func(f *pflag.Flag) {
+			if len(f.Annotations["lowers"]) > 0 && f.Annotations["lowers"][0] == string(tierPerson) && f.Value.String() == "true" {
+				lowered = true
+			}
+		})
+		if lowered {
+			return nil
+		}
+		return requirePerson(cmd, rerun("--project"))
+	}
+	return nil
+}
+
+// requirePerson stops an agent at a command only a person may run.
+// runInstead names what the person runs.
+func requirePerson(cmd *cobra.Command, runInstead string) error {
+	if !callerIsAgent() {
+		return nil
+	}
+	if out.P.DryRun {
+		out.P.Need("a person")
+		return nil
+	}
+	return out.E(out.CodeNeedsPerson, "ask the user to run "+runInstead+" themselves", "this needs a person: an agent may not run it")
+}
+
+// confirmReplace is the stop for a write that replaces more than three
+// files. A person at a terminal is asked; an agent needs --yes, which it
+// may use only after the user agreed.
+func confirmReplace(cmd *cobra.Command, n int, where string) error {
+	if n <= 3 {
+		return nil
+	}
+	if yes, _ := cmd.Flags().GetBool("yes"); yes {
+		return nil
+	}
+	if out.P.DryRun {
+		out.P.Need("--yes")
+		return nil
+	}
+	if callerIsAgent() {
+		return out.E(out.CodeConfirmRequired, "check with --dry-run, ask the user; once they agree, run it again with "+rerun("--yes"), "this replaces %d files in %s", n, where)
+	}
+	fmt.Fprintf(os.Stderr, "This replaces %d files in %s. Continue? [y/N] ", n, where)
+	line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+	if a := strings.ToLower(strings.TrimSpace(line)); a == "y" || a == "yes" {
+		return nil
+	}
+	return out.E(out.CodeConfirmRequired, "run it again and answer y, or choose another --to-dir", "nothing was replaced: you answered no")
+}
