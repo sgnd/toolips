@@ -81,7 +81,7 @@ var invoked []string
 func rerun(extra ...string) string {
 	parts := []string{"toolips"}
 	for _, a := range invoked {
-		if a != "--dry-run" {
+		if a != "--dry-run" && !strings.HasPrefix(a, "--dry-run=") {
 			parts = append(parts, shellQuote(a))
 		}
 	}
@@ -101,11 +101,29 @@ func shellQuote(s string) string {
 // refuseOverwrite stops a write that would replace an existing file, unless
 // --overwrite is set. It runs in --dry-run too, so the plan shows the stop.
 func refuseOverwrite(cmd *cobra.Command, path string) error {
+	if err := refuseInputAsOutput(cmd, path); err != nil {
+		return err
+	}
 	if ow, _ := cmd.Flags().GetBool("overwrite"); ow {
 		return nil
 	}
 	if _, err := os.Lstat(path); err == nil {
 		return out.E(out.CodeOutputExists, "to replace it, run "+rerun("--overwrite"), "%s already exists", path)
+	}
+	return nil
+}
+
+// refuseInputAsOutput stops a write onto one of the command's own inputs;
+// --overwrite does not lift it.
+func refuseInputAsOutput(cmd *cobra.Command, path string) error {
+	dst, err := os.Stat(path)
+	if err != nil {
+		return nil
+	}
+	for _, a := range cmd.Flags().Args() {
+		if src, err := os.Stat(a); err == nil && os.SameFile(src, dst) {
+			return out.E(out.CodeUsage, "choose another --to; the input is never replaced", "%s is the input and the output", path)
+		}
 	}
 	return nil
 }

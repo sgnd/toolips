@@ -20,7 +20,7 @@ body:
     id: idea
     attributes:
       label: How could toolips help?
-      description: Optional. A command you imagine, like `toolips pdf compress in.pdf --out out.pdf`.
+      description: Optional. A command you imagine, like `toolips document pdf compress in.pdf --to out.pdf`.
   - type: checkboxes
     id: rules
     attributes:

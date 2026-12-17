@@ -55,7 +55,7 @@ var (
 	CodeHostUnreachable = def("HOST_UNREACHABLE", ExitUnreachable)
 	CodeTLSFailed       = def("TLS_FAILED", ExitUnreachable)
 
-	CodeHTTPDenied = def("HTTP_DENIED", ExitDenied) // reserved: `network http test`
+	CodeHTTPDenied = def("HTTP_DENIED", ExitDenied) // used by `network domain list`
 
 	CodeNeedsPerson     = def("NEEDS_PERSON", ExitRequired)
 	CodeConfirmRequired = def("CONFIRM_REQUIRED", ExitRequired)

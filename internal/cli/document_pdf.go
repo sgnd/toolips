@@ -176,10 +176,14 @@ that needs CGO, and toolips stays CGO_ENABLED=0.`,
 // refuseFilledDir stops a command that writes many files into a folder that
 // already holds files, unless --overwrite is set.
 func refuseFilledDir(cmd *cobra.Command, dir string) error {
+	ents, err := os.ReadDir(dir)
 	if ow, _ := cmd.Flags().GetBool("overwrite"); ow {
+		if err == nil {
+			return confirmReplace(cmd, len(ents), dir)
+		}
 		return nil
 	}
-	if ents, err := os.ReadDir(dir); err == nil && len(ents) > 0 {
+	if err == nil && len(ents) > 0 {
 		return out.E(out.CodeOutputExists, "to replace the files, run "+rerun("--overwrite"), "%s already holds files", dir)
 	}
 	return nil

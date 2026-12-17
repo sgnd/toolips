@@ -4,6 +4,8 @@ All notable changes to toolips are listed here.
 
 ## v0.2.0 - 2026-12-17
 
+Also: on a DNS failure `network dns show` and `network email check` answer with the error and the domain only, without the records found before it. The input is never replaced: a `--to` that is the input stops with `USAGE`, also with `--overwrite`.
+
 This release changes every command name, many flags, the exit codes and the
 error codes at once. Nothing from v0.1.0 is kept as an alias: an old name
 answers `unknown command`. The output contract is now 2.

@@ -289,3 +289,35 @@ func TestFileCheckNeedsASumFile(t *testing.T) {
 		t.Errorf("bad list: exit %d (%v), want 2", code, env["error"])
 	}
 }
+
+func TestInputIsNeverTheOutput(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.png")
+	writePNG(t, p, 8, 8)
+	code, env := runFailure(t, []string{"image", "strip", p, "--to", p, "--overwrite", "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	if code != 2 || e["code"] != "USAGE" {
+		t.Fatalf("exit %d, error %v", code, e)
+	}
+}
+
+func TestOverwriteOfFilledFolderNeedsYes(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"a", "b", "c", "d"} {
+		if err := os.WriteFile(filepath.Join(out, n+".png"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asCaller(t, true)
+	pdfOf(t, filepath.Join(dir, "x.pdf"), 100)
+	code, env := runFailure(t, []string{"document", "pdf", "image", "extract", filepath.Join(dir, "x.pdf"), "--to-dir", out, "--overwrite", "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	if code == 6 && e["code"] == "CONFIRM_REQUIRED" {
+		return
+	}
+	t.Fatalf("exit %d, error %v", code, e)
+}

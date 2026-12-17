@@ -32,7 +32,7 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
 - Pure Go (`CGO_ENABLED=0`); no account, billing or feature gates in the CLI.
 - Write commands support `--dry-run`.
 - Output for agents is one JSON envelope (`-o json`); findings from
-  `secret scan` are reported as snippets so you can fix them, not forwarded
+  `security secret check` are reported as snippets so you can fix them, not forwarded
   anywhere.
 - If toolips later stores secrets on disk, they must be encrypted at rest
   and never printed in agent output (same spirit as komando’s vault).
