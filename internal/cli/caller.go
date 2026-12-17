@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"golang.org/x/term"
 
 	"github.com/sgnd/toolips/internal/out"
@@ -26,6 +27,39 @@ var callerIsAgent = func() bool {
 		}
 	}
 	return !term.IsTerminal(int(os.Stdin.Fd()))
+}
+
+// guardTier is the stop that the tier table gives a command, run before the
+// command. A person-tier command is for a person unless a flag lowers its
+// tier to change. A command without a tier never runs.
+func guardTier(cmd *cobra.Command) error {
+	path := cmd.Annotations["path"]
+	if path == "" {
+		return nil
+	}
+	for _, c := range caps {
+		if c.path() != path {
+			continue
+		}
+		t, ok := tierOf(c)
+		if !ok {
+			return out.E(out.CodeCommandFailed, "report it as a bug in toolips", "the table has no tier for %q", path)
+		}
+		if t != tierPerson {
+			return nil
+		}
+		lowered := false
+		cmd.Flags().Visit(func(f *pflag.Flag) {
+			if len(f.Annotations["tier"]) > 0 && f.Annotations["tier"][0] == string(tierChange) {
+				lowered = true
+			}
+		})
+		if lowered {
+			return nil
+		}
+		return requirePerson(cmd, rerun("--project"))
+	}
+	return nil
 }
 
 // requirePerson stops an agent at a command only a person may run.

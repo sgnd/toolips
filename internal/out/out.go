@@ -97,6 +97,9 @@ type Printer struct {
 	Version string
 	Start   time.Time
 	DryRun  bool
+	// Help and Retry are the commands a hint names: the help of the running
+	// command, and the same run again. The root command sets them.
+	Help, Retry string
 	// WouldNeed collects approvals a dry run found (see Meta.WouldNeed).
 	WouldNeed []string
 	W         io.Writer
@@ -129,6 +132,29 @@ func (p *Printer) Need(what string) {
 }
 
 // Reset forgets what one command recorded (tests run many in one process).
+// FinishHint makes a hint end in an exact command: one that already names a
+// `toolips` command stays; a usage error points to the command's help; any
+// other error says to run the same command again once the cause is fixed.
+func (p *Printer) FinishHint(e *Error) {
+	if e == nil {
+		return
+	}
+	if e.Hint == "" {
+		e.Hint = defaultHint(e.Exit)
+	}
+	if strings.Contains(e.Hint, "`toolips ") || p.Help == "" {
+		return
+	}
+	switch {
+	case e.Exit == ExitInvalid && e.Hint == UsageHint:
+		e.Hint = "run " + p.Help + " for the arguments and flags"
+	case e.Exit == ExitInvalid:
+		e.Hint = e.Hint + "; run " + p.Help + " for the flags"
+	default:
+		e.Hint = strings.TrimRight(e.Hint, ". ") + ", then run " + p.Retry
+	}
+}
+
 func (p *Printer) Reset() {
 	p.DryRun = false
 	p.WouldNeed = nil
@@ -138,6 +164,7 @@ func (p *Printer) Reset() {
 // Print prints data. A non-nil softErr marks the envelope not-ok but still
 // carries data.
 func (p *Printer) Print(command string, data any, softErr *Error) {
+	p.FinishHint(softErr)
 	env := Envelope{OK: softErr == nil, Command: command, Data: data, Error: softErr, Meta: p.meta()}
 	if p.Format == "text" {
 		if p.DryRun {
@@ -173,9 +200,7 @@ func (p *Printer) Fail(command string, err error) int {
 	if !errors.As(err, &e) {
 		e = &Error{Code: CodeCommandFailed.Name, Message: err.Error(), Exit: ExitFailed}
 	}
-	if e.Hint == "" {
-		e.Hint = defaultHint(e.Exit)
-	}
+	p.FinishHint(e)
 	if p.Format == "text" {
 		p.printErr(e)
 		return e.Exit

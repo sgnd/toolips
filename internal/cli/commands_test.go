@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -320,4 +321,68 @@ func TestOverwriteOfFilledFolderNeedsYes(t *testing.T) {
 		return
 	}
 	t.Fatalf("exit %d, error %v", code, e)
+}
+
+// Every error hint ends in an exact command.
+func TestEveryHintNamesACommand(t *testing.T) {
+	dir := t.TempDir()
+	png := filepath.Join(dir, "a.png")
+	writePNG(t, png, 8, 8)
+	cases := [][]string{
+		{"image", "resize", filepath.Join(dir, "none.png"), "--width", "2"},
+		{"image", "resize", png},
+		{"image", "bogus"},
+		{"document", "pdf", "show", filepath.Join(dir, "none.pdf")},
+		{"security", "jwt", "show", "not-a-jwt"},
+		{"file", "check", filepath.Join(dir, "none.txt")},
+		{"image", "strip", png, "--to", png, "--overwrite"},
+	}
+	for _, c := range cases {
+		_, env := runFailure(t, append(c, "-o", "json"))
+		e, _ := env["error"].(map[string]any)
+		hint, _ := e["hint"].(string)
+		if !strings.Contains(hint, "`toolips ") {
+			t.Errorf("%v: hint %q names no command", c, hint)
+		}
+	}
+}
+
+// A person-tier command stops an agent, from the table alone.
+func TestPersonTierStopsAnAgentForEveryPersonCommand(t *testing.T) {
+	asCaller(t, true)
+	n := 0
+	for _, c := range caps {
+		tr, _ := tierOf(c)
+		if tr != tierPerson {
+			continue
+		}
+		n++
+		args := append(strings.Fields(c.path()), "-o", "json")
+		code, env := runFailure(t, args)
+		e, _ := env["error"].(map[string]any)
+		if code != 6 || e["code"] != "NEEDS_PERSON" {
+			t.Errorf("%s: exit %d, error %v", c.path(), code, e)
+		}
+	}
+	if n == 0 {
+		t.Fatal("no person-tier command in the table")
+	}
+}
+
+// Every command that writes a folder of results has its replace stop.
+func TestFolderWritersHaveTheReplaceStop(t *testing.T) {
+	var got []string
+	for path, cmd := range leaves(t) {
+		if cmd.Flags().Lookup("to-dir") != nil {
+			got = append(got, path)
+		}
+	}
+	slices.Sort(got)
+	want := []string{"document pdf image extract", "document pdf split", "image compress", "image convert", "image crop", "image edit", "image resize", "image rotate", "image strip"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("folder writers changed: got %v, want %v; add a case here for the new one", got, want)
+	}
+	if f := leaves(t)["image strip"].Flags().Lookup("overwrite"); f == nil || f.Annotations["tier"][0] != "confirm" {
+		t.Errorf("--overwrite must be marked tier_when confirm")
+	}
 }

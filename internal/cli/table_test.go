@@ -151,6 +151,12 @@ func TestInputFieldIsAClosedList(t *testing.T) {
 	for path, cmd := range leaves(t) {
 		field := cmd.Annotations["field"]
 		typ := strings.Fields(path)[0]
+		if cmd.Annotations["inputs"] == "text" {
+			if field != "" {
+				t.Errorf("%s: a text input is never echoed under %q", path, field)
+			}
+			continue
+		}
 		if isTypeWord(typ) != (field != "") || (field != "" && field != typ) {
 			t.Errorf("%s: field %q, type %q", path, field, typ)
 		}

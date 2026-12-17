@@ -4,6 +4,8 @@ All notable changes to toolips are listed here.
 
 ## v0.2.0 - 2026-12-17
 
+Also: every error hint ends in an exact `toolips` command (the command's `--help` for a usage error, the same command again for the rest). The stop for a person-only command comes from the tier table, not from the command. In `schema`, `--overwrite` shows `tier_when: confirm`. `image qr create` no longer repeats its text under `data.image`.
+
 Also: on a DNS failure `network dns show` and `network email check` answer with the error and the domain only, without the records found before it. The input is never replaced: a `--to` that is the input stops with `USAGE`, also with `--overwrite`.
 
 This release changes every command name, many flags, the exit codes and the

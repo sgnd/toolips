@@ -34,6 +34,8 @@ func addTo(cmd *cobra.Command)    { cmd.Flags().String("to", "", flagDict["to"].
 func addToDir(cmd *cobra.Command) { cmd.Flags().String("to-dir", "", flagDict["to-dir"].usage) }
 func addOverwrite(cmd *cobra.Command) {
 	cmd.Flags().Bool("overwrite", false, flagDict["overwrite"].usage)
+	// Replacing more than three files needs --yes from an agent.
+	_ = cmd.Flags().SetAnnotation("overwrite", "tier", []string{string(tierConfirm)})
 }
 func addPages(cmd *cobra.Command, p *string) {
 	cmd.Flags().StringVar(p, "pages", "", flagDict["pages"].usage)
@@ -89,6 +91,17 @@ func rerun(extra ...string) string {
 		parts = append(parts, shellQuote(a))
 	}
 	return "`" + strings.Join(parts, " ") + "`"
+}
+
+// setHintCommands tells the printer the two commands a hint may name: this
+// command's help, and this run again.
+func setHintCommands(cmd *cobra.Command) {
+	help := "toolips --help"
+	if cmd != nil && cmd.Root() != cmd {
+		help = cmd.CommandPath() + " --help"
+	}
+	out.P.Help = "`" + help + "`"
+	out.P.Retry = rerun()
 }
 
 func shellQuote(s string) string {

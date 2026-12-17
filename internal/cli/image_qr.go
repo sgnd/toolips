@@ -83,6 +83,7 @@ unless --overwrite is set. Everything is made on this machine.`,
 	cmd.Flags().StringVar(&level, "level", "M", "error correction: L, M, Q or H")
 	cmd.Flags().IntVar(&scale, "scale", 8, "pixels per module (image side at most 8192)")
 	addWriteFlags(cmd)
+	cmd.Annotations = map[string]string{"inputs": "text"}
 	return cmd
 }
 

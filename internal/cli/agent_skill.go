@@ -67,11 +67,6 @@ NEEDS_PERSON; it may use --project and --dry-run.`,
   toolips agent skill install --dry-run   # show where it would go`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if !project {
-				if err := requirePerson(cmd, rerun()); err != nil {
-					return err
-				}
-			}
 			base, err := os.UserHomeDir()
 			if project {
 				base, err = os.Getwd()

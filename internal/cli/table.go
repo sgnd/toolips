@@ -258,7 +258,7 @@ func buildTree(root *cobra.Command) {
 			leaf.Annotations = map[string]string{}
 		}
 		leaf.Annotations["path"] = c.path()
-		if c.Type != "" && isTypeWord(c.Type) {
+		if c.Type != "" && isTypeWord(c.Type) && leaf.Annotations["inputs"] != "text" {
 			leaf.Annotations["field"] = c.Type
 		}
 		if parent == root {

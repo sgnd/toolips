@@ -70,6 +70,7 @@ func executeArgs(args []string) int {
 	if !errors.As(err, &oe) && isUsageErr(err) {
 		err = out.Usage("%s", err.Error())
 	}
+	setHintCommands(cmd)
 	return out.P.Fail(name, err)
 }
 
@@ -107,7 +108,8 @@ the target you name.`,
 			}
 			out.P.Format = f
 			out.P.Pretty = g.pretty || (f == "json" && term.IsTerminal(int(os.Stdout.Fd())))
-			return nil
+			setHintCommands(cmd)
+			return guardTier(cmd)
 		},
 	}
 	root.PersistentFlags().StringVarP(&g.output, "output", "o", "auto", "output format: text, json or auto")
