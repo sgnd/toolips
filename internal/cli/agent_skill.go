@@ -97,6 +97,9 @@ NEEDS_PERSON; it may use --project and --dry-run.`,
 	}
 	c.Flags().BoolVar(&project, "project", false, "install into the current folder instead of your home folder; an agent may use it")
 	_ = c.Flags().SetAnnotation("project", "tier", []string{string(tierChange)})
+	// Only a flag with this mark lowers a person-tier command, and only
+	// while it is true.
+	_ = c.Flags().SetAnnotation("project", "lowers", []string{string(tierPerson)})
 	return c
 }
 

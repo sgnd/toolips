@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"github.com/sgnd/toolips/internal/imgx"
 	"github.com/sgnd/toolips/internal/out"
 	"github.com/sgnd/toolips/internal/pdfx"
@@ -385,4 +387,31 @@ func TestFolderWritersHaveTheReplaceStop(t *testing.T) {
 	if f := leaves(t)["image strip"].Flags().Lookup("overwrite"); f == nil || f.Annotations["tier"][0] != "confirm" {
 		t.Errorf("--overwrite must be marked tier_when confirm")
 	}
+}
+
+func TestLoweringFlagMustBeTrue(t *testing.T) {
+	asCaller(t, true)
+	code, env := runFailure(t, []string{"agent", "skill", "install", "--project=false", "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	if code != 6 || e["code"] != "NEEDS_PERSON" {
+		t.Errorf("--project=false: exit %d, error %v", code, e)
+	}
+	if code, _ := runFailure(t, []string{"agent", "skill", "install", "--project", "--dry-run", "-o", "json"}); code != 0 {
+		t.Errorf("--project: exit %d", code)
+	}
+}
+
+// guardTier runs in the root PersistentPreRunE only; a command with its own
+// persistent hook would silently drop the stop.
+func TestNoCommandHasItsOwnPersistentHook(t *testing.T) {
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		if c.Parent() != nil && (c.PersistentPreRun != nil || c.PersistentPreRunE != nil) {
+			t.Errorf("%s has its own PersistentPreRun, which replaces the root's tier stop", c.CommandPath())
+		}
+		for _, ch := range c.Commands() {
+			walk(ch)
+		}
+	}
+	walk(newRoot())
 }

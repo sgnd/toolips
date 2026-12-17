@@ -31,7 +31,10 @@ var callerIsAgent = func() bool {
 
 // guardTier is the stop that the tier table gives a command, run before the
 // command. A person-tier command is for a person unless a flag lowers its
-// tier to change. A command without a tier never runs.
+// tier to change, and only while its value is true: --project=false does not
+// lower it. It runs in the root PersistentPreRunE; a subcommand that defines
+// its own PersistentPreRun would drop it, and a test forbids that.
+// A command without a tier never runs.
 func guardTier(cmd *cobra.Command) error {
 	path := cmd.Annotations["path"]
 	if path == "" {
@@ -50,7 +53,7 @@ func guardTier(cmd *cobra.Command) error {
 		}
 		lowered := false
 		cmd.Flags().Visit(func(f *pflag.Flag) {
-			if len(f.Annotations["tier"]) > 0 && f.Annotations["tier"][0] == string(tierChange) {
+			if len(f.Annotations["lowers"]) > 0 && f.Annotations["lowers"][0] == string(tierPerson) && f.Value.String() == "true" {
 				lowered = true
 			}
 		})

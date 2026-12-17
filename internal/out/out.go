@@ -155,6 +155,7 @@ func (p *Printer) FinishHint(e *Error) {
 	}
 }
 
+// Reset forgets the state of the last command: dry run, approvals and clock.
 func (p *Printer) Reset() {
 	p.DryRun = false
 	p.WouldNeed = nil
