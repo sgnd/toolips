@@ -9,6 +9,14 @@ import (
 	"github.com/sgnd/toolips/skills"
 )
 
+// asCaller sets who the tests say called toolips, for the length of a test.
+func asCaller(t *testing.T, agent bool) {
+	t.Helper()
+	old := callerIsAgent
+	callerIsAgent = func() bool { return agent }
+	t.Cleanup(func() { callerIsAgent = old })
+}
+
 func skillPaths(base string) []string {
 	return []string{
 		filepath.Join(base, ".claude", "skills", "toolips", "SKILL.md"),
@@ -28,12 +36,13 @@ func installActions(t *testing.T, env map[string]any) []string {
 	return got
 }
 
-func TestGuideInstallHome(t *testing.T) {
+func TestSkillInstallHome(t *testing.T) {
+	asCaller(t, false)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
-	code, env := runFailure(t, []string{"guide", "install", "-o", "json"})
+	code, env := runFailure(t, []string{"agent", "skill", "install", "-o", "json"})
 	if code != 0 {
 		t.Fatalf("exit %d: %v", code, env)
 	}
@@ -47,13 +56,14 @@ func TestGuideInstallHome(t *testing.T) {
 		}
 	}
 
-	_, env = runFailure(t, []string{"guide", "install", "-o", "json"})
+	_, env = runFailure(t, []string{"agent", "skill", "install", "-o", "json"})
 	if got := installActions(t, env); strings.Join(got, ",") != "unchanged,unchanged" {
 		t.Errorf("second run actions = %v", got)
 	}
 }
 
-func TestGuideInstallKeepsOldCopy(t *testing.T) {
+func TestSkillInstallKeepsOldCopy(t *testing.T) {
+	asCaller(t, false)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -65,7 +75,7 @@ func TestGuideInstallKeepsOldCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, env := runFailure(t, []string{"guide", "install", "-o", "json"})
+	_, env := runFailure(t, []string{"agent", "skill", "install", "-o", "json"})
 	if got := installActions(t, env); strings.Join(got, ",") != "updated,created" {
 		t.Fatalf("actions = %v", got)
 	}
@@ -77,11 +87,12 @@ func TestGuideInstallKeepsOldCopy(t *testing.T) {
 	}
 }
 
-func TestGuideInstallDryRunWritesNothing(t *testing.T) {
+func TestSkillInstallDryRunWritesNothing(t *testing.T) {
+	asCaller(t, false)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	code, env := runFailure(t, []string{"guide", "install", "--dry-run", "-o", "json"})
+	code, env := runFailure(t, []string{"agent", "skill", "install", "--dry-run", "-o", "json"})
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
@@ -93,12 +104,13 @@ func TestGuideInstallDryRunWritesNothing(t *testing.T) {
 	}
 }
 
-func TestGuideInstallProject(t *testing.T) {
+func TestSkillInstallProject(t *testing.T) {
+	asCaller(t, true) // an agent may use --project
 	home, proj := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Chdir(proj)
-	if code, env := runFailure(t, []string{"guide", "install", "--project", "-o", "json"}); code != 0 {
+	if code, env := runFailure(t, []string{"agent", "skill", "install", "--project", "-o", "json"}); code != 0 {
 		t.Fatalf("exit %d: %v", code, env)
 	}
 	for _, p := range skillPaths(proj) {
@@ -111,13 +123,14 @@ func TestGuideInstallProject(t *testing.T) {
 	}
 }
 
-func TestGuideInstallProjectRefusesLink(t *testing.T) {
+func TestSkillInstallProjectRefusesLink(t *testing.T) {
+	asCaller(t, false)
 	proj, elsewhere := t.TempDir(), t.TempDir()
 	if err := os.Symlink(elsewhere, filepath.Join(proj, ".claude")); err != nil {
 		t.Skip("no symlinks here")
 	}
 	t.Chdir(proj)
-	code, env := runFailure(t, []string{"guide", "install", "--project", "-o", "json"})
+	code, env := runFailure(t, []string{"agent", "skill", "install", "--project", "-o", "json"})
 	e, _ := env["error"].(map[string]any)
 	if code == 0 || e["code"] != "WRITE_FAILED" {
 		t.Fatalf("exit %d, error %v", code, e)
@@ -127,10 +140,29 @@ func TestGuideInstallProjectRefusesLink(t *testing.T) {
 	}
 }
 
-func TestGuideStillPrintsPlaybook(t *testing.T) {
-	code, env := runFailure(t, []string{"guide", "-o", "json"})
-	data, _ := env["data"].(map[string]any)
-	if code != 0 || !strings.Contains(data["guide"].(string), "toolips guide install") {
-		t.Errorf("guide must point to guide install; exit %d", code)
+// An agent may not install for the whole computer: NEEDS_PERSON, exit 6,
+// and nothing is written. A dry run goes through and says a person is needed.
+func TestSkillInstallHomeNeedsAPersonForAnAgent(t *testing.T) {
+	asCaller(t, true)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	code, env := runFailure(t, []string{"agent", "skill", "install", "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	if code != 6 || e["code"] != "NEEDS_PERSON" || e["hint"] == "" {
+		t.Fatalf("exit %d, error %v", code, e)
+	}
+	if entries, _ := os.ReadDir(home); len(entries) != 0 {
+		t.Error("an agent wrote into the home folder")
+	}
+	// --yes does not make an agent a person.
+	if code, _ := runFailure(t, []string{"agent", "skill", "install", "--yes", "-o", "json"}); code != 6 {
+		t.Errorf("--yes: exit %d, want 6", code)
+	}
+	code, env = runFailure(t, []string{"agent", "skill", "install", "--dry-run", "-o", "json"})
+	meta, _ := env["meta"].(map[string]any)
+	need, _ := meta["would_need"].([]any)
+	if code != 0 || len(need) != 1 || need[0] != "a person" {
+		t.Errorf("dry run: exit %d, meta %v", code, meta)
 	}
 }

@@ -12,6 +12,8 @@ AI agents. The product goal and philosophy are in brainOS `AGENTS.md`
 
 ## Phase 1: core CLI solid
 
+Commands in the items below carry the names they had when the item was done. Since v0.2.0 every command is `TYPE [KIND] [AREA] VERB`; `toolips schema` is the list.
+
 | # | Item | Status |
 |---|---|---|
 | 1.1 | Missing input file returns `NOT_FOUND` (exit 3) in every command | done |
@@ -52,6 +54,7 @@ yet. Every item must run locally in pure Go (no CGO). Priority: A first
 | 1.27 | Office to PDF and PDF to Office | iLovePDF Word to PDF | C | deferred: no pure-Go converter; needs a design decision |
 | 1.28 | Background removal, upscaling, OCR | remove.bg, iLoveIMG | C | deferred: needs ML models; fits the paid apps better |
 | 1.29 | CAA records in `dns check` | MXToolbox | C | open: needs a DNS client library (for example `github.com/miekg/dns`), since Go's resolver has no CAA lookup |
+| 1.30 | One grammar `TYPE [KIND] [AREA] VERB`: a capability table that builds the tree, `schema`, help and completions; a closed vocabulary; tiers; one error catalogue with exit codes 0 to 8; `--to`, `--to-dir`, `--overwrite`; no old names | done (v0.2.0) |
 
 ## Phase 2: paid plan
 

@@ -1,0 +1,291 @@
+package cli
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sgnd/toolips/internal/imgx"
+	"github.com/sgnd/toolips/internal/out"
+	"github.com/sgnd/toolips/internal/pdfx"
+	"github.com/sgnd/toolips/internal/secx"
+)
+
+// pdfOf writes a PDF of n pages, each an image of the given size.
+func pdfOf(t *testing.T, path string, sizes ...int) {
+	t.Helper()
+	var imgs []string
+	for _, n := range sizes {
+		p := filepath.Join(filepath.Dir(path), strings.TrimSuffix(filepath.Base(path), ".pdf")+"-"+string(rune('a'+len(imgs)))+".png")
+		writePNG(t, p, n, n)
+		imgs = append(imgs, p)
+	}
+	if code := runCaptured(t, append([]string{"image", "merge", "--to", path}, imgs...)); code != 0 {
+		t.Fatalf("image merge exit %d", code)
+	}
+}
+
+func pageCount(t *testing.T, path string) int {
+	t.Helper()
+	i, err := pdfx.ReadInfo(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return i.Pages
+}
+
+// Several changes in one run apply in the order of the flags: here a
+// watermark, then numbers, then two pages on a sheet.
+func TestPDFEditAppliesSeveralChanges(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a.pdf")
+	pdfOf(t, src, 100, 100, 100, 100)
+	dst := filepath.Join(dir, "all.pdf")
+	args := []string{"document", "pdf", "edit", src, "--watermark", "DRAFT", "--number", "--nup", "2", "--to", dst, "-o", "json"}
+	if code := runCaptured(t, args); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if n := pageCount(t, dst); n != 2 {
+		t.Errorf("four pages at two a sheet gave %d sheets, want 2", n)
+	}
+	// The temporary folder between steps is gone.
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), ".toolips-edit-") {
+			t.Errorf("left %s behind", e.Name())
+		}
+	}
+}
+
+func TestPDFEditFlagMistakesAreUsage(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a.pdf")
+	pdfOf(t, src, 50)
+	for _, flags := range [][]string{
+		nil,
+		{"--watermark-style", "x"},
+		{"--number-text", "%p"},
+		{"--pages", "1"},
+		{"--number", "--pages", "1", "--paper", "A4"},
+	} {
+		args := append([]string{"document", "pdf", "edit", src}, flags...)
+		if code, env := runFailure(t, append(args, "-o", "json")); code != out.ExitInvalid {
+			t.Errorf("%v: exit %d (%v), want 2", flags, code, env["error"])
+		}
+	}
+}
+
+func TestImageEditNeedsAChange(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "a.png")
+	writePNG(t, src, 8, 8)
+	if code, _ := runFailure(t, []string{"image", "edit", src, "-o", "json"}); code != out.ExitInvalid {
+		t.Errorf("exit %d, want 2", code)
+	}
+	both := filepath.Join(filepath.Dir(src), "b.png")
+	if code := runCaptured(t, []string{"image", "edit", src, "--watermark", "x", "--grayscale", "--to", both, "-o", "json"}); code != 0 {
+		t.Errorf("both changes: exit %d", code)
+	}
+}
+
+// --to names the format; --format fills in where no file name does; a
+// conflict names both.
+func TestImageConvertFormat(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a.png")
+	writePNG(t, src, 8, 8)
+	check := func(to string, want imgx.Format) {
+		t.Helper()
+		got, err := imgx.ExtFormat(to)
+		if err != nil || got != want {
+			t.Errorf("%s: %v %v", to, got, err)
+		}
+	}
+	if code := runCaptured(t, []string{"image", "convert", src, "--to", filepath.Join(dir, "x.jpg"), "-o", "json"}); code != 0 {
+		t.Fatalf("--to x.jpg: exit %d", code)
+	}
+	check(filepath.Join(dir, "x.jpg"), imgx.FormatJPEG)
+	if code := runCaptured(t, []string{"image", "convert", src, "--format", "gif", "--to-dir", filepath.Join(dir, "g"), "-o", "json"}); code != 0 {
+		t.Fatalf("--format gif: exit %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "g", "a.converted.gif")); err != nil {
+		t.Error(err)
+	}
+	code, env := runFailure(t, []string{"image", "convert", src, "--to", filepath.Join(dir, "y.jpg"), "--format", "png", "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	msg, _ := e["message"].(string)
+	if code != out.ExitInvalid || !strings.Contains(msg, "--to") || !strings.Contains(msg, "--format") {
+		t.Errorf("conflict: exit %d, %v", code, e)
+	}
+	if code, _ := runFailure(t, []string{"image", "convert", src, "--to", filepath.Join(dir, "noext"), "-o", "json"}); code != out.ExitInvalid {
+		t.Errorf("--to without an extension: exit %d, want 2", code)
+	}
+}
+
+// The refusal names the exact command to run next, with --overwrite.
+func TestOutputExistsHintNamesTheCommand(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a.png")
+	writePNG(t, src, 8, 8)
+	dst := filepath.Join(dir, "o.png")
+	writePNG(t, dst, 2, 2)
+	code, env := runFailure(t, []string{"image", "resize", src, "--width", "4", "--to", dst, "--dry-run", "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	hint, _ := e["hint"].(string)
+	want := "`toolips image resize " + src + " --width 4 --to " + dst + " -o json --overwrite`"
+	if code != out.ExitExists || !strings.Contains(hint, want) || strings.Contains(hint, "--dry-run") {
+		t.Errorf("exit %d, hint %q, want it to hold %s", code, hint, want)
+	}
+}
+
+// Replacing more than three files stops an agent: CONFIRM_REQUIRED, exit 6,
+// until the user agreed and --yes is added. A dry run says what is needed.
+func TestOverwriteOfManyFilesNeedsYes(t *testing.T) {
+	dir := t.TempDir()
+	var srcs []string
+	for _, n := range []string{"a", "b", "c", "d"} {
+		p := filepath.Join(dir, n+".png")
+		writePNG(t, p, 8, 8)
+		srcs = append(srcs, p)
+	}
+	outDir := filepath.Join(dir, "out")
+	base := append([]string{"image", "edit", "--grayscale", "--to-dir", outDir, "-o", "json"}, srcs...)
+	if code := runCaptured(t, base); code != 0 {
+		t.Fatalf("first run exit %d", code)
+	}
+	asCaller(t, true)
+	again := append(append([]string{}, base...), "--overwrite")
+
+	code, env := runFailure(t, again)
+	e, _ := env["error"].(map[string]any)
+	hint, _ := e["hint"].(string)
+	if code != 6 || e["code"] != "CONFIRM_REQUIRED" || !strings.Contains(hint, "--dry-run") || !strings.Contains(hint, "--yes") {
+		t.Fatalf("agent without --yes: exit %d, error %v", code, e)
+	}
+	code, env = runFailure(t, append(append([]string{}, again...), "--dry-run"))
+	meta, _ := env["meta"].(map[string]any)
+	if need, _ := meta["would_need"].([]any); code != 0 || len(need) != 1 || need[0] != "--yes" {
+		t.Errorf("dry run: exit %d, meta %v", code, meta)
+	}
+	if code := runCaptured(t, append(append([]string{}, again...), "--yes")); code != 0 {
+		t.Errorf("--yes: exit %d", code)
+	}
+	// Up to three files need nothing.
+	if code := runCaptured(t, []string{"image", "edit", "--grayscale", "--to-dir", outDir, "--overwrite", srcs[0], srcs[1], srcs[2], "-o", "json"}); code != 0 {
+		t.Errorf("three files: exit %d", code)
+	}
+}
+
+func TestSplitAndExtractStopOnAFilledFolder(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a.pdf")
+	pdfOf(t, src, 30, 30)
+	to := filepath.Join(dir, "pages")
+	if code := runCaptured(t, []string{"document", "pdf", "split", src, "--to-dir", to, "-o", "json"}); code != 0 {
+		t.Fatalf("first split exit %d", code)
+	}
+	if code, _ := runFailure(t, []string{"document", "pdf", "split", src, "--to-dir", to, "-o", "json"}); code != out.ExitExists {
+		t.Errorf("second split: exit %d, want 8", code)
+	}
+	if code := runCaptured(t, []string{"document", "pdf", "split", src, "--to-dir", to, "--overwrite", "-o", "json"}); code != 0 {
+		t.Errorf("--overwrite: exit %d", code)
+	}
+}
+
+func TestAgentDetection(t *testing.T) {
+	for _, k := range agentEnv {
+		t.Setenv(k, "")
+	}
+	t.Setenv("CLAUDECODE", "1")
+	if !callerIsAgent() {
+		t.Error("CLAUDECODE=1 is an agent")
+	}
+	t.Setenv("CLAUDECODE", "")
+	// With no marker, a caller with no terminal on standard input is
+	// treated as an agent too (a CI run). This test has none.
+	if !callerIsAgent() {
+		t.Error("no terminal on standard input should count as an agent")
+	}
+}
+
+// A TLS server the system does not trust gives TLS_FAILED; one nobody
+// listens on gives HOST_UNREACHABLE.
+func TestTLSFailureCodes(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	host, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	code, env := runFailure(t, []string{"network", "tls", "check", host, "--port", port, "--timeout", "5s", "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	if code != out.ExitUnreachable || e["code"] != "TLS_FAILED" {
+		t.Errorf("untrusted certificate: exit %d, error %v", code, e)
+	}
+	code, env = runFailure(t, []string{"network", "tls", "check", "127.0.0.1", "--port", closedPort(t), "--timeout", "2s", "-o", "json"})
+	if e, _ := env["error"].(map[string]any); code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
+		t.Errorf("closed port: exit %d, error %v", code, e)
+	}
+}
+
+// The CT API answering with an error status is a far-side failure.
+func TestDomainListHTTPError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
+	defer srv.Close()
+	code, env := runFailure(t, []string{"network", "domain", "list", "example.com", "--api", srv.URL + "/", "-o", "json"})
+	if e, _ := env["error"].(map[string]any); code != out.ExitDenied || e["code"] != "HTTP_DENIED" {
+		t.Errorf("exit %d, error %v", code, e)
+	}
+}
+
+// `dns show` gives records and no findings; `email check` gives the mail
+// records and the findings.
+func TestDNSShowAndEmailCheckShapes(t *testing.T) {
+	res := secx.DNSCheck{
+		Domain: "example.com", A: []string{"192.0.2.1"}, AAAA: []string{}, MX: []secx.MXHost{{Host: "mx.example.com", Pref: 10}},
+		SPF: []string{"v=spf1 -all"}, Problems: []string{"no DMARC record at _dmarc.example.com"},
+	}
+	show, _ := marshalNoEscape(dnsShowOut{res})
+	mail, _ := marshalNoEscape(emailCheckOut{res})
+	if strings.Contains(string(show), "problems") || !strings.Contains(string(show), `"a":["192.0.2.1"]`) {
+		t.Errorf("dns show: %s", show)
+	}
+	if !strings.Contains(string(mail), `"problems":["no DMARC`) || strings.Contains(string(mail), `"a":`) {
+		t.Errorf("email check: %s", mail)
+	}
+	if txt := (emailCheckOut{res}).Text(); !strings.Contains(txt, "! no DMARC") || strings.Contains(txt, "192.0.2.1") {
+		t.Errorf("email check text: %q", txt)
+	}
+	if txt := (dnsShowOut{res}).Text(); strings.Contains(txt, "no DMARC record") || !strings.Contains(txt, "192.0.2.1") {
+		t.Errorf("dns show text: %q", txt)
+	}
+}
+
+func TestEmailCheckCLIFailsLikeDNSShow(t *testing.T) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := pc.LocalAddr().String()
+	pc.Close()
+	code, env := runFailure(t, []string{"network", "email", "check", "example.test", "--server", addr, "--timeout", "2s", "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	if code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
+		t.Errorf("exit %d error %v", code, e)
+	}
+}
+
+func TestFileCheckNeedsASumFile(t *testing.T) {
+	if code, _ := runFailure(t, []string{"file", "check", "-o", "json"}); code != out.ExitInvalid {
+		t.Errorf("no --sum-file: exit %d, want 2", code)
+	}
+	if code, _ := runFailure(t, []string{"file", "check", "--sum-file", filepath.Join(t.TempDir(), "none"), "-o", "json"}); code != out.ExitNotFound {
+		t.Errorf("missing list: exit %d, want 3", code)
+	}
+	bad := filepath.Join(t.TempDir(), "list.txt")
+	_ = os.WriteFile(bad, []byte("nonsense\n"), 0o644)
+	if code, env := runFailure(t, []string{"file", "check", "--sum-file", bad, "-o", "json"}); code != out.ExitInvalid {
+		t.Errorf("bad list: exit %d (%v), want 2", code, env["error"])
+	}
+}

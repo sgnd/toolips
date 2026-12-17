@@ -1,0 +1,317 @@
+package cli
+
+import (
+	"sort"
+	"strings"
+
+	"github.com/spf13/cobra"
+)
+
+// The capability table is the one place that says what toolips can do. It
+// builds the command tree, `toolips schema`, `toolips list`, the help and the
+// completions; the tests walk it. A command is a row. Its path is
+// TYPE [KIND] [AREA] VERB (spec: command structure, section 2).
+
+// capability is one command of the tree.
+type capability struct {
+	Type  string // a type or a noun of toolips' own; empty for a built-in
+	Kind  string
+	Area  string
+	Verb  string
+	Use   string // the arguments after the verb, as help shows them
+	Short string // an imperative verb phrase, sentence case, no full stop
+	Batch int    // the planning batch of the spec
+	Needs string // the engine or model the command needs; empty for none
+	Make  func() *cobra.Command
+}
+
+// words is the path of the command, one word per level.
+func (c capability) words() []string {
+	var w []string
+	for _, s := range []string{c.Type, c.Kind, c.Area, c.Verb} {
+		if s != "" {
+			w = append(w, s)
+		}
+	}
+	return w
+}
+
+func (c capability) path() string { return strings.Join(c.words(), " ") }
+
+// maxDepth is the most words before INPUT; the build fails above it.
+const maxDepth = 4
+
+var caps []capability
+
+// The rows are set in init: the commands of the table read the table.
+func init() {
+	caps = []capability{
+		{Type: "document", Kind: "pdf", Verb: "merge", Use: "FILE FILE [FILE...]", Short: "Merge PDF files into one", Batch: 1, Make: pdfMerge},
+		{Type: "document", Kind: "pdf", Verb: "split", Use: "FILE", Short: "Split a PDF into smaller files", Batch: 1, Make: pdfSplit},
+		{Type: "document", Kind: "pdf", Verb: "compress", Use: "FILE", Short: "Make a PDF smaller", Batch: 1, Make: pdfCompress},
+		{Type: "document", Kind: "pdf", Verb: "rotate", Use: "FILE", Short: "Rotate the pages of a PDF", Batch: 1, Make: pdfRotate},
+		{Type: "document", Kind: "pdf", Verb: "show", Use: "FILE [FILE...]", Short: "Show pages, size, details and encryption of PDFs", Batch: 1, Make: pdfShow},
+		{Type: "document", Kind: "pdf", Verb: "encrypt", Use: "FILE --password-file FILE", Short: "Lock a PDF with a password (AES-256)", Batch: 1, Make: pdfEncrypt},
+		{Type: "document", Kind: "pdf", Verb: "decrypt", Use: "FILE --password-file FILE", Short: "Remove the password from a PDF", Batch: 1, Make: pdfDecrypt},
+		{Type: "document", Kind: "pdf", Verb: "edit", Use: "FILE", Short: "Add a watermark or page numbers, or put pages on sheets", Batch: 1, Make: pdfEdit},
+		{Type: "document", Kind: "pdf", Area: "page", Verb: "extract", Use: "FILE --pages PAGES", Short: "Write the chosen pages of a PDF, in the order given", Batch: 1, Make: pdfPageExtract},
+		{Type: "document", Kind: "pdf", Area: "page", Verb: "delete", Use: "FILE --pages PAGES", Short: "Write a PDF without the chosen pages", Batch: 1, Make: pdfPageDelete},
+		{Type: "document", Kind: "pdf", Area: "image", Verb: "extract", Use: "FILE", Short: "Save the pictures inside a PDF", Batch: 1, Make: pdfImageExtract},
+
+		{Type: "image", Verb: "compress", Use: "FILE [FILE...]", Short: "Make images smaller", Batch: 1, Make: imageCompress},
+		{Type: "image", Verb: "resize", Use: "FILE [FILE...]", Short: "Change the size of images", Batch: 1, Make: imageResize},
+		{Type: "image", Verb: "convert", Use: "FILE [FILE...]", Short: "Save images as jpg, png or gif", Batch: 1, Make: imageConvert},
+		{Type: "image", Verb: "crop", Use: "FILE [FILE...]", Short: "Cut images down to a rectangle", Batch: 1, Make: imageCrop},
+		{Type: "image", Verb: "rotate", Use: "FILE [FILE...]", Short: "Turn images 90, 180 or 270 degrees", Batch: 1, Make: imageRotate},
+		{Type: "image", Verb: "edit", Use: "FILE [FILE...]", Short: "Add a text watermark or make images gray", Batch: 1, Make: imageEdit},
+		{Type: "image", Verb: "strip", Use: "FILE [FILE...]", Short: "Remove EXIF, GPS and other details from JPG and PNG images", Batch: 1, Make: imageStrip},
+		{Type: "image", Verb: "merge", Use: "FILE [FILE...]", Short: "Put images into one PDF", Batch: 1, Make: imageMerge},
+		{Type: "image", Area: "qr", Verb: "create", Use: "TEXT", Short: "Make a QR code picture for a text or URL", Batch: 1, Make: qrCreate},
+
+		{Type: "network", Kind: "tls", Verb: "check", Use: "HOST", Short: "Check the TLS certificate of a host", Batch: 1, Make: tlsCheck},
+		{Type: "network", Kind: "http", Verb: "check", Use: "URL", Short: "Grade the security headers of a URL", Batch: 1, Make: httpCheck},
+		{Type: "network", Kind: "domain", Verb: "list", Use: "DOMAIN", Short: "List the certificates logged for a domain", Batch: 1, Make: domainList},
+		{Type: "network", Kind: "dns", Verb: "show", Use: "DOMAIN", Short: "Show the DNS records of a domain", Batch: 1, Make: dnsShow},
+		{Type: "network", Kind: "email", Verb: "check", Use: "DOMAIN", Short: "Check the MX, SPF and DMARC setup of a domain", Batch: 1, Make: emailCheck},
+
+		{Type: "security", Kind: "secret", Verb: "check", Use: "PATH [PATH...]", Short: "Look for keys and tokens in files", Batch: 1, Make: secretCheck},
+		{Type: "security", Kind: "jwt", Verb: "show", Use: "[FILE]", Short: "Show the header and claims of a JWT", Batch: 1, Make: jwtShow},
+
+		{Type: "file", Verb: "hash", Use: "FILE [FILE...]", Short: "Print the checksum of files", Batch: 1, Make: fileHash},
+		{Type: "file", Verb: "check", Use: "--sum-file FILE", Short: "Compare files with a list of checksums", Batch: 1, Make: fileCheck},
+
+		{Type: "agent", Kind: "skill", Verb: "install", Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use toolips", Batch: 1, Make: skillInstall},
+
+		{Verb: "list", Short: "List the commands", Batch: 1, Make: cmdList},
+		{Verb: "version", Short: "Print the toolips version", Batch: 1, Make: cmdVersion},
+		{Verb: "schema", Use: "[TYPE [KIND [VERB]]]", Short: "Print every command with its flags and tier, as JSON", Batch: 1, Make: cmdSchema},
+	}
+}
+
+// node describes a level above the verbs: a type, a kind or an area.
+type node struct {
+	short   string
+	example string
+	group   string // top level only: which group of the root help
+}
+
+var nodes = map[string]node{
+	"document":           {"Work with PDFs and other documents", "toolips document pdf merge a.pdf b.pdf --to all.pdf", "types"},
+	"document pdf":       {"PDF files", "toolips document pdf merge a.pdf b.pdf --to all.pdf", ""},
+	"document pdf page":  {"Pages of a PDF", "toolips document pdf page delete a.pdf --pages 2-3 --to b.pdf", ""},
+	"document pdf image": {"Pictures inside a PDF", "toolips document pdf image extract a.pdf --to-dir pictures", ""},
+	"image":              {"Work with pictures", "toolips image compress photo.jpg", "types"},
+	"image qr":           {"QR codes", "toolips image qr create https://example.com --to qr.png", ""},
+	"file":               {"Work with files and folders", "toolips file hash release.tar.gz", "types"},
+	"security":           {"Look for security problems in files and tokens", "toolips security secret check .", "types"},
+	"security secret":    {"Keys and tokens left in files", "toolips security secret check .", ""},
+	"security jwt":       {"JSON Web Tokens", "toolips security jwt show token.txt", ""},
+	"network":            {"Check hosts, domains and mail setup (connects to the target you name)", "toolips network tls check example.com", "types"},
+	"network tls":        {"TLS certificates", "toolips network tls check example.com", ""},
+	"network http":       {"Web servers", "toolips network http check https://example.com", ""},
+	"network domain":     {"Domain names", "toolips network domain list example.com", ""},
+	"network dns":        {"DNS records", "toolips network dns show example.com", ""},
+	"network email":      {"Mail setup of a domain", "toolips network email check example.com", ""},
+	"agent":              {"Set up AI agents to use toolips", "toolips agent skill install --project", "about"},
+	"agent skill":        {"The toolips skill for AI agents", "toolips agent skill install --project", ""},
+}
+
+// topGroups are the groups of the root help, in order (spec 2.2). A group
+// with no command in this release is not shown.
+var topGroups = []struct{ id, title string }{
+	{"builtins", "Built-ins:"},
+	{"types", "Types:"},
+	{"own", "toolips' own:"},
+	{"across", "Across types:"},
+	{"about", "About toolips:"},
+}
+
+// topNames is the closed list of names at the top level (spec 2.2). A new
+// top name needs the owner's yes.
+var topNames = []string{
+	"list", "config", "update", "version", "schema", "completion",
+	"document", "image", "video", "audio", "archive", "file", "data", "text",
+	"security", "network", "web", "time", "number",
+	"snippet", "engine", "model",
+	"status",
+	"agent", "doctor",
+}
+
+// typeWords is the closed list of the JSON field of the input: the word of
+// the type, as in `{"document": ["a.pdf"]}`.
+var typeWords = []string{
+	"document", "image", "video", "audio", "archive", "file", "data", "text",
+	"security", "network", "web", "time", "number",
+	"snippet", "engine", "model",
+}
+
+// verbClass is the closed vocabulary (spec 3.1): every verb and the class
+// help groups it under. The build fails on a verb outside it.
+var verbClass = map[string]string{
+	"show": "look", "list": "look", "read": "look", "hash": "look",
+	"check": "check", "test": "check", "compare": "check",
+	"query": "run", "exec": "run",
+	"convert": "change", "compress": "change", "resize": "change", "crop": "change", "rotate": "change", "trim": "change",
+	"merge": "change", "split": "change", "extract": "change", "edit": "change", "move": "change", "delete": "change",
+	"strip": "change", "redact": "change", "format": "change", "encode": "change", "decode": "change",
+	"encrypt": "protect", "decrypt": "protect", "sign": "protect",
+	"create": "make",
+	"rename": "own", "remove": "own",
+	"install": "setup", "uninstall": "setup",
+	"start": "life", "stop": "life", "status": "life",
+	"get": "settings", "set": "settings",
+	"update": "about", "version": "about", "schema": "about", "doctor": "about",
+}
+
+// classOrder is the order of the verb groups in help.
+var classOrder = []struct{ id, title string }{
+	{"kinds", "Kinds:"}, {"parts", "Parts:"},
+	{"look", "Look:"}, {"check", "Check:"}, {"run", "Run:"}, {"change", "Change:"},
+	{"protect", "Protect:"}, {"make", "Make:"}, {"own", "Own list:"},
+	{"setup", "Setup:"}, {"life", "Running:"}, {"settings", "Settings:"}, {"about", "About:"},
+}
+
+type tier string
+
+const (
+	tierRead    tier = "read"    // looks only
+	tierChange  tier = "change"  // writes a new file
+	tierConfirm tier = "confirm" // an agent needs --yes
+	tierSafety  tier = "safety"  // an agent needs --yes, for a safety setting
+	tierPerson  tier = "person"  // only a person
+)
+
+// tiers is keyed by "TYPE VERB", and by the whole path only where one path
+// differs from its type and verb. A built-in is keyed by its verb. A test
+// fails when a command has no tier, or a row names no command.
+var tiers = map[string]tier{
+	"document show":  tierRead,
+	"document merge": tierChange, "document split": tierChange, "document compress": tierChange,
+	"document rotate": tierChange, "document edit": tierChange, "document encrypt": tierChange,
+	"document decrypt": tierChange, "document extract": tierChange, "document delete": tierChange,
+
+	"image compress": tierChange, "image resize": tierChange, "image convert": tierChange,
+	"image crop": tierChange, "image rotate": tierChange, "image edit": tierChange,
+	"image strip": tierChange, "image merge": tierChange, "image create": tierChange,
+
+	"network check": tierRead, "network show": tierRead, "network list": tierRead,
+	"security check": tierRead, "security show": tierRead,
+	"file hash": tierRead, "file check": tierRead,
+
+	// The home-wide install is for a person; --project lowers it to change.
+	"agent install": tierPerson,
+
+	"list": tierRead, "version": tierRead, "schema": tierRead,
+}
+
+// tierOf is the tier of a command, and whether the table has one.
+func tierOf(c capability) (tier, bool) {
+	for _, key := range tierKeys(c) {
+		if t, ok := tiers[key]; ok {
+			return t, true
+		}
+	}
+	return "", false
+}
+
+func tierKeys(c capability) []string {
+	keys := []string{c.path()}
+	if c.Type != "" {
+		keys = append(keys, c.Type+" "+c.Verb)
+	}
+	return keys
+}
+
+// buildTree attaches every row of the table to root as a cobra command, with
+// the levels above it, their help groups and their examples.
+func buildTree(root *cobra.Command) {
+	made := map[string]*cobra.Command{}
+	used := map[string]bool{}
+	for i := range caps {
+		c := caps[i]
+		words := c.words()
+		parent := root
+		for j := 0; j < len(words)-1; j++ {
+			key := strings.Join(words[:j+1], " ")
+			n := made[key]
+			if n == nil {
+				meta := nodes[key]
+				n = &cobra.Command{Use: words[j], Short: meta.short, Example: "  " + meta.example}
+				level := "parts"
+				if words[j] == c.Kind && j == 1 {
+					level = "kinds"
+				}
+				n.Annotations = map[string]string{"level": level}
+				if j == 0 {
+					n.GroupID = meta.group
+					used[meta.group] = true
+				}
+				parent.AddCommand(n)
+				made[key] = n
+			}
+			parent = n
+		}
+		leaf := c.Make()
+		leaf.Use = strings.TrimSpace(words[len(words)-1] + " " + c.Use)
+		leaf.Short = c.Short
+		if leaf.Annotations == nil {
+			leaf.Annotations = map[string]string{}
+		}
+		leaf.Annotations["path"] = c.path()
+		if c.Type != "" && isTypeWord(c.Type) {
+			leaf.Annotations["field"] = c.Type
+		}
+		if parent == root {
+			leaf.GroupID = "builtins"
+			used["builtins"] = true
+		} else {
+			leaf.Annotations["level"] = "verb"
+			leaf.GroupID = verbClass[c.Verb]
+		}
+		parent.AddCommand(leaf)
+	}
+	for _, tg := range topGroups {
+		if used[tg.id] {
+			root.AddGroup(&cobra.Group{ID: tg.id, Title: tg.title})
+		}
+	}
+	root.SetCompletionCommandGroupID("builtins")
+	for _, n := range made {
+		addChildGroups(n)
+	}
+}
+
+func isTypeWord(s string) bool {
+	for _, w := range typeWords {
+		if w == s {
+			return true
+		}
+	}
+	return false
+}
+
+// addChildGroups gives a level the help groups its children need: kinds,
+// parts and one group per class of verb, in a fixed order.
+func addChildGroups(n *cobra.Command) {
+	need := map[string]bool{}
+	for _, ch := range n.Commands() {
+		if ch.Annotations["level"] == "verb" {
+			ch.GroupID = verbClass[ch.Name()]
+		} else {
+			ch.GroupID = ch.Annotations["level"]
+		}
+		need[ch.GroupID] = true
+	}
+	for _, g := range classOrder {
+		if need[g.id] {
+			n.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
+		}
+	}
+}
+
+// leafCaps are the rows of the table in path order, for schema and tests.
+func sortedCaps() []capability {
+	out := append([]capability(nil), caps...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].path() < out[j].path() })
+	return out
+}

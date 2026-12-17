@@ -121,6 +121,6 @@ if [ -n "$prev" ]; then
 else
   echo "Next:"
   echo "  toolips list"
-  echo "  toolips guide"
+  echo "  toolips schema"
 fi
 echo "Help: toolips --help, or https://github.com/$REPO"

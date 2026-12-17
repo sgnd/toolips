@@ -1,0 +1,122 @@
+package cli
+
+import (
+	"os"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/sgnd/toolips/internal/out"
+)
+
+// flagDef is one row of the flag dictionary: a flag has one type and one
+// meaning in every command. TestFlagsFollowTheDictionary checks it.
+type flagDef struct {
+	typ   string
+	usage string
+}
+
+var flagDict = map[string]flagDef{
+	"to":            {"string", "the file to write; its extension names the format"},
+	"to-dir":        {"string", "the folder for many results; each takes its input's name"},
+	"format":        {"string", "the format to write where --to does not say it"},
+	"overwrite":     {"bool", "replace an output file that exists; the input is never replaced"},
+	"yes":           {"bool", "a person said yes; an agent never adds it on its own"},
+	"pages":         {"string", "page selection such as 1-3,5, even, odd or l for the last; empty means all"},
+	"password-file": {"string", "file holding the password, or - for standard input"},
+	"sum-file":      {"string", "sha256sum-style list of checksums to compare with"},
+	"degrees":       {"int", "clockwise rotation: 90, 180 or 270"},
+	"timeout":       {"duration", "how long the command may run"},
+}
+
+func addTo(cmd *cobra.Command)    { cmd.Flags().String("to", "", flagDict["to"].usage) }
+func addToDir(cmd *cobra.Command) { cmd.Flags().String("to-dir", "", flagDict["to-dir"].usage) }
+func addOverwrite(cmd *cobra.Command) {
+	cmd.Flags().Bool("overwrite", false, flagDict["overwrite"].usage)
+}
+func addPages(cmd *cobra.Command, p *string) {
+	cmd.Flags().StringVar(p, "pages", "", flagDict["pages"].usage)
+}
+func addDegrees(cmd *cobra.Command, p *int) {
+	cmd.Flags().IntVar(p, "degrees", 90, flagDict["degrees"].usage)
+}
+func addTimeout(cmd *cobra.Command, p *time.Duration) {
+	cmd.Flags().DurationVar(p, "timeout", 10*time.Second, flagDict["timeout"].usage)
+}
+
+// addWriteFlags gives a command --to (one file) and --overwrite.
+func addWriteFlags(cmd *cobra.Command) {
+	addTo(cmd)
+	addOverwrite(cmd)
+}
+
+// addBatchFlags gives a command --to, --to-dir and --overwrite.
+func addBatchFlags(cmd *cobra.Command) {
+	addTo(cmd)
+	addToDir(cmd)
+	addOverwrite(cmd)
+}
+
+// addDirFlags gives a command --to-dir and --overwrite.
+func addDirFlags(cmd *cobra.Command) {
+	addToDir(cmd)
+	addOverwrite(cmd)
+}
+
+// outTarget returns --to and --to-dir; either may be empty.
+func outTarget(cmd *cobra.Command) (to, toDir string) {
+	to, _ = cmd.Flags().GetString("to")
+	toDir, _ = cmd.Flags().GetString("to-dir")
+	return to, toDir
+}
+
+// invoked is the command line of this run, kept so a hint can name the
+// exact command to run next.
+var invoked []string
+
+// rerun returns the command of this run with extra flags added, as a hint
+// sentence's command: `toolips image compress a.png --to b.png --overwrite`.
+// --dry-run is left out, because the next step is the real run.
+func rerun(extra ...string) string {
+	parts := []string{"toolips"}
+	for _, a := range invoked {
+		if a != "--dry-run" {
+			parts = append(parts, shellQuote(a))
+		}
+	}
+	for _, a := range extra {
+		parts = append(parts, shellQuote(a))
+	}
+	return "`" + strings.Join(parts, " ") + "`"
+}
+
+func shellQuote(s string) string {
+	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`*?[]{}<>|&;()!#~") {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// refuseOverwrite stops a write that would replace an existing file, unless
+// --overwrite is set. It runs in --dry-run too, so the plan shows the stop.
+func refuseOverwrite(cmd *cobra.Command, path string) error {
+	if ow, _ := cmd.Flags().GetBool("overwrite"); ow {
+		return nil
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return out.E(out.CodeOutputExists, "to replace it, run "+rerun("--overwrite"), "%s already exists", path)
+	}
+	return nil
+}
+
+// requireFiles returns an INPUT_NOT_FOUND error (exit 3) for the first path
+// that does not exist, so a missing input fails the same way everywhere.
+func requireFiles(paths []string) error {
+	for _, p := range paths {
+		if _, err := os.Stat(p); err != nil {
+			return out.E(out.CodeInputNotFound, "check the file path", "%s: no such file", p)
+		}
+	}
+	return nil
+}

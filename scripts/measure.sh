@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prints the binary size and the peak memory of `pdf merge` and `pdf compress`
+# Prints the binary size and the peak memory of `document pdf merge` and `document pdf compress`
 # as a markdown table. The test PDFs hold random image data, so compress
 # cannot shrink them. Usage: scripts/measure.sh ./bin/toolips
 set -eu
@@ -23,7 +23,7 @@ for i in range(5):
 PY
 
 cd "$work"
-for i in 0 1 2 3 4; do "$bin" pdf from-image "p$i.png" --out "p$i.pdf" -o json >/dev/null; done
+for i in 0 1 2 3 4; do "$bin" image merge "p$i.png" --to "p$i.pdf" -o json >/dev/null; done
 
 # peak resident memory in MB of one command: GNU time (-v, kB) or BSD time (-l, bytes)
 peak() {
@@ -35,13 +35,13 @@ peak() {
 }
 
 in_bytes=$(cat p0.pdf p1.pdf p2.pdf p3.pdf p4.pdf | wc -c | tr -d ' ')
-merge_mb=$(peak "$bin" pdf merge p0.pdf p1.pdf p2.pdf p3.pdf p4.pdf --out merged.pdf --force -o json)
-compress_mb=$(peak "$bin" pdf compress merged.pdf --out small.pdf --force -o json)
+merge_mb=$(peak "$bin" document pdf merge p0.pdf p1.pdf p2.pdf p3.pdf p4.pdf --to merged.pdf --overwrite -o json)
+compress_mb=$(peak "$bin" document pdf compress merged.pdf --to small.pdf --overwrite -o json)
 [ -s merged.pdf ] && [ -s small.pdf ] || { echo "measure: merge or compress wrote nothing" >&2; exit 1; }
 
 mb() { awk -v b="$1" 'BEGIN { printf "%.0f", b / 1048576 }'; }
 echo "| What | Result |"
 echo "|---|---|"
 echo "| Binary ($(uname -s) $(uname -m)) | $(mb "$size") MB |"
-echo "| \`pdf merge\` of five PDFs, $(mb "$in_bytes") MB in all | ${merge_mb} MB peak memory |"
-echo "| \`pdf compress\` of the merged $(mb "$(wc -c <merged.pdf)") MB PDF | ${compress_mb} MB peak memory |"
+echo "| \`document pdf merge\` of five PDFs, $(mb "$in_bytes") MB in all | ${merge_mb} MB peak memory |"
+echo "| \`document pdf compress\` of the merged $(mb "$(wc -c <merged.pdf)") MB PDF | ${compress_mb} MB peak memory |"

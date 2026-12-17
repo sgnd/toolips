@@ -17,9 +17,9 @@ says what changed.
 
 ## What counts
 
-- A way to make `secret scan` miss a clear credential pattern that the
+- A way to make `security secret check` miss a clear credential pattern that the
   documented rules should catch, or to crash it on crafted input.
-- Path traversal or unexpected overwrite from `--out` / `--outdir`.
+- Path traversal or unexpected overwrite from `--to` / `--to-dir`.
 - Accepting a TLS connection that Go's verifier would reject, without an
   explicit insecure flag (toolips has none on purpose).
 - Anything that lets an AI agent read more than the user asked for from a

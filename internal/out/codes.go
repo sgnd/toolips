@@ -1,0 +1,78 @@
+package out
+
+import "fmt"
+
+// Exit codes are part of the public contract. Agents may branch on them, and
+// they are the same in every Efolusi command line.
+const (
+	ExitOK          = 0
+	ExitFailed      = 1 // a local failure
+	ExitInvalid     = 2 // invalid input, unsupported, usage
+	ExitNotFound    = 3 // not found, or a tool is missing
+	ExitUnreachable = 4 // unreachable, TLS, authentication
+	ExitDenied      = 5 // denied or failed on the far side
+	ExitRequired    = 6 // an approval is required, or a person said no
+	ExitTimeout     = 7 // timeout, still running
+	ExitExists      = 8 // exists, conflict
+)
+
+// Code is one error code of the catalogue. A code is SUBJECT_OUTCOME, and one
+// code has one meaning and one exit code. Code values exist only here, so
+// no command can print a code that is not in the catalogue.
+type Code struct {
+	Name string
+	Exit int
+}
+
+var catalogue []Code
+
+func def(name string, exit int) Code {
+	c := Code{name, exit}
+	catalogue = append(catalogue, c)
+	return c
+}
+
+// Catalogue is every error code, in the order they are defined.
+func Catalogue() []Code { return append([]Code(nil), catalogue...) }
+
+var (
+	CodeUsage          = def("USAGE", ExitInvalid)
+	CodePDFInvalid     = def("PDF_INVALID", ExitInvalid)
+	CodePDFTooLarge    = def("PDF_TOO_LARGE", ExitInvalid)
+	CodeImageInvalid   = def("IMAGE_INVALID", ExitInvalid)
+	CodeFormatNotSupp  = def("FORMAT_UNSUPPORTED", ExitInvalid)
+	CodeQRTooLong      = def("QR_TOO_LONG", ExitInvalid)
+	CodeJWTInvalid     = def("JWT_INVALID", ExitInvalid)
+	CodeSumFileInvalid = def("SUM_FILE_INVALID", ExitInvalid)
+
+	CodeInputNotFound  = def("INPUT_NOT_FOUND", ExitNotFound)
+	CodeDomainNotFound = def("DOMAIN_NOT_FOUND", ExitNotFound)
+	CodeEngineMissing  = def("ENGINE_MISSING", ExitNotFound) // reserved: the first engine arrives with video
+	CodeModelMissing   = def("MODEL_MISSING", ExitNotFound)  // reserved: the first model arrives in batch 3
+
+	CodePDFPassword = def("PDF_PASSWORD_WRONG", ExitUnreachable) // the one authentication failure: a password that does not open a PDF
+
+	CodeHostUnreachable = def("HOST_UNREACHABLE", ExitUnreachable)
+	CodeTLSFailed       = def("TLS_FAILED", ExitUnreachable)
+
+	CodeHTTPDenied = def("HTTP_DENIED", ExitDenied) // reserved: `network http test`
+
+	CodeNeedsPerson     = def("NEEDS_PERSON", ExitRequired)
+	CodeConfirmRequired = def("CONFIRM_REQUIRED", ExitRequired)
+	CodeSafetySetting   = def("SAFETY_SETTING", ExitRequired) // reserved: `update` to an older version
+
+	CodeRunWaitTimeout = def("RUN_WAIT_TIMEOUT", ExitTimeout) // reserved: long runs, v0.12.0
+
+	CodeOutputExists = def("OUTPUT_EXISTS", ExitExists)
+
+	CodeCommandFailed = def("COMMAND_FAILED", ExitFailed)
+	CodeWriteFailed   = def("WRITE_FAILED", ExitFailed)
+	CodeReadFailed    = def("READ_FAILED", ExitFailed)
+	CodeHashMismatch  = def("HASH_MISMATCH", ExitFailed)
+	CodeCancelled     = def("CANCELLED", ExitFailed) // reserved: Ctrl-C of a long run
+)
+
+// E builds a typed error. The exit code comes from the catalogue.
+func E(c Code, hint, format string, a ...any) *Error {
+	return &Error{Code: c.Name, Message: fmt.Sprintf(format, a...), Hint: hint, Exit: c.Exit}
+}

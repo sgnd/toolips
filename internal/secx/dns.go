@@ -38,7 +38,16 @@ type MXHost struct {
 	Pref uint16 `json:"pref"`
 }
 
-func (d DNSCheck) Text() string {
+func (d DNSCheck) Text() string { return d.render(true, true, true) }
+
+// RecordsText shows the records only: what `network dns show` prints.
+func (d DNSCheck) RecordsText() string { return d.render(true, true, false) }
+
+// MailText shows the mail records and the findings about them: what
+// `network email check` prints.
+func (d DNSCheck) MailText() string { return d.render(false, true, true) }
+
+func (d DNSCheck) render(web, mail, problems bool) string {
 	if d.Error != "" {
 		return fmt.Sprintf("%s  FAIL  %s\n", out.SafeText(d.Domain), out.SafeText(d.Error))
 	}
@@ -53,28 +62,34 @@ func (d DNSCheck) Text() string {
 			fmt.Fprintf(&b, "  %-6s %s\n", name, out.SafeText(v))
 		}
 	}
-	line("A", d.A)
-	line("AAAA", d.AAAA)
-	var mx []string
-	for _, m := range d.MX {
-		if m.Host == "" {
-			mx = append(mx, fmt.Sprintf("%d . (null MX: accepts no mail, on purpose)", m.Pref))
-			continue
+	if web {
+		line("A", d.A)
+		line("AAAA", d.AAAA)
+	}
+	if mail {
+		var mx []string
+		for _, m := range d.MX {
+			if m.Host == "" {
+				mx = append(mx, fmt.Sprintf("%d . (null MX: accepts no mail, on purpose)", m.Pref))
+				continue
+			}
+			mx = append(mx, fmt.Sprintf("%d %s", m.Pref, m.Host))
 		}
-		mx = append(mx, fmt.Sprintf("%d %s", m.Pref, m.Host))
+		line("MX", mx)
+		line("SPF", d.SPF)
+		var dmarc []string
+		if d.DMARC != "" {
+			dmarc = []string{d.DMARC}
+		}
+		line("DMARC", dmarc)
 	}
-	line("MX", mx)
-	line("SPF", d.SPF)
-	var dmarc []string
-	if d.DMARC != "" {
-		dmarc = []string{d.DMARC}
-	}
-	line("DMARC", dmarc)
-	if len(d.Problems) == 0 {
-		b.WriteString("  no problems found\n")
-	}
-	for _, p := range d.Problems {
-		fmt.Fprintf(&b, "  ! %s\n", out.SafeText(p))
+	if problems {
+		if len(d.Problems) == 0 {
+			b.WriteString("  no problems found\n")
+		}
+		for _, p := range d.Problems {
+			fmt.Fprintf(&b, "  ! %s\n", out.SafeText(p))
+		}
 	}
 	return b.String()
 }
@@ -136,15 +151,14 @@ func CheckDNS(domain string, r Resolver, timeout time.Duration) DNSCheck {
 		res.Error = "no DNS records found for " + domain
 		return res
 	}
-	res.Problems = dnsProblems(res)
+	res.Problems = mailProblems(res)
 	return res
 }
 
-func dnsProblems(d DNSCheck) []string {
+// mailProblems are the findings about how a domain handles mail: MX, SPF
+// and DMARC. Facts about web addresses are for `network dns show`.
+func mailProblems(d DNSCheck) []string {
 	p := []string{}
-	if len(d.A) == 0 && len(d.AAAA) == 0 {
-		p = append(p, "no A or AAAA record: the domain has no web address")
-	}
 	if len(d.MX) == 0 {
 		p = append(p, "no MX record: the domain cannot receive mail")
 	}

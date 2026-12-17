@@ -91,14 +91,14 @@ func readSecretLine(cmd *cobra.Command, path, what, hint string, limit int64) (s
 	if path != "-" {
 		f, err := os.Open(path)
 		if err != nil {
-			return "", out.Errf(out.ExitNotFound, "NOT_FOUND", hint, "%s: no such file", path)
+			return "", out.E(out.CodeInputNotFound, hint, "%s: no such file", path)
 		}
 		defer f.Close()
 		r = f
 	}
 	line, err := bufio.NewReader(io.LimitReader(r, limit)).ReadString('\n')
 	if err != nil && err != io.EOF {
-		return "", out.Errf(out.ExitError, "READ", hint, "read %s: %v", what, err)
+		return "", out.E(out.CodeReadFailed, hint, "read %s: %v", what, err)
 	}
 	v := strings.TrimRight(line, "\r\n")
 	if v == "" {

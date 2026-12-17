@@ -2,6 +2,55 @@
 
 All notable changes to toolips are listed here.
 
+## v0.2.0 - 2026-12-17
+
+This release changes every command name, many flags, the exit codes and the
+error codes at once. Nothing from v0.1.0 is kept as an alias: an old name
+answers `unknown command`. The output contract is now 2.
+
+### Changed
+
+- Every command is `toolips TYPE [KIND] [AREA] VERB INPUT`. The types here are `document`, `image`, `file`, `security`, `network` and `agent`. `toolips schema` lists every command.
+
+  | v0.1.0 | v0.2.0 |
+  |---|---|
+  | `pdf merge`, `split`, `compress`, `rotate` | `document pdf merge`, `split`, `compress`, `rotate` |
+  | `pdf info` | `document pdf show` |
+  | `pdf protect`, `unlock` | `document pdf encrypt`, `decrypt` |
+  | `pdf watermark` | `document pdf edit --watermark TEXT` (`--text` is now the value; `--desc` is `--watermark-style`) |
+  | `pdf number` | `document pdf edit --number` (`--text` is `--number-text`, `--position` is `--number-position`) |
+  | `pdf nup`, `pdf booklet` | `document pdf edit --nup N`, `--booklet N` (`--per-sheet` is the value; there is no default value) |
+  | `pdf pages --keep`, `--remove` | `document pdf page extract`, `page delete`, both with `--pages` |
+  | `pdf to-image` | `document pdf image extract` |
+  | `pdf from-image` | `image merge` |
+  | `image watermark`, `image grayscale` | `image edit --watermark TEXT`, `--grayscale` |
+  | `qr make` | `image qr create` |
+  | `tls check` | `network tls check` |
+  | `headers check` | `network http check` |
+  | `ct search` | `network domain list` |
+  | `dns check` | `network dns show` for the records and `network email check` for the mail problems |
+  | `secret scan` | `security secret check` |
+  | `jwt decode` | `security jwt show` |
+  | `hash sum` | `file hash` |
+  | `hash verify LIST` | `file check --sum-file LIST` |
+  | `guide install` | `agent skill install` |
+  | `guide` | gone: its text is in `--help`, the README and the skill |
+
+- `--out` is `--to`, `--outdir` is `--to-dir`, `--force` is `--overwrite`. With `image convert`, the format is the extension of `--to`; `--format` names it where no file name does, and a conflict is a usage error.
+- An existing output stops with `OUTPUT_EXISTS` and exit 8 (was `EXISTS`, exit 1). `document pdf split` and `document pdf image extract` also stop when their folder already holds files.
+- Exit codes are 0 to 8 (ok, local failure, invalid or usage, not found, unreachable, denied, approval needed, timeout, output exists). Error codes are `SUBJECT_OUTCOME` values from one catalogue; the codes named after a command (`PDF_MERGE`, `TLS_CHECK`, `HASH`) are gone. A PDF that cannot be read is `PDF_INVALID` and exits 2; a wrong PDF password is `PDF_PASSWORD_WRONG` and exits 4.
+- The result holds the input under the word of its type, as a list (`data.document`, `data.image`).
+- Output contract 2: `error.suggestion` offers a close command name for a typing mistake, and `meta.would_need` lists the approvals a dry run found.
+- A bare level (`toolips document`) shows its help at a terminal, and answers `USAGE` with the choices when piped. There is no `help` command: help is `--help`.
+- `network dns show` no longer reports the missing A or AAAA record as a problem; `network email check` reports mail problems only.
+
+### Added
+
+- `toolips schema [TYPE [KIND [VERB]]]`: every command with its path, flags, tier and the field of its input, as JSON.
+- `network email check`: the MX, SPF and DMARC records of a domain, with the mail problems found.
+- `--yes`: an agent needs it to replace more than three files with `--overwrite` (`CONFIRM_REQUIRED`, exit 6), and only after the user agreed. A person at a terminal is asked instead.
+- `agent skill install` for the whole computer is for a person: an agent gets `NEEDS_PERSON` (exit 6). `--project` and `--dry-run` stay open to an agent.
+
 ## v0.1.0 - 2026-11-22
 
 ### Added
