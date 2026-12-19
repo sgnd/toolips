@@ -23,7 +23,7 @@ var flagDict = map[string]flagDef{
 	"format":        {"string", "the format to write where --to does not say it"},
 	"overwrite":     {"bool", "replace an output file that exists; the input is never replaced"},
 	"yes":           {"bool", "a person said yes; an agent never adds it on its own"},
-	"pages":         {"string", "page selection such as 1-3,5, even, odd or l for the last; empty means all"},
+	"pages":         {"string", "page selection such as 1-3,5, even, odd or l for the last page"},
 	"password-file": {"string", "file holding the password, or - for standard input"},
 	"sum-file":      {"string", "sha256sum-style list of checksums to compare with"},
 	"after":         {"int", "put the pages just after this page number of the input; 0 puts them first"},
@@ -38,8 +38,11 @@ func addOverwrite(cmd *cobra.Command) {
 	// Replacing more than three files needs --yes from an agent.
 	_ = cmd.Flags().SetAnnotation("overwrite", "tier", []string{string(tierConfirm)})
 }
-func addPages(cmd *cobra.Command, p *string) {
-	cmd.Flags().StringVar(p, "pages", "", flagDict["pages"].usage)
+
+// addPages gives a command --pages. what says what the command does without
+// it: "required", or "without it every page ...".
+func addPages(cmd *cobra.Command, p *string, what string) {
+	cmd.Flags().StringVar(p, "pages", "", flagDict["pages"].usage+"; "+what)
 }
 func addDegrees(cmd *cobra.Command, p *int) {
 	cmd.Flags().IntVar(p, "degrees", 90, flagDict["degrees"].usage)

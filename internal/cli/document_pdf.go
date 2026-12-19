@@ -130,7 +130,7 @@ func pdfRotate() *cobra.Command {
 		},
 	}
 	addDegrees(cmd, &degrees)
-	addPages(cmd, &pages)
+	addPages(cmd, &pages, "without it every page is turned")
 	addWriteFlags(cmd)
 	return cmd
 }
@@ -340,7 +340,7 @@ func pdfPageCmd(suffix, long string, fn func(context.Context, string, string, st
 			return done(cmd, newFilesOut([]string{outPath}, ""))
 		},
 	}
-	addPages(cmd, &pages)
+	addPages(cmd, &pages, "required")
 	addWriteFlags(cmd)
 	return cmd
 }
@@ -401,7 +401,7 @@ prints "3 of 10". --number-position is bl, bc, br (bottom) or tl, tc, tr (top).
 	fl.IntVar(&f.nup, "nup", 0, "put N pages on each sheet: "+joinInts(pdfx.NUpValues))
 	fl.IntVar(&f.booklet, "booklet", 0, "arrange pages for a booklet, N pages on each sheet: "+joinInts(pdfx.BookletValues))
 	fl.StringVar(&f.paper, "paper", "A4", "sheet size for --nup and --booklet: A4 or Letter")
-	addPages(cmd, &f.pages)
+	addPages(cmd, &f.pages, "without it every page gets the change")
 	addWriteFlags(cmd)
 	return cmd
 }

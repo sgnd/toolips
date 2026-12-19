@@ -59,7 +59,7 @@ page. Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
 			return done(cmd, pageListOut{File: args[0], Selection: pages, Count: list.Count, Pages: list.Pages})
 		},
 	}
-	addPages(cmd, &pages)
+	addPages(cmd, &pages, "without it every page is listed")
 	return cmd
 }
 
@@ -172,8 +172,8 @@ Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
 			})
 		},
 	}
-	addPages(cmd, &pages)
-	cmd.Flags().IntVar(&after, "after", 0, flagDict["after"].usage)
+	addPages(cmd, &pages, "required")
+	cmd.Flags().IntVar(&after, "after", 0, flagDict["after"].usage+"; required")
 	addWriteFlags(cmd)
 	return cmd
 }
