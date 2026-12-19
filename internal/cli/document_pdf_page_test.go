@@ -483,7 +483,7 @@ func TestPDFPageListNeverPrintsControlSequences(t *testing.T) {
 // holds a signature. A move would make the signature invalid.
 func signedPages(t *testing.T) string {
 	t.Helper()
-	objs := []string{
+	return pagesFromObjects(t, "signed.pdf", []string{
 		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /SigFlags 3 >> >>",
 		"<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [6 0 R] >>",
@@ -491,7 +491,27 @@ func signedPages(t *testing.T) string {
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 30 30] >>",
 		"<< /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /V 7 0 R /P 3 0 R >>",
 		"<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 100 200 100] /Contents <00000000> /M (D:20260101000000Z) >>",
-	}
+	})
+}
+
+// emptySignatureFieldPages is signedPages without the signature: the form
+// has the field where a person may sign, and nobody has.
+func emptySignatureFieldPages(t *testing.T) string {
+	t.Helper()
+	return pagesFromObjects(t, "empty-field.pdf", []string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] >> >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [6 0 R] >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 30 30] >>",
+		"<< /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 3 0 R >>",
+	})
+}
+
+// pagesFromObjects writes the numbered objects (the first is the catalog) as
+// a PDF with a classic cross-reference table.
+func pagesFromObjects(t *testing.T, name string, objs []string) string {
+	t.Helper()
 	var b strings.Builder
 	b.WriteString("%PDF-1.7\n")
 	var offs []int
@@ -505,7 +525,7 @@ func signedPages(t *testing.T) string {
 		fmt.Fprintf(&b, "%010d 00000 n \n", o)
 	}
 	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, x)
-	p := filepath.Join(t.TempDir(), "signed.pdf")
+	p := filepath.Join(t.TempDir(), name)
 	if err := os.WriteFile(p, []byte(b.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -582,6 +602,32 @@ func TestPDFPageMoveDoesNotStopAnUnsignedPDF(t *testing.T) {
 		t.Errorf("note = %q for a PDF with no signature", note)
 	}
 	sameInNewOrder(t, src, dst, []int{5, 1, 2, 3, 4})
+}
+
+// A signature field that nobody has signed is not a signature: the move is
+// not stopped, and neither the move nor a dry run says that signatures are
+// invalid. --yes changes nothing about that.
+func TestPDFPageMoveDoesNotStopAtAnEmptySignatureField(t *testing.T) {
+	src := emptySignatureFieldPages(t)
+	for _, extra := range [][]string{nil, {"--yes"}, {"--dry-run"}} {
+		dst := filepath.Join(t.TempDir(), "o.pdf")
+		args := append([]string{"document", "pdf", "page", "move", src, "--pages", "3", "--after", "0", "--to", dst, "-o", "json"}, extra...)
+		code, env := runFailure(t, args)
+		if code != 0 {
+			t.Errorf("%v: exit %d, error %v; want it to go through", extra, code, errOf(env))
+			continue
+		}
+		if note, _ := dataOf(env)["note"].(string); strings.Contains(note, "signature") || strings.Contains(note, "no longer valid") {
+			t.Errorf("%v: note = %q for a PDF that holds no signature", extra, note)
+		}
+		meta, _ := env["meta"].(map[string]any)
+		if need, _ := meta["would_need"].([]any); len(need) != 0 {
+			t.Errorf("%v: meta.would_need = %v, want nothing", extra, need)
+		}
+		if extra == nil || extra[0] == "--yes" {
+			sameInNewOrder(t, src, dst, []int{3, 1, 2})
+		}
+	}
 }
 
 // A person at a terminal is asked; only y or yes goes on.

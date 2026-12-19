@@ -147,7 +147,21 @@ var ErrSigned = errors.New("the PDF is signed, and moving its pages makes every 
 // signed field, or a permissions entry in the catalogue.
 func isSigned(c *model.Context) bool {
 	_, certified := c.RootDict.Find("Perms")
-	return c.SignatureExist || c.AppendOnly || len(c.Signatures) > 0 || certified
+	return c.SignatureExist || c.AppendOnly || hasSignedField(c) || certified
+}
+
+// hasSignedField says whether a signature field of c holds a signature.
+// pdfcpu lists every signature field in c.Signatures, signed or not: a field
+// that nobody has signed is a place to sign, and a move does not harm it.
+func hasSignedField(c *model.Context) bool {
+	for _, increment := range c.Signatures {
+		for _, field := range increment {
+			if field.Signed {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // PlanMove checks a move of the pages chosen by sel to just after page number

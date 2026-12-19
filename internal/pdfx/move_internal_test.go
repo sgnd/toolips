@@ -373,6 +373,16 @@ func signedPDF(t testing.TB, variant string) string {
 			"<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ann) /Rect [0 0 50 10] /P 3 0 R /DA (/Helv 0 Tf 0 g) >>",
 			"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
 		}
+	case "empty signature field", "empty signature field, null value":
+		// A place where a person may sign, which nobody has signed: pdfcpu
+		// lists it with the signatures, and nothing in the file is signed.
+		value := ""
+		if variant == "empty signature field, null value" {
+			value = " /V null"
+		}
+		s.catalog = "/AcroForm << /Fields [8 0 R] >>"
+		s.pageExtra = map[int]string{1: "/Annots [8 0 R]"}
+		s.extra = []string{"<< /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0]" + value + " /P 3 0 R >>"}
 	case "permissions":
 		s.catalog = "/Perms << /DocMDP 8 0 R >>"
 		s.extra = []string{sigDict}
@@ -386,6 +396,29 @@ func signedPDF(t testing.TB, variant string) string {
 }
 
 var signedVariants = []string{"signed field and flags", "signed field, no flags", "flags only", "append only", "permissions", "usage rights"}
+
+// emptyFieldVariants are PDFs with a signature field that holds no signature.
+var emptyFieldVariants = []string{"empty signature field", "empty signature field, null value"}
+
+// A signature field that nobody has signed is a form to fill in, not a
+// signature that a move makes invalid: the move is not stopped, and it does
+// not say that signatures are no longer valid.
+func TestMovePagesDoesNotStopAtAnEmptySignatureField(t *testing.T) {
+	for _, v := range emptyFieldVariants {
+		src := signedPDF(t, v)
+		m, err := PlanMove(context.Background(), src, "5", 0)
+		if err != nil || m.Signed {
+			t.Errorf("%s: plan %+v, %v; want not Signed and no error", v, m, err)
+		}
+		dst := filepath.Join(t.TempDir(), "out.pdf")
+		m, err = MovePages(context.Background(), src, dst, "5", 0)
+		if err != nil || m.Signed {
+			t.Errorf("%s: move %+v, %v; want it to go through, not Signed", v, m, err)
+			continue
+		}
+		sameInNewOrder(t, src, dst, []int{5, 1, 2, 3, 4})
+	}
+}
 
 func TestMovePagesRefusesASignedPDF(t *testing.T) {
 	for _, v := range signedVariants {
