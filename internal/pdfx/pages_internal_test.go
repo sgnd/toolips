@@ -416,6 +416,46 @@ func TestHostilePageCountCostsNothing(t *testing.T) {
 	}
 }
 
+// The limit is the most pages that are read: a PDF of exactly that many is
+// read, and one more is refused.
+func TestPageCountLimitIsInclusive(t *testing.T) {
+	old := Limits
+	defer func() { Limits = old }()
+	Limits.Pages = 5
+	if l, err := ListPages(context.Background(), five(t), ""); err != nil || len(l.Pages) != 5 {
+		t.Errorf("list at the limit: %d pages, %v; want 5 and no error", len(l.Pages), err)
+	}
+	if _, err := MovePages(context.Background(), five(t), filepath.Join(t.TempDir(), "o.pdf"), "1", 0); err != nil {
+		t.Errorf("move at the limit: %v", err)
+	}
+	six := rawPDF(t, rawSpec{sizes: [][2]int{{101, 50}, {102, 50}, {103, 50}, {104, 50}, {105, 50}, {106, 50}}})
+	var pl *PageLimitError
+	if _, err := ListPages(context.Background(), six, ""); !errors.As(err, &pl) || pl.Pages != 6 || pl.Limit != 5 {
+		t.Errorf("list one over the limit: got %v, want a PageLimitError for 6 pages and a limit of 5", err)
+	}
+	if _, err := MovePages(context.Background(), six, filepath.Join(t.TempDir(), "o.pdf"), "1", 0); !errors.As(err, &pl) {
+		t.Errorf("move one over the limit: got %v, want a PageLimitError", err)
+	}
+}
+
+// The pages the walk finds are the pages pdfcpu counted. A walk that finds
+// another number stops, so a page number never names the wrong page.
+func TestCollectPagesStopsWhenTheCountIsNotTheTree(t *testing.T) {
+	c, err := readPDF(context.Background(), five(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pages, err := collectPages(context.Background(), c); err != nil || len(pages) != 5 {
+		t.Fatalf("an honest count: %d pages, %v", len(pages), err)
+	}
+	for _, count := range []int{4, 6} {
+		c.PageCount = count
+		if _, err := collectPages(context.Background(), c); err == nil {
+			t.Errorf("a count of %d for a tree of 5 pages was accepted", count)
+		}
+	}
+}
+
 func TestPageCountIsCapped(t *testing.T) {
 	old := Limits
 	Limits.Pages = 4

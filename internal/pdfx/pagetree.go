@@ -47,7 +47,7 @@ type pageEntry struct {
 // collectPages walks the page tree of c once, in page order, and returns its
 // pages. It stops at a page tree that is deeper than pdfcpu's own limit, that
 // holds a node twice, or whose pages are not the c.PageCount pages pdfcpu
-// counted while it validated.
+// counted while it validated (which readPDF has held to Limits.Pages).
 func collectPages(ctx context.Context, c *model.Context) ([]pageEntry, error) {
 	root, err := c.Pages()
 	if err != nil {
@@ -56,7 +56,7 @@ func collectPages(ctx context.Context, c *model.Context) ([]pageEntry, error) {
 	if root == nil {
 		return nil, errors.New("the PDF has no page tree")
 	}
-	pages := make([]pageEntry, 0, min(c.PageCount, Limits.Pages))
+	pages := make([]pageEntry, 0, max(c.PageCount, 0))
 	if err := walkPageTree(ctx, c, *root, inherited{}, 0, model.NewPageTreeVisit(), &pages); err != nil {
 		return nil, err
 	}
@@ -83,8 +83,8 @@ func walkPageTree(ctx context.Context, c *model.Context, ref types.IndirectRef, 
 	in = in.with(d)
 	kidsObj, isNode := d.Find("Kids")
 	if !isNode {
-		if len(*pages) >= Limits.Pages {
-			return &PageLimitError{Pages: len(*pages) + 1, Limit: Limits.Pages}
+		if len(*pages) >= c.PageCount {
+			return fmt.Errorf("the page tree holds more pages than the %d the PDF counts", c.PageCount)
 		}
 		*pages = append(*pages, pageEntry{ref: ref, dict: d, in: in})
 		return nil
