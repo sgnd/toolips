@@ -1,0 +1,325 @@
+package pdfx
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
+)
+
+// A document with the parts that a move must not lose: a bookmark that points
+// at page 4, page labels, a page mode, a title and an author, a link on page 2
+// that points at page 5 and a text field on page 3. Pages 1 to 5 are 101 to
+// 105 points wide. Objects 3 to 7 are the pages.
+func richPDF(t testing.TB) string {
+	return rawPDF(t, rawSpec{
+		sizes: [][2]int{{101, 50}, {102, 50}, {103, 50}, {104, 50}, {105, 50}},
+		catalog: "/PageMode /UseOutlines /Outlines 8 0 R " +
+			"/PageLabels << /Nums [0 << /S /r >> 2 << /S /D /St 7 >>] >> " +
+			"/AcroForm << /Fields [12 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 13 0 R >> >> >>",
+		pageExtra: map[int]string{2: "/Annots [11 0 R]", 3: "/Annots [12 0 R]"},
+		trailer:   "/Info 10 0 R",
+		extra: []string{
+			"<< /Type /Outlines /First 9 0 R /Last 9 0 R /Count 1 >>",
+			"<< /Title (Chapter four) /Parent 8 0 R /Dest [6 0 R /Fit] >>",
+			"<< /Title (The title) /Author (The author) >>",
+			"<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Border [0 0 0] /Dest [7 0 R /Fit] >>",
+			"<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ann) /Rect [0 0 50 10] /P 5 0 R /DA (/Helv 0 Tf 0 g) >>",
+			"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+		},
+	})
+}
+
+// openOutput reads a PDF that a move wrote, the way every command reads one.
+func openOutput(t *testing.T, path string) *model.Context {
+	t.Helper()
+	c, err := readPDF(context.Background(), path)
+	if err != nil {
+		t.Fatalf("the output does not read back: %v", err)
+	}
+	return c
+}
+
+// widthOfPage is how wide the page with this object is, so that a reference
+// in the output can be followed to the page it names.
+func widthOfPage(t *testing.T, c *model.Context, ref types.Object) int {
+	t.Helper()
+	pages, err := collectPages(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, ok := ref.(types.IndirectRef)
+	if !ok {
+		t.Fatalf("%v is not a reference", ref)
+	}
+	for _, p := range pages {
+		if p.ref.ObjectNumber == r.ObjectNumber {
+			box, err := p.visibleBox(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return int(box.Width())
+		}
+	}
+	t.Fatalf("%v is not a page", ref)
+	return 0
+}
+
+func TestMovePagesKeepsTheRestOfTheDocument(t *testing.T) {
+	dst := filepath.Join(t.TempDir(), "out.pdf")
+	// Page 4 (104) goes to the front.
+	if _, err := MovePages(context.Background(), richPDF(t), dst, "4", 0); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := widths(t, dst), []int{104, 101, 102, 103, 105}; !slices.Equal(got, want) {
+		t.Fatalf("widths %v, want %v", got, want)
+	}
+	c := openOutput(t, dst)
+
+	t.Run("bookmarks follow their page", func(t *testing.T) {
+		bms, err := pdfcpu.Bookmarks(context.Background(), c)
+		if err != nil || len(bms) != 1 {
+			t.Fatalf("bookmarks %v, %v; want one", bms, err)
+		}
+		if bms[0].Title != "Chapter four" || bms[0].PageFrom != 1 {
+			t.Errorf("bookmark %q points at page %d, want %q at page 1 (where page 4 went)", bms[0].Title, bms[0].PageFrom, "Chapter four")
+		}
+	})
+
+	t.Run("page mode and page labels stay", func(t *testing.T) {
+		if m, _ := c.RootDict.Find("PageMode"); m != types.Name("UseOutlines") {
+			t.Errorf("PageMode = %v, want /UseOutlines", m)
+		}
+		// Labels belong to positions: the first two pages are roman, the rest
+		// decimal from 7, whichever pages are there.
+		labels, err := c.DereferenceDict(c.RootDict["PageLabels"])
+		if err != nil || labels == nil {
+			t.Fatalf("PageLabels = %v, %v", labels, err)
+		}
+		nums, err := c.DereferenceArray(labels["Nums"])
+		if err != nil || len(nums) != 4 {
+			t.Fatalf("Nums = %v, %v; want two ranges", nums, err)
+		}
+		if first, _ := nums[0].(types.Integer); first != 0 {
+			t.Errorf("first range starts at %v, want 0", nums[0])
+		}
+		if second, _ := nums[2].(types.Integer); second != 2 {
+			t.Errorf("second range starts at %v, want 2", nums[2])
+		}
+	})
+
+	t.Run("title and author stay", func(t *testing.T) {
+		if c.Info == nil {
+			t.Fatal("no Info dictionary")
+		}
+		info, err := c.DereferenceDict(*c.Info)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for key, want := range map[string]string{"Title": "The title", "Author": "The author"} {
+			s, err := c.DereferenceStringOrHexLiteral(info[key], model.V10, nil)
+			if err != nil || s != want {
+				t.Errorf("%s = %q, %v; want %q", key, s, err, want)
+			}
+		}
+	})
+
+	t.Run("a link still points at its page", func(t *testing.T) {
+		pages, err := collectPages(context.Background(), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Page 2 (102) is now page 3.
+		annots, err := c.DereferenceArray(pages[2].dict["Annots"])
+		if err != nil || len(annots) != 1 {
+			t.Fatalf("Annots of the page that was 102 wide = %v, %v", annots, err)
+		}
+		link, err := c.DereferenceDict(annots[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		dest, err := c.DereferenceArray(link["Dest"])
+		if err != nil || len(dest) == 0 {
+			t.Fatalf("Dest = %v, %v", dest, err)
+		}
+		if got := widthOfPage(t, c, dest[0]); got != 105 {
+			t.Errorf("the link points at the page that is %d wide, want 105", got)
+		}
+	})
+
+	t.Run("the form keeps its field", func(t *testing.T) {
+		form, err := c.DereferenceDict(c.RootDict["AcroForm"])
+		if err != nil || form == nil {
+			t.Fatalf("AcroForm = %v, %v", form, err)
+		}
+		if fields, err := c.DereferenceArray(form["Fields"]); err != nil || len(fields) != 1 {
+			t.Errorf("Fields = %v, %v; want one", fields, err)
+		}
+	})
+}
+
+// Pages inside nested page tree nodes, with attributes that only the nodes
+// set, keep their size and rotation when they move.
+func TestMovePagesFromANestedPageTree(t *testing.T) {
+	src := assemble(t, []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [8 0 R 5 0 R 9 0 R] /Count 5 >>",
+		"<< /Type /Page /Parent 8 0 R /CropBox [0 0 11 10] >>", // 3: sized by node 8
+		"<< /Type /Page /Parent 8 0 R /CropBox [0 0 12 10] >>", // 4
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 13 10] >>",
+		"<< /Type /Page /Parent 9 0 R /MediaBox [0 0 14 10] >>", // 6: turned by node 9
+		"<< /Type /Page /Parent 9 0 R /MediaBox [0 0 15 10] >>",
+		"<< /Type /Pages /Parent 2 0 R /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 150 60] /Resources << /ProcSet [/PDF] >> >>",
+		"<< /Type /Pages /Parent 2 0 R /Kids [6 0 R 7 0 R] /Count 2 /Rotate 90 >>",
+	}, "")
+	want := func(order ...int) []PageInfo {
+		all := map[int]PageInfo{
+			1: {WidthPoints: 11, HeightPoints: 10},
+			2: {WidthPoints: 12, HeightPoints: 10},
+			3: {WidthPoints: 13, HeightPoints: 10},
+			4: {WidthPoints: 10, HeightPoints: 14, RotationDegrees: 90},
+			5: {WidthPoints: 10, HeightPoints: 15, RotationDegrees: 90},
+		}
+		var out []PageInfo
+		for i, n := range order {
+			p := all[n]
+			p.Number = i + 1
+			out = append(out, p)
+		}
+		return out
+	}
+	list := func(path string) []PageInfo {
+		l, err := ListPages(context.Background(), path, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.Pages
+	}
+	if got := list(src); !slices.Equal(got, want(1, 2, 3, 4, 5)) {
+		t.Fatalf("the input lists as %+v", got)
+	}
+	cases := []struct {
+		sel   string
+		after int
+		order []int
+	}{
+		{"4-5", 0, []int{4, 5, 1, 2, 3}}, // out of one node to the front
+		{"1", 5, []int{2, 3, 4, 5, 1}},   // out of a node to the end
+		{"3", 1, []int{1, 3, 2, 4, 5}},   // between the pages of one node
+		{"2,5", 3, []int{1, 3, 2, 5, 4}}, // across nodes
+	}
+	for _, c := range cases {
+		dst := filepath.Join(t.TempDir(), "out.pdf")
+		if _, err := MovePages(context.Background(), src, dst, c.sel, c.after); err != nil {
+			t.Fatalf("%q after %d: %v", c.sel, c.after, err)
+		}
+		if got := list(dst); !slices.Equal(got, want(c.order...)) {
+			t.Errorf("move %q after %d: pages %+v, want order %v", c.sel, c.after, got, c.order)
+		}
+		// The page tree is one node whose count is the number of pages.
+		out := openOutput(t, dst)
+		root, _ := out.Pages()
+		d, err := out.DereferenceDict(*root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, _ := d["Count"].(types.Integer); n != 5 {
+			t.Errorf("move %q after %d: the page tree says %v pages, want 5", c.sel, c.after, d["Count"])
+		}
+	}
+}
+
+// signedPDF is a five-page PDF that holds a signature in the form the
+// variant names. Its signature dictionary covers a byte range, as a real one
+// does, so after a move the range would cover the bytes of another file.
+func signedPDF(t testing.TB, variant string) string {
+	const (
+		sigField = "<< /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /V 9 0 R /P 3 0 R >>"
+		sigDict  = "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 100 200 100] /Contents <00000000> /M (D:20260101000000Z) /Name (A person) >>"
+	)
+	s := rawSpec{sizes: [][2]int{{101, 50}, {102, 50}, {103, 50}, {104, 50}, {105, 50}}}
+	switch variant {
+	case "signed field and flags":
+		s.catalog = "/AcroForm << /Fields [8 0 R] /SigFlags 3 >>"
+		s.pageExtra = map[int]string{1: "/Annots [8 0 R]"}
+		s.extra = []string{sigField, sigDict}
+	case "signed field, no flags":
+		s.catalog = "/AcroForm << /Fields [8 0 R] >>"
+		s.pageExtra = map[int]string{1: "/Annots [8 0 R]"}
+		s.extra = []string{sigField, sigDict}
+	case "flags only", "append only":
+		// The form says signatures exist, or that the file may only be
+		// appended to, whatever its fields are.
+		flags := map[string]int{"flags only": 1, "append only": 2}[variant]
+		s.catalog = fmt.Sprintf("/AcroForm << /Fields [8 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 9 0 R >> >> /SigFlags %d >>", flags)
+		s.pageExtra = map[int]string{1: "/Annots [8 0 R]"}
+		s.extra = []string{
+			"<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ann) /Rect [0 0 50 10] /P 3 0 R /DA (/Helv 0 Tf 0 g) >>",
+			"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+		}
+	case "permissions":
+		s.catalog = "/Perms << /DocMDP 8 0 R >>"
+		s.extra = []string{sigDict}
+	default:
+		t.Fatalf("no such variant %q", variant)
+	}
+	return rawPDF(t, s)
+}
+
+var signedVariants = []string{"signed field and flags", "signed field, no flags", "flags only", "append only", "permissions"}
+
+func TestMovePagesRefusesASignedPDF(t *testing.T) {
+	for _, v := range signedVariants {
+		src := signedPDF(t, v)
+		dst := filepath.Join(t.TempDir(), "out.pdf")
+		_, err := MovePages(context.Background(), src, dst, "5", 0)
+		if !errors.Is(err, ErrSigned) {
+			t.Errorf("%s: got %v, want ErrSigned", v, err)
+		}
+		if _, statErr := os.Stat(dst); statErr == nil {
+			t.Errorf("%s: wrote %s although the PDF is signed", v, dst)
+		}
+	}
+}
+
+func TestPlanMoveSaysWhenThePDFIsSigned(t *testing.T) {
+	for _, v := range signedVariants {
+		m, err := PlanMove(context.Background(), signedPDF(t, v), "5", 0)
+		if err != nil || !m.Signed {
+			t.Errorf("%s: got %+v, %v; want Signed and no error (a plan only looks)", v, m, err)
+		}
+	}
+	m, err := PlanMove(context.Background(), richPDF(t), "5", 0)
+	if err != nil || m.Signed {
+		t.Errorf("an unsigned PDF with a form: got %+v, %v; want not Signed", m, err)
+	}
+}
+
+// A person who agreed gets the move, and the signatures stay in the file for
+// a reader to report as changed.
+func TestMovePagesInvalidatingSignaturesWritesTheMove(t *testing.T) {
+	for _, v := range signedVariants {
+		dst := filepath.Join(t.TempDir(), "out.pdf")
+		m, err := MovePagesInvalidatingSignatures(context.Background(), signedPDF(t, v), dst, "5", 0)
+		if err != nil {
+			t.Errorf("%s: %v", v, err)
+			continue
+		}
+		if !m.Signed {
+			t.Errorf("%s: the move does not say the PDF was signed", v)
+		}
+		if got, want := widths(t, dst), []int{105, 101, 102, 103, 104}; !slices.Equal(got, want) {
+			t.Errorf("%s: widths %v, want %v", v, got, want)
+		}
+		if !isSigned(openOutput(t, dst)) {
+			t.Errorf("%s: the output is not read as signed: the signature was dropped without being said", v)
+		}
+	}
+}

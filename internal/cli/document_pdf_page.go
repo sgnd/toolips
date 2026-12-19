@@ -20,10 +20,23 @@ import (
 // answers with: a mistake in the arguments is USAGE, the rest is a PDF that
 // cannot be used.
 func pageErr(err error) error {
+	var oe *out.Error
+	if errors.As(err, &oe) {
+		return err
+	}
 	if errors.Is(err, pdfx.ErrPageArg) {
 		return out.Usage("%s", err.Error())
 	}
 	return pdfErr("check the input PDF", err)
+}
+
+// confirmSigned is the stop before a move of a signed PDF: the move makes
+// every signature in it invalid, and only a person may agree to that.
+func confirmSigned(cmd *cobra.Command, file string) error {
+	return confirm(cmd,
+		fmt.Sprintf("This PDF is signed. Moving its pages makes every signature in %s invalid.", out.SafeText(file)),
+		out.E(out.CodeConfirmRequired, "check with --dry-run, ask the user; once they agree, run it again with "+rerun("--yes"), "%s is signed: moving its pages makes every signature in it invalid", file),
+		out.E(out.CodeConfirmRequired, "run it again and answer y, or move the pages of an unsigned copy", "nothing was written: you answered no"))
 }
 
 func pdfPageList() *cobra.Command {
@@ -93,6 +106,15 @@ the input; 0 puts them first. Pages use the pdfcpu syntax: "1-3,5", "even",
 "odd", "l" for the last page. The moved pages keep their own order. --after
 names a page of the input, and it cannot be one of the pages being moved. To put
 pages in any other order, use "document pdf page extract --pages 3,1-2".
+
+Only the order of the pages changes. Bookmarks and links follow their pages;
+the form, the page mode and the title and author stay. Page labels (the numbers
+a reader shows, such as i, ii, 1, 2) belong to positions, not to pages: the
+first page of the new file gets the first label, whichever page it is.
+
+A signed PDF is stopped, because a move makes every signature in it invalid.
+A person who agrees adds --yes: the signatures stay in the file and a reader
+shows them as changed after signing. A dry run says when --yes is needed.
 Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -116,8 +138,16 @@ Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
 			var err error
 			if g.dryRun {
 				m, err = pdfx.PlanMove(context.Background(), args[0], pages, after)
+				if err == nil && m.Signed {
+					err = confirmSigned(cmd, args[0])
+				}
 			} else {
 				m, err = pdfx.MovePages(context.Background(), args[0], outPath, pages, after)
+				if errors.Is(err, pdfx.ErrSigned) {
+					if err = confirmSigned(cmd, args[0]); err == nil {
+						m, err = pdfx.MovePagesInvalidatingSignatures(context.Background(), args[0], outPath, pages, after)
+					}
+				}
 			}
 			if err != nil {
 				return pageErr(err)
@@ -125,6 +155,13 @@ Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
 			var notes []string
 			if g.dryRun {
 				notes = append(notes, "would write "+outPath)
+			}
+			if m.Signed {
+				if g.dryRun {
+					notes = append(notes, "the PDF is signed: the signatures would be no longer valid")
+				} else {
+					notes = append(notes, "the PDF is signed: its signatures are no longer valid")
+				}
 			}
 			if m.Unchanged {
 				notes = append(notes, "the pages are already in this order")

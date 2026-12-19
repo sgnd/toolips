@@ -11,6 +11,7 @@ import (
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 )
 
 // ErrPageArg marks a mistake in what the caller asked for (a page selection
@@ -40,6 +41,11 @@ func readPDF(ctx context.Context, inFile string) (*model.Context, error) {
 		return nil, err
 	}
 	defer f.Close()
+	return readPDFFrom(ctx, f)
+}
+
+// readPDFFrom is readPDF for a file that is already open.
+func readPDFFrom(ctx context.Context, f *os.File) (*model.Context, error) {
 	c, err := api.ReadAndValidate(ctx, f, conf())
 	if err != nil {
 		return nil, err
@@ -129,7 +135,19 @@ func round2(v float64) float64 { return math.Round(v*100) / 100 }
 type Move struct {
 	Moved     []int // the pages that move, as numbered in the input, ascending
 	Unchanged bool  // the pages are already in the new order
+	Signed    bool  // the PDF is signed: a move makes its signatures invalid
 	order     []int
+}
+
+// ErrSigned is the refusal to move the pages of a signed PDF (see MovePages).
+var ErrSigned = errors.New("the PDF is signed, and moving its pages makes every signature in it invalid")
+
+// isSigned says whether c holds a signature, or a certification that only
+// holds while the file is unchanged: the signature flags of the form, a
+// signed field, or a permissions entry in the catalogue.
+func isSigned(c *model.Context) bool {
+	_, certified := c.RootDict.Find("Perms")
+	return c.SignatureExist || c.AppendOnly || len(c.Signatures) > 0 || certified
 }
 
 // PlanMove checks a move of the pages chosen by sel to just after page number
@@ -142,6 +160,10 @@ func PlanMove(ctx context.Context, inFile, sel string, after int) (Move, error) 
 	if err != nil {
 		return Move{}, err
 	}
+	return planMove(c, sel, after)
+}
+
+func planMove(c *model.Context, sel string, after int) (Move, error) {
 	count := c.PageCount
 	if sel == "" {
 		return Move{}, argError("page selection is empty")
@@ -160,23 +182,98 @@ func PlanMove(ctx context.Context, inFile, sel string, after int) (Move, error) 
 		return Move{}, argError(fmt.Sprintf("cannot move after page %d: it is one of the pages being moved", after))
 	}
 	order := moveOrder(count, moved, after)
-	return Move{Moved: moved, Unchanged: slices.IsSorted(order), order: order}, nil
+	return Move{Moved: moved, Unchanged: slices.IsSorted(order), Signed: isSigned(c), order: order}, nil
 }
 
 // MovePages checks the move as PlanMove does and writes inFile to outFile
-// with the pages moved.
+// with the pages moved. It changes the order of the pages in the page tree of
+// the document it read and writes that document, so everything that is not a
+// page order stays as it was: the bookmarks and the links, which point at page
+// objects, the page labels (which belong to positions, not pages), the page
+// mode, the form and the document information.
+//
+// A signed PDF is refused with ErrSigned: after a move the bytes that each
+// signature covers are not the bytes of the file, so every signature would
+// read as broken.
 func MovePages(ctx context.Context, inFile, outFile, sel string, after int) (Move, error) {
-	m, err := PlanMove(ctx, inFile, sel, after)
+	return movePages(ctx, inFile, outFile, sel, after, false)
+}
+
+// MovePagesInvalidatingSignatures is MovePages for a person who has agreed
+// that a move makes the signatures of a signed PDF invalid. They stay in the
+// file, and a reader reports each as changed after it was signed.
+func MovePagesInvalidatingSignatures(ctx context.Context, inFile, outFile, sel string, after int) (Move, error) {
+	return movePages(ctx, inFile, outFile, sel, after, true)
+}
+
+func movePages(ctx context.Context, inFile, outFile, sel string, after int, allowSigned bool) (Move, error) {
+	f, err := os.Open(inFile)
 	if err != nil {
+		return Move{}, err
+	}
+	defer f.Close()
+	c, err := readPDFFrom(ctx, f)
+	if err != nil {
+		return Move{}, err
+	}
+	m, err := planMove(c, sel, after)
+	if err != nil {
+		return Move{}, err
+	}
+	if m.Signed && !allowSigned {
+		return Move{}, ErrSigned
+	}
+	pages, err := collectPages(ctx, c)
+	if err != nil {
+		return Move{}, err
+	}
+	if err := reorderPages(c, pages, m.order); err != nil {
 		return Move{}, err
 	}
 	if err := ensureParent(outFile); err != nil {
 		return Move{}, err
 	}
-	if err := api.CollectFile(ctx, inFile, outFile, PageRuns(m.order), conf()); err != nil {
+	if err := api.WriteContextFile(ctx, c, outFile); err != nil {
 		return Move{}, err
 	}
 	return m, nil
+}
+
+// reorderPages puts the pages of c in the order given (page numbers of the
+// input) under the page tree root, which becomes the only page tree node: the
+// nodes in between are left out, so a page can move between them. A page that
+// took a size, a rotation or resources from a node it leaves is given them.
+func reorderPages(c *model.Context, pages []pageEntry, order []int) error {
+	rootRef, err := c.Pages()
+	if err != nil {
+		return err
+	}
+	root, err := c.DereferenceDict(*rootRef)
+	if err != nil {
+		return err
+	}
+	kids := make(types.Array, 0, len(order))
+	for _, n := range order {
+		p := pages[n-1]
+		if parent, ok := p.dict["Parent"].(types.IndirectRef); !ok || parent.ObjectNumber != rootRef.ObjectNumber {
+			for _, e := range []struct {
+				name string
+				val  types.Object
+			}{
+				{"Resources", p.in.resources}, {"MediaBox", p.in.mediaBox},
+				{"CropBox", p.in.cropBox}, {"Rotate", p.in.rotate},
+			} {
+				if _, has := p.dict.Find(e.name); !has && e.val != nil {
+					p.dict[e.name] = e.val
+				}
+			}
+			p.dict["Parent"] = *rootRef
+		}
+		kids = append(kids, p.ref)
+	}
+	root["Kids"] = kids
+	root["Count"] = types.Integer(len(kids))
+	return nil
 }
 
 // moveOrder is the new order of the pages of a PDF of count pages: the pages

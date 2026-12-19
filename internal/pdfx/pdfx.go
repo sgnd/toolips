@@ -34,10 +34,9 @@ func conf() *model.Configuration {
 // Limits guards against PDF bombs: small files whose streams inflate to
 // gigabytes. pdfcpu refuses inputs larger than InputBytes and any stream
 // that decodes to more than DecodeBytes. Pages is the most pages that
-// ListPages and MovePages read: pdfcpu finds each page it writes by walking
-// the page tree, so writing every page of a flat tree takes time that grows
-// with the square of the page count (about 8 s at 10,000 pages, measured), and
-// a small file can hold far more pages than that. Tests lower them.
+// ListPages and MovePages read: a small file can hold far more pages than
+// that, and every page costs time and memory (10,000 pages take about 0.3 s to
+// move, measured). Tests lower them.
 var Limits = struct {
 	InputBytes  int64
 	DecodeBytes int64

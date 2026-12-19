@@ -79,12 +79,23 @@ func requirePerson(cmd *cobra.Command, runInstead string) error {
 }
 
 // confirmReplace is the stop for a write that replaces more than three
-// files. A person at a terminal is asked; an agent needs --yes, which it
-// may use only after the user agreed.
+// files (see confirm).
 func confirmReplace(cmd *cobra.Command, n int, where string) error {
 	if n <= 3 {
 		return nil
 	}
+	return confirm(cmd,
+		fmt.Sprintf("This replaces %d files in %s.", n, where),
+		out.E(out.CodeConfirmRequired, "check with --dry-run, ask the user; once they agree, run it again with "+rerun("--yes"), "this replaces %d files in %s", n, where),
+		out.E(out.CodeConfirmRequired, "run it again and answer y, or choose another --to-dir", "nothing was replaced: you answered no"))
+}
+
+// confirm is the stop before a change that a person has to agree to. With
+// --yes it passes. A dry run passes too, and records that the real run needs
+// --yes. A person at a terminal is asked the question and passes on y. An
+// agent gets stop: it may add --yes only after the user agreed. A person who
+// answers no gets declined.
+func confirm(cmd *cobra.Command, question string, stop, declined *out.Error) error {
 	if yes, _ := cmd.Flags().GetBool("yes"); yes {
 		return nil
 	}
@@ -93,12 +104,12 @@ func confirmReplace(cmd *cobra.Command, n int, where string) error {
 		return nil
 	}
 	if callerIsAgent() {
-		return out.E(out.CodeConfirmRequired, "check with --dry-run, ask the user; once they agree, run it again with "+rerun("--yes"), "this replaces %d files in %s", n, where)
+		return stop
 	}
-	fmt.Fprintf(os.Stderr, "This replaces %d files in %s. Continue? [y/N] ", n, where)
+	fmt.Fprintf(os.Stderr, "%s Continue? [y/N] ", question)
 	line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
 	if a := strings.ToLower(strings.TrimSpace(line)); a == "y" || a == "yes" {
 		return nil
 	}
-	return out.E(out.CodeConfirmRequired, "run it again and answer y, or choose another --to-dir", "nothing was replaced: you answered no")
+	return declined
 }

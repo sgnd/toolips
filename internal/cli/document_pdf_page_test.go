@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"github.com/spf13/cobra"
 	"os"
 	"path/filepath"
 	"slices"
@@ -439,5 +441,139 @@ func TestPDFPageListNeverPrintsControlSequences(t *testing.T) {
 	_, text := runText(t, []string{"document", "pdf", "page", "list", bad})
 	if strings.Contains(text, "\x1b") {
 		t.Errorf("text carries an escape character: %q", text)
+	}
+}
+
+// signedPages writes a PDF of three pages (10, 20 and 30 points wide) that
+// holds a signature. A move would make the signature invalid.
+func signedPages(t *testing.T) string {
+	t.Helper()
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /SigFlags 3 >> >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [6 0 R] >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 30 30] >>",
+		"<< /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /V 7 0 R /P 3 0 R >>",
+		"<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 100 200 100] /Contents <00000000> /M (D:20260101000000Z) >>",
+	}
+	var b strings.Builder
+	b.WriteString("%PDF-1.7\n")
+	var offs []int
+	for i, o := range objs {
+		offs = append(offs, b.Len())
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, o)
+	}
+	x := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(objs)+1)
+	for _, o := range offs {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, x)
+	p := filepath.Join(t.TempDir(), "signed.pdf")
+	if err := os.WriteFile(p, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// A move makes every signature of a signed PDF invalid, so a caller who is
+// an agent is stopped until the user agrees, and nothing is written.
+func TestPDFPageMoveStopsAtASignedPDF(t *testing.T) {
+	src := signedPages(t)
+	dst := filepath.Join(t.TempDir(), "o.pdf")
+	code, env := runFailure(t, []string{"document", "pdf", "page", "move", src, "--pages", "3", "--after", "0", "--to", dst, "-o", "json"})
+	e := errOf(env)
+	msg, _ := e["message"].(string)
+	hint, _ := e["hint"].(string)
+	if code != out.ExitRequired || e["code"] != "CONFIRM_REQUIRED" {
+		t.Fatalf("exit %d, error %v; want CONFIRM_REQUIRED, exit 6", code, e)
+	}
+	if !strings.Contains(msg, "signed") || !strings.Contains(msg, "invalid") {
+		t.Errorf("message %q does not say the PDF is signed and a move makes the signatures invalid", msg)
+	}
+	if !strings.Contains(hint, "--yes") || !strings.Contains(hint, "`toolips ") {
+		t.Errorf("hint %q does not name the run with --yes", hint)
+	}
+	if _, err := os.Stat(dst); err == nil {
+		t.Error("wrote a file although the PDF is signed")
+	}
+}
+
+func TestPDFPageMoveSignedWithYes(t *testing.T) {
+	src := signedPages(t)
+	dst := filepath.Join(t.TempDir(), "o.pdf")
+	code, env := runFailure(t, []string{"document", "pdf", "page", "move", src, "--pages", "3", "--after", "0", "--to", dst, "--yes", "-o", "json"})
+	if code != 0 {
+		t.Fatalf("exit %d, envelope %v", code, env)
+	}
+	if note, _ := dataOf(env)["note"].(string); !strings.Contains(note, "signatures") || !strings.Contains(note, "no longer valid") {
+		t.Errorf("note = %q, want it to say the signatures are no longer valid", note)
+	}
+	if got, want := pageSizes(t, dst), []int{30, 10, 20}; !slices.Equal(got, want) {
+		t.Errorf("page sizes %v, want %v", got, want)
+	}
+}
+
+func TestPDFPageMoveDryRunSaysWhatASignedPDFNeeds(t *testing.T) {
+	src := signedPages(t)
+	dst := filepath.Join(t.TempDir(), "o.pdf")
+	code, env := runFailure(t, []string{"document", "pdf", "page", "move", src, "--pages", "3", "--after", "0", "--to", dst, "--dry-run", "-o", "json"})
+	if code != 0 {
+		t.Fatalf("exit %d, envelope %v", code, env)
+	}
+	meta, _ := env["meta"].(map[string]any)
+	if need, _ := meta["would_need"].([]any); len(need) != 1 || need[0] != "--yes" {
+		t.Errorf("meta.would_need = %v, want [--yes]", meta["would_need"])
+	}
+	if note, _ := dataOf(env)["note"].(string); !strings.Contains(note, "signatures") {
+		t.Errorf("note = %q, want it to name the signatures", note)
+	}
+	if _, err := os.Stat(dst); err == nil {
+		t.Error("a dry run wrote a file")
+	}
+}
+
+// An unsigned PDF is not stopped, with or without a form.
+func TestPDFPageMoveDoesNotStopAnUnsignedPDF(t *testing.T) {
+	src := fivePages(t)
+	dst := filepath.Join(t.TempDir(), "o.pdf")
+	code, env := runFailure(t, []string{"document", "pdf", "page", "move", src, "--pages", "5", "--after", "0", "--to", dst, "-o", "json"})
+	if code != 0 {
+		t.Fatalf("exit %d, envelope %v", code, env)
+	}
+	if note, _ := dataOf(env)["note"].(string); strings.Contains(note, "signature") {
+		t.Errorf("note = %q for a PDF with no signature", note)
+	}
+}
+
+// A person at a terminal is asked; only y or yes goes on.
+func TestConfirmAsksAPerson(t *testing.T) {
+	old := callerIsAgent
+	callerIsAgent = func() bool { return false }
+	t.Cleanup(func() { callerIsAgent = old })
+	stop := out.E(out.CodeConfirmRequired, "agent hint", "stop")
+	declined := out.E(out.CodeConfirmRequired, "run it again", "declined")
+	for answer, goesOn := range map[string]bool{"y\n": true, "yes\n": true, "Y\n": true, "n\n": false, "\n": false, "": false, "sure\n": false} {
+		cmd := &cobra.Command{}
+		cmd.Flags().Bool("yes", false, "")
+		cmd.SetIn(strings.NewReader(answer))
+		err := confirm(cmd, "Question.", stop, declined)
+		if goesOn && err != nil || !goesOn && err != error(declined) {
+			t.Errorf("answer %q: got %v, want goes on %t", answer, err, goesOn)
+		}
+	}
+	// An agent never gets the question: it gets the stop.
+	callerIsAgent = func() bool { return true }
+	cmd := &cobra.Command{}
+	cmd.Flags().Bool("yes", false, "")
+	cmd.SetIn(strings.NewReader("y\n"))
+	if err := confirm(cmd, "Question.", stop, declined); err != stop {
+		t.Errorf("agent: got %v, want the stop", err)
+	}
+	// --yes passes for both.
+	_ = cmd.Flags().Set("yes", "true")
+	if err := confirm(cmd, "Question.", stop, declined); err != nil {
+		t.Errorf("--yes: got %v", err)
 	}
 }
