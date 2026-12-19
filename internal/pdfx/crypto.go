@@ -9,7 +9,8 @@ import (
 
 // Protect encrypts inFile with AES-256. The password is needed to open the
 // result and to change it (user and owner password are the same).
-func Protect(ctx context.Context, inFile, outFile, password string) error {
+func Protect(ctx context.Context, inFile, outFile, password string) (err error) {
+	defer recoverPDF(&err)
 	if password == "" {
 		return errors.New("password is empty")
 	}
@@ -21,7 +22,8 @@ func Protect(ctx context.Context, inFile, outFile, password string) error {
 }
 
 // Unlock removes the password from inFile.
-func Unlock(ctx context.Context, inFile, outFile, password string) error {
+func Unlock(ctx context.Context, inFile, outFile, password string) (err error) {
+	defer recoverPDF(&err)
 	c := conf()
 	c.UserPW, c.OwnerPW = password, password
 	return api.DecryptFile(ctx, inFile, outFile, c)

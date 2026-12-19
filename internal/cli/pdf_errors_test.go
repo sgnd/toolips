@@ -131,6 +131,51 @@ func TestUnreadableInputIsReadFailed(t *testing.T) {
 	}
 }
 
+// A PDF whose page tree root is a /Page with an empty /Kids made pdfcpu panic
+// when `show` asked it for the page boxes. No command ends in a panic: each
+// answers with its envelope, and `show` says the PDF cannot be read.
+func TestAPDFThatPanicsThePDFLibraryIsInvalid(t *testing.T) {
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "root-is-a-page.pdf")
+	body := "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+		"2 0 obj\n<< /Type /Page /Kids [] /Count 0 >>\nendobj\n" +
+		"trailer\n<< /Size 3 /Root 1 0 R >>\n%%EOF\n"
+	if err := os.WriteFile(bad, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pw := filepath.Join(dir, "pw")
+	if err := os.WriteFile(pw, []byte("s3cret-pass\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	to := func(name string) string { return filepath.Join(dir, name+".pdf") }
+	for _, args := range [][]string{
+		{"show", bad},
+		{"page", "list", bad},
+		{"page", "move", bad, "--pages", "1", "--after", "0", "--to", to("move")},
+		{"page", "extract", bad, "--pages", "1", "--to", to("extract")},
+		{"page", "delete", bad, "--pages", "1", "--to", to("delete")},
+		{"image", "extract", bad, "--to-dir", filepath.Join(dir, "images")},
+		{"compress", bad, "--to", to("compress")},
+		{"rotate", bad, "--to", to("rotate")},
+		{"merge", bad, bad, "--to", to("merge")},
+		{"split", bad, "--to-dir", filepath.Join(dir, "split")},
+		{"edit", bad, "--number", "--to", to("edit")},
+		{"encrypt", bad, "--password-file", pw, "--to", to("encrypt")},
+		{"decrypt", bad, "--password-file", pw, "--to", to("decrypt")},
+	} {
+		code, env := runFailure(t, append(append([]string{"document", "pdf"}, args...), "-o", "json"))
+		if code != 0 && errOf(env)["code"] == nil {
+			t.Errorf("%v: exit %d with no error code: %v", args[:2], code, env)
+		}
+		if args[0] == "show" {
+			e := errOf(env)
+			if msg, _ := e["message"].(string); code != out.ExitInvalid || e["code"] != "PDF_INVALID" || !strings.Contains(msg, "cannot read") {
+				t.Errorf("show: exit %d, error %v; want PDF_INVALID saying the PDF cannot be read", code, e)
+			}
+		}
+	}
+}
+
 // A folder given where a PDF is expected is refused before the command does
 // any work, by every command that reads a PDF, with a dry run too: reading
 // one fails in a different way on each system (on Linux its size looks

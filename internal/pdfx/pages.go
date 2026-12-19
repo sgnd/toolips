@@ -98,7 +98,8 @@ type PageList struct {
 // ListPages reads the size and rotation of the pages of inFile that sel
 // chooses; an empty sel chooses all of them. A selection that matches
 // nothing gives an empty list. Nothing is written.
-func ListPages(ctx context.Context, inFile, sel string) (PageList, error) {
+func ListPages(ctx context.Context, inFile, sel string) (res PageList, err error) {
+	defer recoverPDF(&err)
 	c, err := readPDF(ctx, inFile)
 	if err != nil {
 		return PageList{}, err
@@ -169,7 +170,8 @@ func hasSignedField(c *model.Context) bool {
 // inFile and writes nothing. The moved pages keep their own order. The moved
 // pages are numbered as in the input, and so is after: it names the page they
 // follow, which cannot be one of them.
-func PlanMove(ctx context.Context, inFile, sel string, after int) (Move, error) {
+func PlanMove(ctx context.Context, inFile, sel string, after int) (plan Move, err error) {
+	defer recoverPDF(&err)
 	c, err := readPDF(ctx, inFile)
 	if err != nil {
 		return Move{}, err
@@ -220,7 +222,8 @@ func MovePagesInvalidatingSignatures(ctx context.Context, inFile, outFile, sel s
 	return movePages(ctx, inFile, outFile, sel, after, true)
 }
 
-func movePages(ctx context.Context, inFile, outFile, sel string, after int, allowSigned bool) (Move, error) {
+func movePages(ctx context.Context, inFile, outFile, sel string, after int, allowSigned bool) (res Move, err error) {
+	defer recoverPDF(&err)
 	f, err := os.Open(inFile)
 	if err != nil {
 		return Move{}, err

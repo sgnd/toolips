@@ -519,6 +519,7 @@ func FuzzListPages(f *testing.F) {
 		f.Add(b, "even")
 	}
 	f.Add([]byte("%PDF-1.7\n%%EOF\n"), "1")
+	f.Add(rootIsAPageBytes, "1")
 	f.Fuzz(func(t *testing.T, data []byte, sel string) {
 		p := filepath.Join(t.TempDir(), "f.pdf")
 		if err := os.WriteFile(p, data, 0o600); err != nil {
@@ -578,6 +579,7 @@ func FuzzMovePagesBytes(f *testing.F) {
 		}
 	}
 	f.Add([]byte("%PDF-1.7\n%%EOF\n"), "1", 0)
+	f.Add(rootIsAPageBytes, "1", 0)
 	f.Fuzz(func(t *testing.T, data []byte, sel string, after int) {
 		d := t.TempDir()
 		in, outFile := filepath.Join(d, "in.pdf"), filepath.Join(d, "out.pdf")

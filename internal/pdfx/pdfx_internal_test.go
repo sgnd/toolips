@@ -2,10 +2,12 @@ package pdfx
 
 import (
 	"context"
+	"errors"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -205,6 +207,78 @@ func fuzzSeeds(f *testing.F) {
 		}
 	}
 	f.Add([]byte("%PDF-1.7\n%%EOF\n"))
+	f.Add(rootIsAPageBytes)
+}
+
+// rootIsAPageBytes is a small file whose page tree root is a /Page with an
+// empty /Kids. pdfcpu counts no page in it, and the code of pdfcpu that
+// collects the page boxes for the summary of a PDF indexes the empty list
+// and panics. A file must never end the process.
+var rootIsAPageBytes = []byte("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+	"2 0 obj\n<< /Type /Page /Kids [] /Count 0 >>\nendobj\n" +
+	"trailer\n<< /Size 3 /Root 1 0 R >>\n%%EOF\n")
+
+func rootIsAPagePDF(t testing.TB) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "root-is-a-page.pdf")
+	if err := os.WriteFile(p, rootIsAPageBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// recoverPDF answers a panic with errStructure, and leaves an error that was
+// returned, and a call that went well, as they are.
+func TestRecoverPDF(t *testing.T) {
+	run := func(fn func() error) (err error) {
+		defer recoverPDF(&err)
+		return fn()
+	}
+	if err := run(func() error { panic("index out of range") }); err != errStructure {
+		t.Errorf("a panic gave %v, want errStructure", err)
+	}
+	var arr []int
+	if err := run(func() error { _ = arr[0]; return nil }); err != errStructure {
+		t.Errorf("a runtime error gave %v, want errStructure", err)
+	}
+	own := errors.New("its own error")
+	if err := run(func() error { return own }); err != own {
+		t.Errorf("an error that was returned became %v", err)
+	}
+	if err := run(func() error { return nil }); err != nil {
+		t.Errorf("a call that went well gave %v", err)
+	}
+}
+
+// A damaged or hostile PDF can make the PDF library panic. No function of the
+// package may pass that on: each answers with an error, or with what it can.
+func TestAPanicInThePDFLibraryIsAnError(t *testing.T) {
+	ctx := context.Background()
+	in := rootIsAPagePDF(t)
+	d := t.TempDir()
+	o := func(name string) string { return filepath.Join(d, name) }
+	pw := "x"
+	if _, err := ReadInfo(ctx, in); err == nil || !strings.Contains(err.Error(), "cannot read") {
+		t.Errorf("ReadInfo: got %v, want the error of a PDF that cannot be read", err)
+	}
+	// The rest ask pdfcpu for pages or not; they need only not end the process.
+	_, _ = ListPages(ctx, in, "")
+	_, _ = PlanMove(ctx, in, "1", 0)
+	_, _ = MovePages(ctx, in, o("move.pdf"), "1", 0)
+	_, _ = MovePagesInvalidatingSignatures(ctx, in, o("move-yes.pdf"), "1", 0)
+	_ = Merge(ctx, []string{in, in}, o("merge.pdf"))
+	_ = Split(ctx, in, o("split"), 1)
+	_ = Compress(ctx, in, o("compress.pdf"))
+	_ = Rotate(ctx, in, o("rotate.pdf"), 90, nil)
+	_ = Watermark(ctx, in, o("watermark.pdf"), "text", "", nil)
+	_ = ToImage(ctx, in, o("images"), nil)
+	_ = KeepPages(ctx, in, o("keep.pdf"), "1")
+	_ = RemovePages(ctx, in, o("remove.pdf"), "1")
+	_ = NumberPages(ctx, in, o("number.pdf"), "%p", "bc", nil)
+	_ = NUp(ctx, in, o("nup.pdf"), 4, "A4")
+	_ = Booklet(ctx, in, o("booklet.pdf"), 2, "A4")
+	_ = Protect(ctx, in, o("protect.pdf"), pw)
+	_ = Unlock(ctx, in, o("unlock.pdf"), pw)
 }
 
 // withinTime fails the fuzz input when fn runs longer than 5 seconds, so

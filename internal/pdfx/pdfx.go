@@ -47,8 +47,24 @@ var Limits = struct {
 	Pages:       10_000,
 }
 
+// errStructure is what a function answers when pdfcpu panics on a file.
+var errStructure = errors.New("the PDF has a structure that toolips cannot read")
+
+// recoverPDF turns a panic inside the PDF library into an error. A damaged or
+// hostile PDF can make pdfcpu fail with a panic (an index out of range in the
+// code that reads page boxes, found by fuzzing), and no file may end the
+// process. Every function of this package that reaches pdfcpu begins with
+// `defer recoverPDF(&err)`, with err as its named result. What the panic
+// said is dropped: it describes the library, not the file.
+func recoverPDF(err *error) {
+	if recover() != nil {
+		*err = errStructure
+	}
+}
+
 // Merge concatenates inFiles into outFile.
-func Merge(ctx context.Context, inFiles []string, outFile string) error {
+func Merge(ctx context.Context, inFiles []string, outFile string) (err error) {
+	defer recoverPDF(&err)
 	if len(inFiles) < 2 {
 		return fmt.Errorf("need at least two PDF files to merge")
 	}
@@ -60,7 +76,8 @@ func Merge(ctx context.Context, inFiles []string, outFile string) error {
 
 // Split writes one PDF per span pages into outDir. span 1 means one page
 // per file.
-func Split(ctx context.Context, inFile, outDir string, span int) error {
+func Split(ctx context.Context, inFile, outDir string, span int) (err error) {
+	defer recoverPDF(&err)
 	if span < 1 {
 		span = 1
 	}
@@ -71,7 +88,8 @@ func Split(ctx context.Context, inFile, outDir string, span int) error {
 }
 
 // Compress optimizes inFile into outFile (pdfcpu Optimize).
-func Compress(ctx context.Context, inFile, outFile string) error {
+func Compress(ctx context.Context, inFile, outFile string) (err error) {
+	defer recoverPDF(&err)
 	if err := ensureParent(outFile); err != nil {
 		return err
 	}
@@ -80,7 +98,8 @@ func Compress(ctx context.Context, inFile, outFile string) error {
 
 // Rotate rotates selected pages clockwise by degrees (90/180/270).
 // An empty outFile overwrites in place via a temp file.
-func Rotate(ctx context.Context, inFile, outFile string, degrees int, pages []string) error {
+func Rotate(ctx context.Context, inFile, outFile string, degrees int, pages []string) (err error) {
+	defer recoverPDF(&err)
 	if degrees%90 != 0 {
 		return fmt.Errorf("rotation must be a multiple of 90 (got %d)", degrees)
 	}
@@ -94,7 +113,8 @@ func Rotate(ctx context.Context, inFile, outFile string, degrees int, pages []st
 }
 
 // Watermark adds a text watermark to inFile, writing outFile.
-func Watermark(ctx context.Context, inFile, outFile, text, desc string, pages []string) error {
+func Watermark(ctx context.Context, inFile, outFile, text, desc string, pages []string) (err error) {
+	defer recoverPDF(&err)
 	if text == "" {
 		return fmt.Errorf("watermark text is required")
 	}
@@ -118,7 +138,8 @@ func Watermark(ctx context.Context, inFile, outFile, text, desc string, pages []
 // ToImage extracts embedded images from inFile into outDir.
 // This is not page rasterization (that would need CGO); it only pulls
 // images already embedded in the PDF.
-func ToImage(ctx context.Context, inFile, outDir string, pages []string) error {
+func ToImage(ctx context.Context, inFile, outDir string, pages []string) (err error) {
+	defer recoverPDF(&err)
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err
 	}
@@ -126,7 +147,8 @@ func ToImage(ctx context.Context, inFile, outDir string, pages []string) error {
 }
 
 // FromImage builds a PDF from image files (pdfcpu ImportImages).
-func FromImage(ctx context.Context, imgFiles []string, outFile string) error {
+func FromImage(ctx context.Context, imgFiles []string, outFile string) (err error) {
+	defer recoverPDF(&err)
 	if len(imgFiles) == 0 {
 		return fmt.Errorf("need at least one image")
 	}
@@ -175,7 +197,8 @@ func DefaultOut(inPath, suffix, ext string) string {
 
 // KeepPages writes the selected pages of inFile, in the order given, to
 // outFile ("3,1-2" puts page 3 first).
-func KeepPages(ctx context.Context, inFile, outFile, sel string) error {
+func KeepPages(ctx context.Context, inFile, outFile, sel string) (err error) {
+	defer recoverPDF(&err)
 	pages, err := pageList(sel)
 	if err != nil {
 		return err
@@ -184,7 +207,8 @@ func KeepPages(ctx context.Context, inFile, outFile, sel string) error {
 }
 
 // RemovePages writes inFile without the selected pages to outFile.
-func RemovePages(ctx context.Context, inFile, outFile, sel string) error {
+func RemovePages(ctx context.Context, inFile, outFile, sel string) (err error) {
+	defer recoverPDF(&err)
 	pages, err := pageList(sel)
 	if err != nil {
 		return err
@@ -205,7 +229,8 @@ var NumberPositions = []string{"bl", "bc", "br", "tl", "tc", "tr"}
 
 // NumberPages stamps a page number on the selected pages. In text, %p is
 // the page number and %P the page count ("%p of %P").
-func NumberPages(ctx context.Context, inFile, outFile, text, pos string, pages []string) error {
+func NumberPages(ctx context.Context, inFile, outFile, text, pos string, pages []string) (err error) {
+	defer recoverPDF(&err)
 	if text == "" {
 		text = "%p"
 	}
@@ -260,7 +285,8 @@ var (
 
 // NUp puts perSheet pages of inFile on each sheet of the given paper size
 // ("A4", "Letter") and writes outFile.
-func NUp(ctx context.Context, inFile, outFile string, perSheet int, paper string) error {
+func NUp(ctx context.Context, inFile, outFile string, perSheet int, paper string) (err error) {
+	defer recoverPDF(&err)
 	c := conf()
 	n, err := api.PDFNUpConfig(perSheet, "formsize:"+paper, c)
 	if err != nil {
@@ -271,7 +297,8 @@ func NUp(ctx context.Context, inFile, outFile string, perSheet int, paper string
 
 // Booklet arranges inFile for printing and folding into a booklet, with
 // perSheet pages on each sheet, and writes outFile.
-func Booklet(ctx context.Context, inFile, outFile string, perSheet int, paper string) error {
+func Booklet(ctx context.Context, inFile, outFile string, perSheet int, paper string) (err error) {
+	defer recoverPDF(&err)
 	c := conf()
 	n, err := api.PDFBookletConfig(perSheet, "formsize:"+paper, c)
 	if err != nil {

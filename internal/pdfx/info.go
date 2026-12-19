@@ -31,7 +31,8 @@ type Info struct {
 }
 
 // ReadInfo reads the summary of inFile without changing it.
-func ReadInfo(ctx context.Context, inFile string) (Info, error) {
+func ReadInfo(ctx context.Context, inFile string) (res Info, err error) {
+	defer recoverPDF(&err)
 	f, err := os.Open(inFile)
 	if err != nil {
 		return Info{}, err
