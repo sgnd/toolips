@@ -6,9 +6,20 @@ All notable changes to toolips are listed here.
 
 ### Added
 
-- `document pdf page list`: the number, size in points (after the page's rotation) and rotation of each page of a PDF. `--pages` lists only the pages you choose, and a selection that matches nothing lists none and says so.
+- `document pdf page list`: the number, size in points and rotation of each page of a PDF. The size is what a reader shows: the crop box where the page has one (clipped to its media box), times its user unit, after the page's rotation. `--pages` lists only the pages you choose, and a selection that matches nothing lists none and says so.
 - `document pdf page move`: write a new PDF with the pages in `--pages` moved to just after page `--after` of the input; `--after 0` puts them first. The moved pages keep their own order, and `--dry-run` names the pages it would move. `--after` cannot name a page that is being moved, and a page that does not exist is a usage error.
-- Both commands read PDFs of up to 10,000 pages and stop with `PDF_TOO_LARGE` above that. pdfcpu finds each page it writes by walking the page tree, so writing every page of a flat tree takes time that grows with the square of the page count (about 8 s at 10,000 pages).
+- A move changes only the order of the pages. Bookmarks and links follow their pages; the form, the page mode and the title and author stay. Page labels (i, ii, 1, 2) belong to positions, not to pages: the first page of the new file gets the first label.
+- A move of a signed PDF stops with `CONFIRM_REQUIRED` (exit 6), because it makes every signature invalid. A person who agrees adds `--yes`: the signatures stay in the file, and a reader shows them as changed after signing. `--dry-run` says that `--yes` is needed.
+- Both commands read PDFs of up to 10,000 pages and stop with `PDF_TOO_LARGE` above that. 10,000 pages move in about 0.3 s.
+
+### Changed
+
+- A PDF command answers with the code of what went wrong, where every failure was `PDF_INVALID` (exit 2). A PDF locked with a password is `PDF_PASSWORD_WRONG` (exit 4), and the hint names the command that unlocks it. A file that cannot be read is `READ_FAILED` and one that cannot be written, such as an output folder that is read-only or a `--to` that names a folder, is `WRITE_FAILED` (both exit 1); the message names the file and the cause. `document pdf decrypt` tells a wrong password by the error that pdfcpu gives for it, not by the word "password" in a message.
+- The text of `--pages` says only what a selection is. Each command adds what it does without it: `page move`, `extract` and `delete` need it; `page list`, `rotate` and `edit` take every page. `--after` of `page move` says it is required.
+
+### Fixed
+
+- Text from a file or the network no longer reaches a terminal as a control sequence. A name inside a PDF could carry an escape sequence into an error message, and file names reached the note under a result, the version of a PDF, and the question before files are replaced. The text of every result and every message, hint and code is cleaned where it is printed: control characters show as `\x1b` and the like; tab and newline stay. JSON output also escapes DEL and the C1 controls now; the values do not change.
 
 ## v0.2.0 - 2026-12-17
 

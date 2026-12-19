@@ -39,7 +39,8 @@ instead.
 8. Exit codes: 0 ok, 1 local failure, 2 invalid or usage, 3 not found,
    4 unreachable or password, 5 denied, 6 approval needed, 7 timeout,
    8 output exists. `--yes` is for a person's yes: add it only after the
-   human agreed.
+   human agreed (for example to move the pages of a signed PDF, which makes
+   its signatures invalid).
 
 ## Commands
 

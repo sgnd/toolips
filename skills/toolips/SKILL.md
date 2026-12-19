@@ -59,8 +59,9 @@ command line.
    skill into the human's home folder; an agent gets `NEEDS_PERSON` (exit 6)
    and tells the human the command to run. `--project` (the current folder)
    and `--dry-run` are fine for an agent. Replacing more than three files
-   with `--overwrite` needs `--yes`, and you add `--yes` only after the human
-   agreed (`CONFIRM_REQUIRED`, exit 6).
+   with `--overwrite` needs `--yes`, and so does moving the pages of a signed
+   PDF (it makes every signature invalid). You add `--yes` only after the
+   human agreed (`CONFIRM_REQUIRED`, exit 6).
 9. **Do not print found secrets.** `toolips security secret check` redacts
    what it finds; report the file and line, not the value.
 
@@ -133,7 +134,7 @@ next. A mistyped command name may come with `error.suggestion`.
 | Exit | Meaning |
 |---|---|
 | 0 | ok |
-| 1 | a local failure (`WRITE_FAILED`, `HASH_MISMATCH`) |
+| 1 | a local failure (`WRITE_FAILED`, `READ_FAILED`, `HASH_MISMATCH`) |
 | 2 | invalid input or usage (`USAGE`, `PDF_INVALID`, `FORMAT_UNSUPPORTED`) |
 | 3 | not found (`INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND`) |
 | 4 | unreachable, TLS or password (`HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`) |
