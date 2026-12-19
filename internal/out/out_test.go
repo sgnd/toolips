@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestPrintJSON(t *testing.T) {
@@ -112,6 +113,16 @@ func TestSafeText(t *testing.T) {
 		"c1\u009bx":   `c1\x9bx`,
 		"del\x7f":     `del\x7f`,
 		"unicode é 漢": "unicode é 漢",
+		// A byte that is not UTF-8 is not text. A terminal in 8-bit mode acts on
+		// 0x9b (CSI) as it stands, so every such byte is written as its value;
+		// the character U+FFFD, which is three bytes, is text.
+		"raw\x9bx":      `raw\x9bx`,
+		"\x9b":          `\x9b`,
+		"bad\xffbyte":   `bad\xffbyte`,
+		"cut\xc3":       `cut\xc3`,
+		"\xe6\x97":      `\xe6\x97`,
+		"it\ufffdis":    "it\ufffdis",
+		"c1\u009bx\x9b": `c1\x9bx\x9b`,
 	}
 	for in, want := range cases {
 		if got := SafeText(in); got != want {
@@ -136,5 +147,126 @@ func TestWouldNeedIsOnceAndReset(t *testing.T) {
 	p.Reset()
 	if p.WouldNeed != nil {
 		t.Error("Reset kept WouldNeed")
+	}
+}
+
+// controlBytes lists the control characters a terminal acts on that are left
+// in s: every one of 0x00 to 0x1f but tab and newline, 0x7f, the C1 controls
+// 0x80 to 0x9f written as the two bytes UTF-8 gives them, and every byte that
+// is not UTF-8 (a terminal in 8-bit mode acts on a raw 0x9b).
+func controlBytes(s string) []string {
+	var found []string
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if (r == utf8.RuneError && size == 1) || (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			found = append(found, s[i:i+size])
+		}
+		i += size
+	}
+	return found
+}
+
+// A raw byte that is not UTF-8 never reaches the terminal as it is, whether
+// the output is text or JSON.
+func TestInvalidBytesNeverReachTheTerminal(t *testing.T) {
+	const raw = "a\x9bb\xffc\xe6\x97d"
+	var stdout, stderr bytes.Buffer
+	p := &Printer{Format: "text", Version: "test", Start: time.Now(), W: &stdout, Err: &stderr}
+	p.Print("x", textResult{s: "name " + raw + "\n"}, nil)
+	if c := controlBytes(stdout.String()); len(c) != 0 {
+		t.Errorf("a result carries %q: %q", c, stdout.String())
+	}
+	if !strings.Contains(stdout.String(), `name a\x9bb\xffc\xe6\x97d`) {
+		t.Errorf("the bytes are not shown as text: %q", stdout.String())
+	}
+	e := E(CodeUsage, "hint "+raw, "message "+raw)
+	e.Code = "CODE" + raw
+	p.Fail("x", e)
+	if c := controlBytes(stderr.String()); len(c) != 0 {
+		t.Errorf("an error carries %q: %q", c, stderr.String())
+	}
+	var buf bytes.Buffer
+	j := &Printer{Format: "json", Version: "test", Start: time.Now(), W: &buf}
+	j.Print("x", map[string]string{"name": raw}, nil)
+	if c := controlBytes(buf.String()); len(c) != 0 {
+		t.Errorf("JSON carries %q: %q", c, buf.String())
+	}
+	if !strings.Contains(buf.String(), `"name":"a`) {
+		t.Errorf("JSON does not hold the value: %q", buf.String())
+	}
+}
+
+const hostile = "a\x1b]0;TITLE\x07b\x1b[2Jc\rd\u009be\x7ff"
+
+// A message or a hint can carry text from a file or the network. On a
+// terminal it never acts as a control sequence, in any command.
+func TestFailTextEscapesControlCharacters(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	p := &Printer{Format: "text", Version: "test", Start: time.Now(), W: &stdout, Err: &stderr}
+	e := E(CodeUsage, "hint "+hostile, "message "+hostile)
+	e.Code = "CODE" + hostile
+	if code := p.Fail("x", e); code != ExitInvalid {
+		t.Fatalf("exit %d", code)
+	}
+	if c := controlBytes(stderr.String()); len(c) != 0 {
+		t.Errorf("stderr carries control characters %q: %q", c, stderr.String())
+	}
+	for _, want := range []string{`message a\x1b]0;TITLE\x07b`, `hint a\x1b]0;TITLE\x07b`, `\x9b`, `\x7f`} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Errorf("stderr %q does not show %q as text", stderr.String(), want)
+		}
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("an error wrote to standard output: %q", stdout.String())
+	}
+}
+
+func TestPrintTextEscapesControlCharacters(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	p := &Printer{Format: "text", Version: "test", Start: time.Now(), W: &stdout, Err: &stderr}
+	p.Print("x", textResult{s: "name " + hostile + "\nsecond\tline\n"}, nil)
+	if c := controlBytes(stdout.String()); len(c) != 0 {
+		t.Errorf("a result carries control characters %q: %q", c, stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "\nsecond\tline\n") {
+		t.Errorf("newline and tab must stay: %q", stdout.String())
+	}
+	// A result with no text of its own is shown as indented JSON.
+	stdout.Reset()
+	p.Print("x", map[string]string{"name": hostile}, nil)
+	if c := controlBytes(stdout.String()); len(c) != 0 {
+		t.Errorf("a data result carries control characters %q: %q", c, stdout.String())
+	}
+	// A soft error beside data is printed as an error is.
+	stderr.Reset()
+	p.Print("x", textResult{s: "ok\n"}, E(CodeHashMismatch, "", "message "+hostile))
+	if c := controlBytes(stderr.String()); len(c) != 0 {
+		t.Errorf("a soft error carries control characters %q: %q", c, stderr.String())
+	}
+}
+
+// JSON is for programs, but a person can ask for it on a terminal: the C1
+// controls and DEL, which encoding/json leaves as they are, are escaped too.
+// The value that a program decodes is the same.
+func TestPrintJSONEscapesControlCharacters(t *testing.T) {
+	var buf bytes.Buffer
+	p := &Printer{Format: "json", Version: "test", Start: time.Now(), W: &buf}
+	p.Print("x", map[string]string{"name": hostile}, nil)
+	if c := controlBytes(buf.String()); len(c) != 0 {
+		t.Errorf("JSON carries control characters %q: %q", c, buf.String())
+	}
+	var env struct{ Data map[string]string }
+	if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
+		t.Fatalf("not JSON any more: %v: %q", err, buf.String())
+	}
+	if env.Data["name"] != hostile {
+		t.Errorf("decoded %q, want %q", env.Data["name"], hostile)
+	}
+	// Text that is not control characters is not touched: é is C3 A9, ¢ is C2 A2.
+	buf.Reset()
+	p.Print("x", map[string]string{"name": "é¢ ü 日本"}, nil)
+	var plain struct{ Data map[string]string }
+	if err := json.Unmarshal(buf.Bytes(), &plain); err != nil || plain.Data["name"] != "é¢ ü 日本" {
+		t.Errorf("plain text changed: %q, %v", plain.Data["name"], err)
 	}
 }

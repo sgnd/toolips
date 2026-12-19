@@ -23,9 +23,10 @@ var flagDict = map[string]flagDef{
 	"format":        {"string", "the format to write where --to does not say it"},
 	"overwrite":     {"bool", "replace an output file that exists; the input is never replaced"},
 	"yes":           {"bool", "a person said yes; an agent never adds it on its own"},
-	"pages":         {"string", "page selection such as 1-3,5, even, odd or l for the last; empty means all"},
+	"pages":         {"string", "page selection such as 1-3,5, even, odd or l for the last page"},
 	"password-file": {"string", "file holding the password, or - for standard input"},
 	"sum-file":      {"string", "sha256sum-style list of checksums to compare with"},
+	"after":         {"int", "put the pages just after this page number of the input; 0 puts them first"},
 	"degrees":       {"int", "clockwise rotation: 90, 180 or 270"},
 	"timeout":       {"duration", "how long the command may run"},
 }
@@ -37,8 +38,11 @@ func addOverwrite(cmd *cobra.Command) {
 	// Replacing more than three files needs --yes from an agent.
 	_ = cmd.Flags().SetAnnotation("overwrite", "tier", []string{string(tierConfirm)})
 }
-func addPages(cmd *cobra.Command, p *string) {
-	cmd.Flags().StringVar(p, "pages", "", flagDict["pages"].usage)
+
+// addPages gives a command --pages. what says what the command does without
+// it: "required", or "without it every page ...".
+func addPages(cmd *cobra.Command, p *string, what string) {
+	cmd.Flags().StringVar(p, "pages", "", flagDict["pages"].usage+"; "+what)
 }
 func addDegrees(cmd *cobra.Command, p *int) {
 	cmd.Flags().IntVar(p, "degrees", 90, flagDict["degrees"].usage)
@@ -147,6 +151,24 @@ func requireFiles(paths []string) error {
 	for _, p := range paths {
 		if _, err := os.Stat(p); err != nil {
 			return out.E(out.CodeInputNotFound, "check the file path", "%s: no such file", p)
+		}
+	}
+	return nil
+}
+
+// requirePDFFiles is requireFiles for the commands that read PDFs: it also
+// refuses a folder where a PDF is expected, with READ_FAILED (exit 1), before
+// the command does any work. A folder opens, and reading one fails in a
+// different way on each system (on Linux its size looks endless, which would
+// read as a PDF that is too large); a dry run reads nothing and would say it
+// is fine.
+func requirePDFFiles(paths []string) error {
+	if err := requireFiles(paths); err != nil {
+		return err
+	}
+	for _, p := range paths {
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			return out.E(out.CodeReadFailed, "check that the file can be read", "cannot read %s: it is a folder", p)
 		}
 	}
 	return nil

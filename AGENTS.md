@@ -39,7 +39,8 @@ instead.
 8. Exit codes: 0 ok, 1 local failure, 2 invalid or usage, 3 not found,
    4 unreachable or password, 5 denied, 6 approval needed, 7 timeout,
    8 output exists. `--yes` is for a person's yes: add it only after the
-   human agreed.
+   human agreed (for example to move the pages of a signed PDF, which makes
+   its signatures invalid).
 
 ## Commands
 
@@ -52,6 +53,8 @@ instead.
 - `toolips document pdf merge`: Merge PDF files into one
 - `toolips document pdf page delete`: Write a PDF without the chosen pages
 - `toolips document pdf page extract`: Write the chosen pages of a PDF, in the order given
+- `toolips document pdf page list`: List the pages of a PDF with their size and rotation
+- `toolips document pdf page move`: Move pages of a PDF to another place
 - `toolips document pdf rotate`: Rotate the pages of a PDF
 - `toolips document pdf show`: Show pages, size, details and encryption of PDFs
 - `toolips document pdf split`: Split a PDF into smaller files

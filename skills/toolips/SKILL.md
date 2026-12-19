@@ -1,6 +1,6 @@
 ---
 name: toolips
-description: Merge, split, compress, rotate, watermark and number PDFs, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save the pictures inside them; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, grade HTTP security headers, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC); look for leaked keys and tokens in files, show a JWT without sending it anywhere; checksum files or compare them with a checksums.txt, all locally through the toolips CLI. Use whenever a task needs one of these, or when the user mentions toolips, a PDF, an image file, a certificate, security headers, DNS, SPF, DMARC, a checksum, a JWT, a QR code or leaked secrets.
+description: Merge, split, compress, rotate, watermark and number PDFs, list, move, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save the pictures inside them; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, grade HTTP security headers, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC); look for leaked keys and tokens in files, show a JWT without sending it anywhere; checksum files or compare them with a checksums.txt, all locally through the toolips CLI. Use whenever a task needs one of these, or when the user mentions toolips, a PDF, an image file, a certificate, security headers, DNS, SPF, DMARC, a checksum, a JWT, a QR code or leaked secrets.
 ---
 
 # toolips
@@ -59,8 +59,9 @@ command line.
    skill into the human's home folder; an agent gets `NEEDS_PERSON` (exit 6)
    and tells the human the command to run. `--project` (the current folder)
    and `--dry-run` are fine for an agent. Replacing more than three files
-   with `--overwrite` needs `--yes`, and you add `--yes` only after the human
-   agreed (`CONFIRM_REQUIRED`, exit 6).
+   with `--overwrite` needs `--yes`, and so does moving the pages of a signed
+   PDF (it makes every signature invalid). You add `--yes` only after the
+   human agreed (`CONFIRM_REQUIRED`, exit 6).
 9. **Do not print found secrets.** `toolips security secret check` redacts
    what it finds; report the file and line, not the value.
 
@@ -75,6 +76,8 @@ command line.
 - `toolips document pdf merge`: Merge PDF files into one
 - `toolips document pdf page delete`: Write a PDF without the chosen pages
 - `toolips document pdf page extract`: Write the chosen pages of a PDF, in the order given
+- `toolips document pdf page list`: List the pages of a PDF with their size and rotation
+- `toolips document pdf page move`: Move pages of a PDF to another place
 - `toolips document pdf rotate`: Rotate the pages of a PDF
 - `toolips document pdf show`: Show pages, size, details and encryption of PDFs
 - `toolips document pdf split`: Split a PDF into smaller files
@@ -105,6 +108,8 @@ toolips document pdf merge a.pdf b.pdf --to both.pdf
 toolips document pdf split report.pdf --to-dir pages
 toolips document pdf show report.pdf
 toolips document pdf page extract report.pdf --pages 3,1-2 --to reordered.pdf
+toolips document pdf page list report.pdf
+toolips document pdf page move report.pdf --pages 5 --after 0 --to report-front.pdf
 toolips document pdf edit report.pdf --number --number-text "%p of %P" --number-position br
 toolips document pdf edit slides.pdf --nup 4 --paper A4
 toolips image resize "photos/*.jpg" --width 1200 --to-dir small
@@ -129,7 +134,7 @@ next. A mistyped command name may come with `error.suggestion`.
 | Exit | Meaning |
 |---|---|
 | 0 | ok |
-| 1 | a local failure (`WRITE_FAILED`, `HASH_MISMATCH`) |
+| 1 | a local failure (`WRITE_FAILED`, `READ_FAILED`, `HASH_MISMATCH`) |
 | 2 | invalid input or usage (`USAGE`, `PDF_INVALID`, `FORMAT_UNSUPPORTED`) |
 | 3 | not found (`INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND`) |
 | 4 | unreachable, TLS or password (`HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`) |

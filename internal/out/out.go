@@ -103,6 +103,8 @@ type Printer struct {
 	// WouldNeed collects approvals a dry run found (see Meta.WouldNeed).
 	WouldNeed []string
 	W         io.Writer
+	// Err is where text mode writes messages and errors; os.Stderr when nil.
+	Err io.Writer
 }
 
 // P is the process-wide printer.
@@ -169,22 +171,24 @@ func (p *Printer) Print(command string, data any, softErr *Error) {
 	env := Envelope{OK: softErr == nil, Command: command, Data: data, Error: softErr, Meta: p.meta()}
 	if p.Format == "text" {
 		if p.DryRun {
-			fmt.Fprintln(os.Stderr, "Dry run: nothing was changed")
+			fmt.Fprintln(p.stderr(), "Dry run: nothing was changed")
 			if len(p.WouldNeed) > 0 {
-				fmt.Fprintf(os.Stderr, "The real run needs: %s\n", strings.Join(p.WouldNeed, ", "))
+				fmt.Fprintf(p.stderr(), "The real run needs: %s\n", strings.Join(p.WouldNeed, ", "))
 			}
 		}
+		// Whatever a result holds may come from a file or the network, so the
+		// whole text is cleaned here, once, for every command.
 		if t, ok := data.(Texter); ok {
-			s := t.Text()
+			s := SafeText(t.Text())
 			fmt.Fprint(p.W, s)
 			if s != "" && !strings.HasSuffix(s, "\n") {
 				fmt.Fprintln(p.W)
 			}
 		} else if data != nil {
-			s := renderText(data)
+			s := SafeText(renderText(data))
 			fmt.Fprint(p.W, s)
 			if s == "" {
-				fmt.Fprintln(os.Stderr, "Nothing to show")
+				fmt.Fprintln(p.stderr(), "Nothing to show")
 			}
 		}
 		if softErr != nil {
@@ -210,12 +214,23 @@ func (p *Printer) Fail(command string, err error) int {
 	return e.Exit
 }
 
-func (p *Printer) printErr(e *Error) {
-	fmt.Fprintf(os.Stderr, "Error: %s\n", e.Message)
-	if e.Hint != "" {
-		fmt.Fprintf(os.Stderr, "Hint: %s\n", e.Hint)
+// stderr is where text mode writes messages and errors.
+func (p *Printer) stderr() io.Writer {
+	if p.Err != nil {
+		return p.Err
 	}
-	fmt.Fprintf(os.Stderr, "(code %s, exit %d)\n", e.Code, e.Exit)
+	return os.Stderr
+}
+
+// printErr writes an error for a person. A message can hold text from a file
+// or the network, so none of it reaches a terminal as a control sequence.
+func (p *Printer) printErr(e *Error) {
+	w := p.stderr()
+	fmt.Fprintf(w, "Error: %s\n", SafeText(e.Message))
+	if e.Hint != "" {
+		fmt.Fprintf(w, "Hint: %s\n", SafeText(e.Hint))
+	}
+	fmt.Fprintf(w, "(code %s, exit %d)\n", SafeText(e.Code), e.Exit)
 }
 
 func (p *Printer) writeJSON(v any) {
@@ -226,7 +241,28 @@ func (p *Printer) writeJSON(v any) {
 		enc.SetIndent("", "  ")
 	}
 	_ = enc.Encode(v)
-	_, _ = p.W.Write(b.Bytes())
+	_, _ = p.W.Write(escapeControls(b.Bytes()))
+}
+
+// escapeControls writes DEL and the C1 controls (U+0080 to U+009F, two bytes
+// in UTF-8) as \u escapes in encoded JSON. encoding/json escapes the controls
+// below U+0020 but leaves these, and a terminal can act on them. They can
+// only be inside a string, so the JSON means the same.
+func escapeControls(b []byte) []byte {
+	var out bytes.Buffer
+	out.Grow(len(b))
+	for i := 0; i < len(b); i++ {
+		switch {
+		case b[i] == 0x7f:
+			out.WriteString(`\u007f`)
+		case b[i] == 0xc2 && i+1 < len(b) && b[i+1] >= 0x80 && b[i+1] <= 0x9f:
+			fmt.Fprintf(&out, `\u%04x`, int(b[i+1]))
+			i++
+		default:
+			out.WriteByte(b[i])
+		}
+	}
+	return out.Bytes()
 }
 
 func renderText(data any) string {
