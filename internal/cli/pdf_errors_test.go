@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -127,5 +128,119 @@ func TestUnreadableInputIsReadFailed(t *testing.T) {
 	code, env := runFailure(t, []string{"document", "pdf", "page", "list", dir, "-o", "json"})
 	if e := errOf(env); code != out.ExitFailed || e["code"] != "READ_FAILED" {
 		t.Errorf("exit %d, error %v; want READ_FAILED, exit 1", code, e)
+	}
+}
+
+// A folder given where a PDF is expected is refused before the command does
+// any work, by every command that reads a PDF, with a dry run too: reading
+// one fails in a different way on each system (on Linux its size looks
+// endless, which would read as a PDF that is too large), and a dry run reads
+// nothing. The message names the folder, also when another input is no PDF.
+func TestAFolderAsAPDFIsRefusedBeforeAnyWork(t *testing.T) {
+	folder := t.TempDir()
+	good := fivePages(t)
+	notPDF := filepath.Join(t.TempDir(), "bad.pdf")
+	if err := os.WriteFile(notPDF, []byte("this is not a PDF"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pw := filepath.Join(t.TempDir(), "pw")
+	if err := os.WriteFile(pw, []byte("s3cret-pass\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o := filepath.Join(t.TempDir(), "o.pdf")
+	od := filepath.Join(t.TempDir(), "outdir")
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"page list", []string{"page", "list", folder}},
+		{"page move", []string{"page", "move", folder, "--pages", "1", "--after", "0", "--to", o}},
+		{"page extract", []string{"page", "extract", folder, "--pages", "1", "--to", o}},
+		{"page delete", []string{"page", "delete", folder, "--pages", "1", "--to", o}},
+		{"image extract", []string{"image", "extract", folder, "--to-dir", od}},
+		{"compress", []string{"compress", folder, "--to", o}},
+		{"rotate", []string{"rotate", folder, "--to", o}},
+		{"merge", []string{"merge", good, folder, "--to", o}},
+		{"split", []string{"split", folder, "--to-dir", od}},
+		{"edit", []string{"edit", folder, "--number", "--to", o}},
+		{"show", []string{"show", folder}},
+		{"show, another input is no PDF", []string{"show", notPDF, folder}},
+		{"encrypt", []string{"encrypt", folder, "--password-file", pw, "--to", o}},
+		{"decrypt", []string{"decrypt", folder, "--password-file", pw, "--to", o}},
+		{"decrypt, the password file is missing", []string{"decrypt", folder, "--password-file", filepath.Join(t.TempDir(), "none"), "--to", o}},
+	}
+	for _, c := range cases {
+		for _, dry := range []bool{false, true} {
+			args := append([]string{"document", "pdf"}, c.args...)
+			args = append(args, "-o", "json")
+			if dry {
+				args = append(args, "--dry-run")
+			}
+			code, env := runFailure(t, args)
+			e := errOf(env)
+			msg, _ := e["message"].(string)
+			if code != out.ExitFailed || e["code"] != "READ_FAILED" || !strings.Contains(msg, folder) || !strings.Contains(msg, "folder") {
+				t.Errorf("%s (dry run %t): exit %d, error %v; want READ_FAILED, exit 1, naming the folder", c.name, dry, code, e)
+			}
+		}
+	}
+	for _, p := range []string{o, od} {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s was written although an input is a folder", p)
+		}
+	}
+}
+
+// A file that exists and cannot be opened (no permission to read it) is
+// READ_FAILED, and the message names the file and the cause.
+func TestAnUnopenableInputIsReadFailed(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file modes do not stop a read on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root can read a file whatever its mode")
+	}
+	good := fivePages(t)
+	locked := filepath.Join(t.TempDir(), "no-access.pdf")
+	data, err := os.ReadFile(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(locked, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o600) })
+	if f, err := os.Open(locked); err == nil {
+		_ = f.Close()
+		t.Skip("this system lets the file be read with mode 000")
+	}
+	o := filepath.Join(t.TempDir(), "o.pdf")
+	od := filepath.Join(t.TempDir(), "outdir")
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"page list", []string{"page", "list", locked}},
+		{"page move", []string{"page", "move", locked, "--pages", "1", "--after", "0", "--to", o}},
+		{"page extract", []string{"page", "extract", locked, "--pages", "1", "--to", o}},
+		{"page delete", []string{"page", "delete", locked, "--pages", "1", "--to", o}},
+		{"image extract", []string{"image", "extract", locked, "--to-dir", od}},
+		{"compress", []string{"compress", locked, "--to", o}},
+		{"rotate", []string{"rotate", locked, "--to", o}},
+		{"merge", []string{"merge", good, locked, "--to", o}},
+		{"split", []string{"split", locked, "--to-dir", od}},
+		{"edit", []string{"edit", locked, "--number", "--to", o}},
+		{"show", []string{"show", locked}},
+	}
+	for _, c := range cases {
+		code, env := runFailure(t, append(append([]string{"document", "pdf"}, c.args...), "-o", "json"))
+		e := errOf(env)
+		msg, _ := e["message"].(string)
+		if code != out.ExitFailed || e["code"] != "READ_FAILED" || !strings.Contains(msg, locked) || !strings.Contains(msg, "permission denied") {
+			t.Errorf("%s: exit %d, error %v; want READ_FAILED, exit 1, naming the file and the cause", c.name, code, e)
+		}
 	}
 }

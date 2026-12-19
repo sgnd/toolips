@@ -25,7 +25,7 @@ func pdfMerge() *cobra.Command {
 	cmd := &cobra.Command{
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
 			outPath, _ := outTarget(cmd)
@@ -53,7 +53,7 @@ func pdfSplit() *cobra.Command {
 	cmd := &cobra.Command{
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
 			_, outDir := outTarget(cmd)
@@ -82,7 +82,7 @@ func pdfCompress() *cobra.Command {
 	cmd := &cobra.Command{
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
 			outPath, _ := outTarget(cmd)
@@ -111,7 +111,7 @@ func pdfRotate() *cobra.Command {
 	cmd := &cobra.Command{
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
 			outPath, _ := outTarget(cmd)
@@ -151,7 +151,7 @@ This saves the pictures the PDF holds. It does not draw the pages as pictures:
 that needs CGO, and toolips stays CGO_ENABLED=0.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
 			_, outDir := outTarget(cmd)
@@ -197,16 +197,9 @@ func refuseFilledDir(cmd *cobra.Command, dir string) error {
 // other file is one it writes), or else a PDF that is not valid. For that it
 // keeps only the root cause of a pdfcpu error chain
 // ("optimize: prepare PDF context: read context: xref table: X" becomes "X")
-// so the message says what is wrong, not where pdfcpu was.
+// so the message says what is wrong, not where pdfcpu was. A folder given as
+// an input never gets here: requirePDFFiles has refused it.
 func pdfErr(hint string, err error, inputs ...string) error {
-	// A folder given as an input is told apart first: reading one fails in a
-	// different way on each system (on Linux its size looks endless, which
-	// would read as a file that is too large).
-	for _, in := range inputs {
-		if fi, serr := os.Stat(in); serr == nil && fi.IsDir() {
-			return out.E(out.CodeReadFailed, "check that the file can be read", "cannot read %s: it is a folder", in)
-		}
-	}
 	var pl *pdfx.PageLimitError
 	if errors.As(err, &pl) {
 		return out.E(out.CodePDFTooLarge, fmt.Sprintf("page list and page move read PDFs of up to %d pages", pl.Limit), "%s", pl.Error())
@@ -255,7 +248,7 @@ func pdfShow() *cobra.Command {
 	return &cobra.Command{
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
 			res := infoOut{Files: []pdfx.Info{}}
@@ -308,7 +301,7 @@ with --password-file -. It is never taken as a flag value, so it does not
 appear in the process list or shell history.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
 			if pwFile == "" {
@@ -359,7 +352,7 @@ func pdfPageCmd(suffix, long string, fn func(context.Context, string, string, st
 		Long: long,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
 			if pages == "" {
@@ -409,7 +402,7 @@ prints "3 of 10". --number-position is bl, bc, br (bottom) or tl, tc, tr (top).
 --nup N puts N pages on each sheet; --booklet N arranges pages for folding.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
 			steps, err := f.steps(cmd)

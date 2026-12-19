@@ -49,7 +49,7 @@ says so. Pages use the pdfcpu syntax: "1-3,5", "even", "odd", "l" for the last
 page. Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
 			list, err := pdfx.ListPages(context.Background(), args[0], pages)
@@ -118,7 +118,7 @@ shows them as changed after signing. A dry run says when --yes is needed.
 Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
 			if pages == "" {

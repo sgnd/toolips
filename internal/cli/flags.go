@@ -155,3 +155,21 @@ func requireFiles(paths []string) error {
 	}
 	return nil
 }
+
+// requirePDFFiles is requireFiles for the commands that read PDFs: it also
+// refuses a folder where a PDF is expected, with READ_FAILED (exit 1), before
+// the command does any work. A folder opens, and reading one fails in a
+// different way on each system (on Linux its size looks endless, which would
+// read as a PDF that is too large); a dry run reads nothing and would say it
+// is fine.
+func requirePDFFiles(paths []string) error {
+	if err := requireFiles(paths); err != nil {
+		return err
+	}
+	for _, p := range paths {
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			return out.E(out.CodeReadFailed, "check that the file can be read", "cannot read %s: it is a folder", p)
+		}
+	}
+	return nil
+}
