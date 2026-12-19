@@ -199,6 +199,14 @@ func refuseFilledDir(cmd *cobra.Command, dir string) error {
 // ("optimize: prepare PDF context: read context: xref table: X" becomes "X")
 // so the message says what is wrong, not where pdfcpu was.
 func pdfErr(hint string, err error, inputs ...string) error {
+	// A folder given as an input is told apart first: reading one fails in a
+	// different way on each system (on Linux its size looks endless, which
+	// would read as a file that is too large).
+	for _, in := range inputs {
+		if fi, serr := os.Stat(in); serr == nil && fi.IsDir() {
+			return out.E(out.CodeReadFailed, "check that the file can be read", "cannot read %s: it is a folder", in)
+		}
+	}
 	var pl *pdfx.PageLimitError
 	if errors.As(err, &pl) {
 		return out.E(out.CodePDFTooLarge, fmt.Sprintf("page list and page move read PDFs of up to %d pages", pl.Limit), "%s", pl.Error())
