@@ -106,7 +106,7 @@ func confirm(cmd *cobra.Command, question string, stop, declined *out.Error) err
 	if callerIsAgent() {
 		return stop
 	}
-	fmt.Fprintf(os.Stderr, "%s Continue? [y/N] ", question)
+	fmt.Fprintf(cmd.ErrOrStderr(), "%s Continue? [y/N] ", out.SafeText(question))
 	line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
 	if a := strings.ToLower(strings.TrimSpace(line)); a == "y" || a == "yes" {
 		return nil

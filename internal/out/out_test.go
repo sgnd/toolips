@@ -138,3 +138,91 @@ func TestWouldNeedIsOnceAndReset(t *testing.T) {
 		t.Error("Reset kept WouldNeed")
 	}
 }
+
+// controlBytes lists the control characters a terminal acts on that are left
+// in s: every one of 0x00 to 0x1f but tab and newline, 0x7f, and the C1
+// controls 0x80 to 0x9f written as the two bytes UTF-8 gives them.
+func controlBytes(s string) []string {
+	var found []string
+	for _, r := range s {
+		if (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			found = append(found, string(r))
+		}
+	}
+	return found
+}
+
+const hostile = "a\x1b]0;TITLE\x07b\x1b[2Jc\rd\u009be\x7ff"
+
+// A message or a hint can carry text from a file or the network. On a
+// terminal it never acts as a control sequence, in any command.
+func TestFailTextEscapesControlCharacters(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	p := &Printer{Format: "text", Version: "test", Start: time.Now(), W: &stdout, Err: &stderr}
+	e := E(CodeUsage, "hint "+hostile, "message "+hostile)
+	e.Code = "CODE" + hostile
+	if code := p.Fail("x", e); code != ExitInvalid {
+		t.Fatalf("exit %d", code)
+	}
+	if c := controlBytes(stderr.String()); len(c) != 0 {
+		t.Errorf("stderr carries control characters %q: %q", c, stderr.String())
+	}
+	for _, want := range []string{`message a\x1b]0;TITLE\x07b`, `hint a\x1b]0;TITLE\x07b`, `\x9b`, `\x7f`} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Errorf("stderr %q does not show %q as text", stderr.String(), want)
+		}
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("an error wrote to standard output: %q", stdout.String())
+	}
+}
+
+func TestPrintTextEscapesControlCharacters(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	p := &Printer{Format: "text", Version: "test", Start: time.Now(), W: &stdout, Err: &stderr}
+	p.Print("x", textResult{s: "name " + hostile + "\nsecond\tline\n"}, nil)
+	if c := controlBytes(stdout.String()); len(c) != 0 {
+		t.Errorf("a result carries control characters %q: %q", c, stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "\nsecond\tline\n") {
+		t.Errorf("newline and tab must stay: %q", stdout.String())
+	}
+	// A result with no text of its own is shown as indented JSON.
+	stdout.Reset()
+	p.Print("x", map[string]string{"name": hostile}, nil)
+	if c := controlBytes(stdout.String()); len(c) != 0 {
+		t.Errorf("a data result carries control characters %q: %q", c, stdout.String())
+	}
+	// A soft error beside data is printed as an error is.
+	stderr.Reset()
+	p.Print("x", textResult{s: "ok\n"}, E(CodeHashMismatch, "", "message "+hostile))
+	if c := controlBytes(stderr.String()); len(c) != 0 {
+		t.Errorf("a soft error carries control characters %q: %q", c, stderr.String())
+	}
+}
+
+// JSON is for programs, but a person can ask for it on a terminal: the C1
+// controls and DEL, which encoding/json leaves as they are, are escaped too.
+// The value that a program decodes is the same.
+func TestPrintJSONEscapesControlCharacters(t *testing.T) {
+	var buf bytes.Buffer
+	p := &Printer{Format: "json", Version: "test", Start: time.Now(), W: &buf}
+	p.Print("x", map[string]string{"name": hostile}, nil)
+	if c := controlBytes(buf.String()); len(c) != 0 {
+		t.Errorf("JSON carries control characters %q: %q", c, buf.String())
+	}
+	var env struct{ Data map[string]string }
+	if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
+		t.Fatalf("not JSON any more: %v: %q", err, buf.String())
+	}
+	if env.Data["name"] != hostile {
+		t.Errorf("decoded %q, want %q", env.Data["name"], hostile)
+	}
+	// Text that is not control characters is not touched: é is C3 A9, ¢ is C2 A2.
+	buf.Reset()
+	p.Print("x", map[string]string{"name": "é¢ ü 日本"}, nil)
+	var plain struct{ Data map[string]string }
+	if err := json.Unmarshal(buf.Bytes(), &plain); err != nil || plain.Data["name"] != "é¢ ü 日本" {
+		t.Errorf("plain text changed: %q, %v", plain.Data["name"], err)
+	}
+}

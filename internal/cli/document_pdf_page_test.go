@@ -577,3 +577,110 @@ func TestConfirmAsksAPerson(t *testing.T) {
 		t.Errorf("--yes: got %v", err)
 	}
 }
+
+// runTextErr is runText that also returns what the command wrote to standard
+// error.
+func runTextErr(t *testing.T, args []string) (code int, stdout, stderr string) {
+	t.Helper()
+	var so, se bytes.Buffer
+	old := out.P
+	out.P = &out.Printer{Format: "text", Version: Version, Start: time.Now(), W: &so, Err: &se}
+	defer func() { out.P = old }()
+	code = executeArgs(append(args, "-o", "text"))
+	return code, so.String(), se.String()
+}
+
+// hostilePDF is a PDF whose page tree names a type that holds an escape
+// sequence (a terminal title change). What pdfcpu says about it is text from
+// the file.
+func hostilePDF(t *testing.T) string {
+	t.Helper()
+	body := "%PDF-1.7\n" +
+		"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+		"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
+		"3 0 obj\n<< /Type /Pa#1B#5D0;TITLE#07ge /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n" +
+		"trailer\n<< /Size 4 /Root 1 0 R >>\n%%EOF\n"
+	p := filepath.Join(t.TempDir(), "evil.pdf")
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func controlsIn(s string) []string {
+	var found []string
+	for _, r := range s {
+		if (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			found = append(found, string(r))
+		}
+	}
+	return found
+}
+
+// What a PDF says about itself in an error never reaches a terminal as a
+// control sequence, for the commands that read PDFs.
+func TestPDFErrorsNeverPrintControlSequences(t *testing.T) {
+	evil := hostilePDF(t)
+	for _, args := range [][]string{
+		{"document", "pdf", "page", "list", evil},
+		{"document", "pdf", "page", "move", evil, "--pages", "1", "--after", "0", "--to", filepath.Join(t.TempDir(), "o.pdf")},
+		{"document", "pdf", "show", evil},
+		{"document", "pdf", "compress", evil, "--to", filepath.Join(t.TempDir(), "c.pdf")},
+	} {
+		code, _, stderr := runTextErr(t, args)
+		if code == 0 {
+			t.Fatalf("%v: exit 0; the PDF is not valid, so the test shows nothing", args)
+		}
+		if c := controlsIn(stderr); len(c) != 0 {
+			t.Errorf("%v: stderr carries control characters %q: %q", args, c, stderr)
+		}
+		if !strings.Contains(stderr, `Pa\x1b]0;TITLE\x07ge`) {
+			t.Errorf("%v: stderr %q does not show the name from the file as text", args, stderr)
+		}
+	}
+}
+
+// A file name is data from outside. The note of a dry run holds the name of
+// the file it would write.
+func TestPDFPageMoveNoteNeverPrintsControlSequences(t *testing.T) {
+	src := fivePages(t)
+	bad := filepath.Join(t.TempDir(), "a\x1b[2Jb.pdf")
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, data, 0o600); err != nil {
+		t.Skipf("this system does not allow that file name: %v", err)
+	}
+	code, stdout, stderr := runTextErr(t, []string{"document", "pdf", "page", "move", bad, "--pages", "1", "--after", "5", "--dry-run"})
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if c := controlsIn(stdout + stderr); len(c) != 0 {
+		t.Errorf("the dry run carries control characters %q: %q %q", c, stdout, stderr)
+	}
+	if !strings.Contains(stdout, `a\x1b[2Jb.moved.pdf`) {
+		t.Errorf("stdout %q does not show the file name as text", stdout)
+	}
+}
+
+// The question holds a folder or file name, which is data from outside.
+func TestConfirmQuestionNeverPrintsControlSequences(t *testing.T) {
+	old := callerIsAgent
+	callerIsAgent = func() bool { return false }
+	t.Cleanup(func() { callerIsAgent = old })
+	var asked bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.Flags().Bool("yes", false, "")
+	cmd.SetIn(strings.NewReader("y\n"))
+	cmd.SetErr(&asked)
+	if err := confirm(cmd, "This replaces 4 files in a\x1b]0;x\x07b.", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if c := controlsIn(asked.String()); len(c) != 0 {
+		t.Errorf("the question carries control characters %q: %q", c, asked.String())
+	}
+	if !strings.Contains(asked.String(), `a\x1b]0;x\x07b.`) {
+		t.Errorf("the question %q does not show the name as text", asked.String())
+	}
+}
