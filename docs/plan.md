@@ -55,6 +55,7 @@ yet. Every item must run locally in pure Go (no CGO). Priority: A first
 | 1.28 | Background removal, upscaling, OCR | remove.bg, iLoveIMG | C | deferred: needs ML models; fits the paid apps better |
 | 1.29 | CAA records in `dns check` | MXToolbox | C | open: needs a DNS client library (for example `github.com/miekg/dns`), since Go's resolver has no CAA lookup |
 | 1.30 | One grammar `TYPE [KIND] [AREA] VERB`: a capability table that builds the tree, `schema`, help and completions; a closed vocabulary; tiers; one error catalogue with exit codes 0 to 8; `--to`, `--to-dir`, `--overwrite`; no old names | done (v0.2.0) |
+| 1.31 | `document pdf page list` and `document pdf page move`: the number, size and rotation of each page, and moving chosen pages to just after another page or to the front (pdfcpu `collect`; up to 10,000 pages, because writing every page of a flat page tree takes time that grows with the square of the page count) | iLovePDF Organize | A | done (v0.4.0) |
 
 ## Phase 2: paid plan
 

@@ -1,0 +1,169 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/sgnd/toolips/internal/out"
+	"github.com/sgnd/toolips/internal/pdfx"
+)
+
+// The body of `document pdf page list` and `document pdf page move`. The
+// table in table.go gives each its name, usage line and short help.
+
+// pageErr turns an error of the page functions into the error the command
+// answers with: a mistake in the arguments is USAGE, the rest is a PDF that
+// cannot be used.
+func pageErr(err error) error {
+	if errors.Is(err, pdfx.ErrPageArg) {
+		return out.Usage("%s", err.Error())
+	}
+	return pdfErr("check the input PDF", err)
+}
+
+func pdfPageList() *cobra.Command {
+	var pages string
+	cmd := &cobra.Command{
+		Long: fmt.Sprintf(`List the pages of a PDF: for each page its number, its size in points as a
+reader sees it (after the page's rotation) and its rotation in degrees. --pages
+lists only the pages you choose; a selection that matches nothing lists none and
+says so. Pages use the pdfcpu syntax: "1-3,5", "even", "odd", "l" for the last
+page. Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireFiles(args); err != nil {
+				return err
+			}
+			list, err := pdfx.ListPages(context.Background(), args[0], pages)
+			if err != nil {
+				return pageErr(err)
+			}
+			return done(cmd, pageListOut{File: args[0], Selection: pages, Count: list.Count, Pages: list.Pages})
+		},
+	}
+	addPages(cmd, &pages)
+	return cmd
+}
+
+type pageListOut struct {
+	File      string          `json:"-"`
+	Selection string          `json:"-"`
+	Count     int             `json:"page_count"`
+	Pages     []pdfx.PageInfo `json:"pages"`
+}
+
+func (r pageListOut) Text() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s: %s\n", out.SafeText(r.File), pagesWord(r.Count))
+	if len(r.Pages) == 0 {
+		if r.Selection == "" {
+			b.WriteString("the PDF has no pages\n")
+		} else {
+			fmt.Fprintf(&b, "no pages match %q\n", r.Selection)
+		}
+		return b.String()
+	}
+	b.WriteString("page  width  height  rotation\n")
+	for _, p := range r.Pages {
+		fmt.Fprintf(&b, "%-5d %-6s %-7s %d\n", p.Number, points(p.WidthPoints), points(p.HeightPoints), p.RotationDegrees)
+	}
+	return b.String()
+}
+
+func pagesWord(n int) string {
+	if n == 1 {
+		return "1 page"
+	}
+	return strconv.Itoa(n) + " pages"
+}
+
+func points(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+
+func pdfPageMove() *cobra.Command {
+	var pages string
+	var after int
+	cmd := &cobra.Command{
+		Long: fmt.Sprintf(`Write a new PDF with the pages in --pages moved to just after page --after of
+the input; 0 puts them first. Pages use the pdfcpu syntax: "1-3,5", "even",
+"odd", "l" for the last page. The moved pages keep their own order. --after
+names a page of the input, and it cannot be one of the pages being moved. To put
+pages in any other order, use "document pdf page extract --pages 3,1-2".
+Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireFiles(args); err != nil {
+				return err
+			}
+			if pages == "" {
+				return out.Usage("--pages is required")
+			}
+			if !cmd.Flags().Changed("after") {
+				return out.Usage("--after is required: a page number, or 0 for the front")
+			}
+			outPath, _ := outTarget(cmd)
+			if outPath == "" {
+				outPath = pdfx.DefaultOut(args[0], ".moved", ".pdf")
+			}
+			if err := refuseOverwrite(cmd, outPath); err != nil {
+				return err
+			}
+			var m pdfx.Move
+			var err error
+			if g.dryRun {
+				m, err = pdfx.PlanMove(context.Background(), args[0], pages, after)
+			} else {
+				m, err = pdfx.MovePages(context.Background(), args[0], outPath, pages, after)
+			}
+			if err != nil {
+				return pageErr(err)
+			}
+			var notes []string
+			if g.dryRun {
+				notes = append(notes, "would write "+outPath)
+			}
+			if m.Unchanged {
+				notes = append(notes, "the pages are already in this order")
+			}
+			return done(cmd, pageMoveOut{
+				filesOut: newFilesOut([]string{outPath}, strings.Join(notes, "; ")),
+				Moved:    m.Moved, After: after, dry: g.dryRun,
+			})
+		},
+	}
+	addPages(cmd, &pages)
+	cmd.Flags().IntVar(&after, "after", 0, flagDict["after"].usage)
+	addWriteFlags(cmd)
+	return cmd
+}
+
+type pageMoveOut struct {
+	filesOut
+	Moved []int `json:"moved"`
+	After int   `json:"after"`
+	dry   bool
+}
+
+func (r pageMoveOut) Text() string {
+	verb := "moved"
+	if r.dry {
+		verb = "would move"
+	}
+	what := "page"
+	if len(r.Moved) > 1 {
+		what = "pages"
+	}
+	to := "to the front"
+	if r.After > 0 {
+		to = "to after page " + strconv.Itoa(r.After)
+	}
+	s := fileResultText(r.Files) + fmt.Sprintf("%s %s %s %s\n", verb, what, strings.Join(pdfx.PageRuns(r.Moved), ","), to)
+	if r.Note != "" {
+		s += r.Note + "\n"
+	}
+	return s
+}

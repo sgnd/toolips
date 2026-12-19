@@ -324,12 +324,24 @@ func TestSchema(t *testing.T) {
 		t.Errorf("agent skill install: tier %s, --project lowers %v", skill.Tier, lowers)
 	}
 
-	// One subtree.
+	// One subtree: exactly the commands whose path starts with the words, and
+	// fewer than the whole table.
 	code, env = runFailure(t, []string{"schema", "document", "pdf", "page", "-o", "json"})
 	data, _ := env["data"].(map[string]any)
 	cmds, _ := data["commands"].([]any)
-	if code != 0 || len(cmds) != 2 {
-		t.Errorf("schema document pdf page: exit %d, %d commands", code, len(cmds))
+	var got, want []string
+	for _, c := range cmds {
+		got = append(got, c.(map[string]any)["path"].(string))
+	}
+	for _, c := range caps {
+		if strings.HasPrefix(c.path(), "document pdf page ") {
+			want = append(want, c.path())
+		}
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if code != 0 || len(want) < 4 || !slices.Equal(got, want) || len(got) >= len(caps) {
+		t.Errorf("schema document pdf page: exit %d, commands %v, want %v", code, got, want)
 	}
 	if code, _ := runFailure(t, []string{"schema", "nothing", "-o", "json"}); code != out.ExitInvalid {
 		t.Errorf("schema nothing: exit %d, want 2", code)

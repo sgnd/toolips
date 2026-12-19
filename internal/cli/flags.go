@@ -26,6 +26,7 @@ var flagDict = map[string]flagDef{
 	"pages":         {"string", "page selection such as 1-3,5, even, odd or l for the last; empty means all"},
 	"password-file": {"string", "file holding the password, or - for standard input"},
 	"sum-file":      {"string", "sha256sum-style list of checksums to compare with"},
+	"after":         {"int", "put the pages just after this page number of the input; 0 puts them first"},
 	"degrees":       {"int", "clockwise rotation: 90, 180 or 270"},
 	"timeout":       {"duration", "how long the command may run"},
 }

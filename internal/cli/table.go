@@ -54,6 +54,8 @@ func init() {
 		{Type: "document", Kind: "pdf", Verb: "encrypt", Use: "FILE --password-file FILE", Short: "Lock a PDF with a password (AES-256)", Batch: 1, Make: pdfEncrypt},
 		{Type: "document", Kind: "pdf", Verb: "decrypt", Use: "FILE --password-file FILE", Short: "Remove the password from a PDF", Batch: 1, Make: pdfDecrypt},
 		{Type: "document", Kind: "pdf", Verb: "edit", Use: "FILE", Short: "Add a watermark or page numbers, or put pages on sheets", Batch: 1, Make: pdfEdit},
+		{Type: "document", Kind: "pdf", Area: "page", Verb: "list", Use: "FILE", Short: "List the pages of a PDF with their size and rotation", Batch: 1, Make: pdfPageList},
+		{Type: "document", Kind: "pdf", Area: "page", Verb: "move", Use: "FILE --pages PAGES --after N", Short: "Move pages of a PDF to another place", Batch: 1, Make: pdfPageMove},
 		{Type: "document", Kind: "pdf", Area: "page", Verb: "extract", Use: "FILE --pages PAGES", Short: "Write the chosen pages of a PDF, in the order given", Batch: 1, Make: pdfPageExtract},
 		{Type: "document", Kind: "pdf", Area: "page", Verb: "delete", Use: "FILE --pages PAGES", Short: "Write a PDF without the chosen pages", Batch: 1, Make: pdfPageDelete},
 		{Type: "document", Kind: "pdf", Area: "image", Verb: "extract", Use: "FILE", Short: "Save the pictures inside a PDF", Batch: 1, Make: pdfImageExtract},
@@ -185,7 +187,8 @@ const (
 // differs from its type and verb. A built-in is keyed by its verb. A test
 // fails when a command has no tier, or a row names no command.
 var tiers = map[string]tier{
-	"document show":  tierRead,
+	"document show": tierRead, "document list": tierRead,
+	"document move":  tierChange,
 	"document merge": tierChange, "document split": tierChange, "document compress": tierChange,
 	"document rotate": tierChange, "document edit": tierChange, "document encrypt": tierChange,
 	"document decrypt": tierChange, "document extract": tierChange, "document delete": tierChange,

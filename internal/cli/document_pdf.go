@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -193,6 +194,10 @@ func refuseFilledDir(cmd *cobra.Command, dir string) error {
 // ("optimize: prepare PDF context: read context: xref table: X" becomes "X")
 // so the message says what is wrong, not where pdfcpu was.
 func pdfErr(hint string, err error) error {
+	var pl *pdfx.PageLimitError
+	if errors.As(err, &pl) {
+		return out.E(out.CodePDFTooLarge, fmt.Sprintf("page list and page move read PDFs of up to %d pages", pl.Limit), "%s", pl.Error())
+	}
 	if pdfx.IsTooLarge(err) {
 		return out.E(out.CodePDFTooLarge,
 			fmt.Sprintf("toolips reads PDFs up to %d MiB with streams up to %d MiB each", pdfx.Limits.InputBytes>>20, pdfx.Limits.DecodeBytes>>20),

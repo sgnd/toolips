@@ -77,6 +77,8 @@ use [AGENTS.md](AGENTS.md).
 | `document pdf show` | Pages, page size, metadata, encryption |
 | `document pdf encrypt / decrypt` | Add or remove a password (AES-256) |
 | `document pdf edit` | Several changes in one run: `--watermark`, `--number`, then `--nup` (several pages per sheet) or `--booklet` (print and fold) |
+| `document pdf page list` | Number, size in points and rotation of each page (`--pages` to choose; PDFs of up to 10,000 pages) |
+| `document pdf page move` | Move the chosen pages to just after another page, or to the front (`--pages`, `--after`; PDFs of up to 10,000 pages) |
 | `document pdf page extract / delete` | Write the chosen pages, in the order given, or everything else (`--pages`) |
 | `document pdf image extract` | Save the **embedded** pictures (not page rasterization) |
 | `image compress / resize / convert / crop / rotate / edit` | Read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF (many files, a folder, or a glob). `edit` adds `--watermark` and `--grayscale` |

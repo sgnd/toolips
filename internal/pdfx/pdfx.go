@@ -33,13 +33,19 @@ func conf() *model.Configuration {
 
 // Limits guards against PDF bombs: small files whose streams inflate to
 // gigabytes. pdfcpu refuses inputs larger than InputBytes and any stream
-// that decodes to more than DecodeBytes. Tests lower them.
+// that decodes to more than DecodeBytes. Pages is the most pages that
+// ListPages and MovePages read: pdfcpu finds each page it writes by walking
+// the page tree, so writing every page of a flat tree takes time that grows
+// with the square of the page count (about 8 s at 10,000 pages, measured), and
+// a small file can hold far more pages than that. Tests lower them.
 var Limits = struct {
 	InputBytes  int64
 	DecodeBytes int64
+	Pages       int
 }{
 	InputBytes:  512 << 20,
 	DecodeBytes: 256 << 20,
+	Pages:       10_000,
 }
 
 // Merge concatenates inFiles into outFile.
@@ -230,7 +236,8 @@ func NumberPages(ctx context.Context, inFile, outFile, text, pos string, pages [
 // IsTooLarge reports whether err comes from Limits: a file or a stream
 // bigger than toolips allows.
 func IsTooLarge(err error) bool {
-	return errors.Is(err, filter.ErrDecodeLimitExceeded) || errors.Is(err, model.ErrInputSizeLimit)
+	var pl *PageLimitError
+	return errors.Is(err, filter.ErrDecodeLimitExceeded) || errors.Is(err, model.ErrInputSizeLimit) || errors.As(err, &pl)
 }
 
 // NUpValues and BookletValues are the pages-per-sheet counts pdfcpu supports.

@@ -2,6 +2,14 @@
 
 All notable changes to toolips are listed here.
 
+## v0.4.0 - 2026-12-19
+
+### Added
+
+- `document pdf page list`: the number, size in points (after the page's rotation) and rotation of each page of a PDF. `--pages` lists only the pages you choose, and a selection that matches nothing lists none and says so.
+- `document pdf page move`: write a new PDF with the pages in `--pages` moved to just after page `--after` of the input; `--after 0` puts them first. The moved pages keep their own order, and `--dry-run` names the pages it would move. `--after` cannot name a page that is being moved, and a page that does not exist is a usage error.
+- Both commands read PDFs of up to 10,000 pages and stop with `PDF_TOO_LARGE` above that. pdfcpu finds each page it writes by walking the page tree, so writing every page of a flat tree takes time that grows with the square of the page count (about 8 s at 10,000 pages).
+
 ## v0.2.0 - 2026-12-17
 
 Also: every error hint ends in an exact `toolips` command (the command's `--help` for a usage error, the same command again for the rest). The stop for a person-only command comes from the tier table, not from the command. In `schema`, `--overwrite` shows `tier_when: confirm`. `image qr create` no longer repeats its text under `data.image`.
