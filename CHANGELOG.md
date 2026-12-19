@@ -2,7 +2,7 @@
 
 All notable changes to toolips are listed here.
 
-## v0.4.0 - 2026-12-19
+## v0.3.0 - 2026-12-19
 
 ### Added
 
