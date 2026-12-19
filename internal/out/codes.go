@@ -50,7 +50,7 @@ var (
 	CodeEngineMissing  = def("ENGINE_MISSING", ExitNotFound) // reserved: the first engine arrives with video
 	CodeModelMissing   = def("MODEL_MISSING", ExitNotFound)  // reserved: the first model arrives in batch 3
 
-	CodePDFPassword = def("PDF_PASSWORD_WRONG", ExitUnreachable) // the one authentication failure: a password that does not open a PDF
+	CodePDFPassword = def("PDF_PASSWORD_WRONG", ExitUnreachable) // the one authentication failure: a PDF that needs a password and is not opened, by the password given or because the command takes none
 
 	CodeHostUnreachable = def("HOST_UNREACHABLE", ExitUnreachable)
 	CodeTLSFailed       = def("TLS_FAILED", ExitUnreachable)
