@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestPrintJSON(t *testing.T) {
@@ -112,6 +113,16 @@ func TestSafeText(t *testing.T) {
 		"c1\u009bx":   `c1\x9bx`,
 		"del\x7f":     `del\x7f`,
 		"unicode é 漢": "unicode é 漢",
+		// A byte that is not UTF-8 is not text. A terminal in 8-bit mode acts on
+		// 0x9b (CSI) as it stands, so every such byte is written as its value;
+		// the character U+FFFD, which is three bytes, is text.
+		"raw\x9bx":      `raw\x9bx`,
+		"\x9b":          `\x9b`,
+		"bad\xffbyte":   `bad\xffbyte`,
+		"cut\xc3":       `cut\xc3`,
+		"\xe6\x97":      `\xe6\x97`,
+		"it\ufffdis":    "it\ufffdis",
+		"c1\u009bx\x9b": `c1\x9bx\x9b`,
 	}
 	for in, want := range cases {
 		if got := SafeText(in); got != want {
@@ -140,16 +151,49 @@ func TestWouldNeedIsOnceAndReset(t *testing.T) {
 }
 
 // controlBytes lists the control characters a terminal acts on that are left
-// in s: every one of 0x00 to 0x1f but tab and newline, 0x7f, and the C1
-// controls 0x80 to 0x9f written as the two bytes UTF-8 gives them.
+// in s: every one of 0x00 to 0x1f but tab and newline, 0x7f, the C1 controls
+// 0x80 to 0x9f written as the two bytes UTF-8 gives them, and every byte that
+// is not UTF-8 (a terminal in 8-bit mode acts on a raw 0x9b).
 func controlBytes(s string) []string {
 	var found []string
-	for _, r := range s {
-		if (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
-			found = append(found, string(r))
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if (r == utf8.RuneError && size == 1) || (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			found = append(found, s[i:i+size])
 		}
+		i += size
 	}
 	return found
+}
+
+// A raw byte that is not UTF-8 never reaches the terminal as it is, whether
+// the output is text or JSON.
+func TestInvalidBytesNeverReachTheTerminal(t *testing.T) {
+	const raw = "a\x9bb\xffc\xe6\x97d"
+	var stdout, stderr bytes.Buffer
+	p := &Printer{Format: "text", Version: "test", Start: time.Now(), W: &stdout, Err: &stderr}
+	p.Print("x", textResult{s: "name " + raw + "\n"}, nil)
+	if c := controlBytes(stdout.String()); len(c) != 0 {
+		t.Errorf("a result carries %q: %q", c, stdout.String())
+	}
+	if !strings.Contains(stdout.String(), `name a\x9bb\xffc\xe6\x97d`) {
+		t.Errorf("the bytes are not shown as text: %q", stdout.String())
+	}
+	e := E(CodeUsage, "hint "+raw, "message "+raw)
+	e.Code = "CODE" + raw
+	p.Fail("x", e)
+	if c := controlBytes(stderr.String()); len(c) != 0 {
+		t.Errorf("an error carries %q: %q", c, stderr.String())
+	}
+	var buf bytes.Buffer
+	j := &Printer{Format: "json", Version: "test", Start: time.Now(), W: &buf}
+	j.Print("x", map[string]string{"name": raw}, nil)
+	if c := controlBytes(buf.String()); len(c) != 0 {
+		t.Errorf("JSON carries %q: %q", c, buf.String())
+	}
+	if !strings.Contains(buf.String(), `"name":"a`) {
+		t.Errorf("JSON does not hold the value: %q", buf.String())
+	}
 }
 
 const hostile = "a\x1b]0;TITLE\x07b\x1b[2Jc\rd\u009be\x7ff"

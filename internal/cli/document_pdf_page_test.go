@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sgnd/toolips/internal/out"
 	"github.com/sgnd/toolips/internal/pdfx"
@@ -690,12 +691,17 @@ func hostilePDF(t *testing.T) string {
 	return p
 }
 
+// controlsIn lists what a terminal may act on that is left in s: a control
+// character, and a byte that is not UTF-8 (a raw 0x9b is a control of its own
+// in an 8-bit terminal).
 func controlsIn(s string) []string {
 	var found []string
-	for _, r := range s {
-		if (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
-			found = append(found, string(r))
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if (r == utf8.RuneError && size == 1) || (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			found = append(found, s[i:i+size])
 		}
+		i += size
 	}
 	return found
 }
@@ -718,6 +724,35 @@ func TestPDFErrorsNeverPrintControlSequences(t *testing.T) {
 			t.Errorf("%v: stderr carries control characters %q: %q", args, c, stderr)
 		}
 		if !strings.Contains(stderr, `Pa\x1b]0;TITLE\x07ge`) {
+			t.Errorf("%v: stderr %q does not show the name from the file as text", args, stderr)
+		}
+	}
+}
+
+// The same with a raw byte in the file that is not UTF-8: 0x9b is the control
+// that starts a sequence in a terminal in 8-bit mode.
+func TestPDFErrorsNeverPrintRawControlBytes(t *testing.T) {
+	body := "%PDF-1.7\n" +
+		"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+		"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
+		"3 0 obj\n<< /Type /Pa\x9bge /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n" +
+		"trailer\n<< /Size 4 /Root 1 0 R >>\n%%EOF\n"
+	evil := filepath.Join(t.TempDir(), "raw.pdf")
+	if err := os.WriteFile(evil, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"document", "pdf", "page", "list", evil},
+		{"document", "pdf", "show", evil},
+	} {
+		code, _, stderr := runTextErr(t, args)
+		if code == 0 {
+			t.Fatalf("%v: exit 0; the PDF is not valid, so the test shows nothing", args)
+		}
+		if c := controlsIn(stderr); len(c) != 0 {
+			t.Errorf("%v: stderr carries %q: %q", args, c, stderr)
+		}
+		if !strings.Contains(stderr, `Pa\x9bge`) {
 			t.Errorf("%v: stderr %q does not show the name from the file as text", args, stderr)
 		}
 	}
