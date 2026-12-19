@@ -17,10 +17,15 @@ import (
 // media box (the width tells pages apart), its /Rotate, and what the page
 // tree claims about itself.
 type rawSpec struct {
-	sizes      [][2]int    // media box of each page, in order
-	rotate     map[int]int // page number -> /Rotate on the page itself
-	treeRotate *int        // /Rotate on the Pages node, inherited by the pages
-	count      int         // /Count of the Pages node; 0 means len(sizes)
+	sizes      [][2]int       // media box of each page, in order
+	rotate     map[int]int    // page number -> /Rotate on the page itself
+	treeRotate *int           // /Rotate on the Pages node, inherited by the pages
+	count      int            // /Count of the Pages node; 0 means len(sizes)
+	pageExtra  map[int]string // page number -> more entries of that page's dict
+	treeExtra  string         // more entries of the Pages node (an inherited /CropBox)
+	catalog    string         // more entries of the catalog
+	trailer    string         // more entries of the trailer (/Info n 0 R)
+	extra      []string       // more objects, numbered from len(sizes)+3
 }
 
 func rawPDF(t testing.TB, s rawSpec) string {
@@ -34,18 +39,25 @@ func rawPDF(t testing.TB, s rawSpec) string {
 	for i := range kids {
 		kids[i] = fmt.Sprintf("%d 0 R", i+3)
 	}
-	tree := fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d", strings.Join(kids, " "), count)
+	tree := fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d %s", strings.Join(kids, " "), count, s.treeExtra)
 	if s.treeRotate != nil {
 		tree += fmt.Sprintf(" /Rotate %d", *s.treeRotate)
 	}
-	objs := []string{"<< /Type /Catalog /Pages 2 0 R >>", tree + " >>"}
+	objs := []string{"<< /Type /Catalog /Pages 2 0 R " + s.catalog + " >>", tree + " >>"}
 	for i, sz := range s.sizes {
-		page := fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d]", sz[0], sz[1])
+		page := fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] %s", sz[0], sz[1], s.pageExtra[i+1])
 		if r, ok := s.rotate[i+1]; ok {
 			page += fmt.Sprintf(" /Rotate %d", r)
 		}
 		objs = append(objs, page+" >>")
 	}
+	return assemble(t, append(objs, s.extra...), s.trailer)
+}
+
+// assemble writes numbered objects (the first is object 1, the catalog) as a
+// PDF with a classic cross-reference table.
+func assemble(t testing.TB, objs []string, trailerExtra string) string {
+	t.Helper()
 	var b bytes.Buffer
 	b.WriteString("%PDF-1.7\n")
 	var offs []int
@@ -58,7 +70,7 @@ func rawPDF(t testing.TB, s rawSpec) string {
 	for _, o := range offs {
 		fmt.Fprintf(&b, "%010d 00000 n \n", o)
 	}
-	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, x)
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R %s >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, trailerExtra, x)
 	p := filepath.Join(t.TempDir(), "raw.pdf")
 	if err := os.WriteFile(p, b.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
@@ -148,6 +160,94 @@ func TestListPagesSizesAndRotation(t *testing.T) {
 	}
 	if !slices.Equal(l.Pages, want) {
 		t.Errorf("pages = %+v\nwant   %+v", l.Pages, want)
+	}
+}
+
+// listedSizes is the width and height ListPages gives each page of a PDF.
+func listedSizes(t *testing.T, path string) [][2]float64 {
+	t.Helper()
+	l, err := ListPages(context.Background(), path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got [][2]float64
+	for _, p := range l.Pages {
+		got = append(got, [2]float64{p.WidthPoints, p.HeightPoints})
+	}
+	return got
+}
+
+// A viewer shows the crop box, not the media box. The crop box may be the
+// page's own, inherited from the page tree, offset from the origin, or larger
+// than the media box (the viewer then shows the media box).
+func TestListPagesUsesTheCropBox(t *testing.T) {
+	p := rawPDF(t, rawSpec{
+		sizes: [][2]int{{102, 50}, {103, 50}, {104, 50}, {105, 50}},
+		pageExtra: map[int]string{
+			1: "/CropBox [0 0 40 30]",
+			3: "/CropBox [10 10 50 40]",
+			4: "/CropBox [0 0 500 500]",
+		},
+		treeExtra: "/CropBox [0 0 60 20]", // page 2 has none of its own
+	})
+	got := listedSizes(t, p)
+	want := [][2]float64{{40, 30}, {60, 20}, {40, 30}, {105, 50}}
+	if !slices.Equal(got, want) {
+		t.Errorf("sizes %v, want %v (crop box of the page, inherited, offset, and larger than the media box)", got, want)
+	}
+}
+
+func TestListPagesCropBoxTurnsWithTheRotation(t *testing.T) {
+	p := rawPDF(t, rawSpec{
+		sizes:     [][2]int{{102, 50}},
+		rotate:    map[int]int{1: 90},
+		pageExtra: map[int]string{1: "/CropBox [0 0 40 30]"},
+	})
+	if got, want := listedSizes(t, p), [][2]float64{{30, 40}}; !slices.Equal(got, want) {
+		t.Errorf("sizes %v, want %v", got, want)
+	}
+}
+
+// A page that sets no box takes the box of its page tree node. A page before
+// it that sets its own must not hand that box on.
+func TestListPagesBoxesAreNotHandedToTheNextPage(t *testing.T) {
+	p := assemble(t, []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 80] /CropBox [0 0 90 70] >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /CropBox [0 0 150 150] >>",
+		"<< /Type /Page /Parent 2 0 R >>",
+	}, "")
+	got := listedSizes(t, p)
+	want := [][2]float64{{150, 150}, {90, 70}}
+	if !slices.Equal(got, want) {
+		t.Errorf("sizes %v, want %v", got, want)
+	}
+}
+
+// A page's own media box does not drop the crop box its page tree node
+// gives it: the two are inherited one by one.
+func TestListPagesOwnMediaBoxKeepsAnInheritedCropBox(t *testing.T) {
+	p := assemble(t, []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 /CropBox [0 0 60 20] >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
+	}, "")
+	if got, want := listedSizes(t, p), [][2]float64{{60, 20}}; !slices.Equal(got, want) {
+		t.Errorf("sizes %v, want %v", got, want)
+	}
+}
+
+// UserUnit says how big one unit of the page is, in points: 2 means a page of
+// 101 units is 202 points wide.
+func TestListPagesMultipliesByTheUserUnit(t *testing.T) {
+	p := rawPDF(t, rawSpec{
+		sizes:     [][2]int{{101, 50}, {101, 50}},
+		pageExtra: map[int]string{1: "/UserUnit 2", 2: "/UserUnit 0.5 /CropBox [0 0 40 30]"},
+	})
+	got := listedSizes(t, p)
+	want := [][2]float64{{202, 100}, {20, 15}}
+	if !slices.Equal(got, want) {
+		t.Errorf("sizes %v, want %v", got, want)
 	}
 }
 

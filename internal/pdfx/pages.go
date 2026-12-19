@@ -72,8 +72,9 @@ func selectPages(count int, sel string, all bool) ([]int, error) {
 	return pages, nil
 }
 
-// PageInfo is one page as a reader sees it: its size in points after the
-// page's rotation is applied.
+// PageInfo is one page as a reader sees it: its size in points, which is its
+// crop box (or its media box where it has no crop box) times its user unit,
+// after the page's rotation is applied.
 type PageInfo struct {
 	Number          int     `json:"number"`
 	WidthPoints     float64 `json:"width_points"`
@@ -100,19 +101,20 @@ func ListPages(ctx context.Context, inFile, sel string) (PageList, error) {
 	if err != nil {
 		return PageList{}, err
 	}
-	boundaries, err := c.PageBoundaries(ctx, nil)
+	pages, err := collectPages(ctx, c)
 	if err != nil {
 		return PageList{}, err
 	}
 	list := PageList{Count: c.PageCount, Pages: []PageInfo{}}
 	for _, n := range chosen {
-		b := boundaries[n-1]
-		box := b.MediaBox()
-		if box == nil {
-			return PageList{}, fmt.Errorf("page %d has no media box", n)
+		p := pages[n-1]
+		box, err := p.visibleBox(c)
+		if err != nil {
+			return PageList{}, fmt.Errorf("page %d: %w", n, err)
 		}
-		w, h := box.Width(), box.Height()
-		rot := (b.Rot%360 + 360) % 360
+		unit := p.userUnit(c)
+		w, h := box.Width()*unit, box.Height()*unit
+		rot := p.rotation(c)
 		if rot%180 != 0 {
 			w, h = h, w
 		}
