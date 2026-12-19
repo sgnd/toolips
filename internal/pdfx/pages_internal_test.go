@@ -182,18 +182,43 @@ func listedSizes(t *testing.T, path string) [][2]float64 {
 // than the media box (the viewer then shows the media box).
 func TestListPagesUsesTheCropBox(t *testing.T) {
 	p := rawPDF(t, rawSpec{
-		sizes: [][2]int{{102, 50}, {103, 50}, {104, 50}, {105, 50}},
+		sizes: [][2]int{{102, 50}, {103, 50}, {104, 50}, {105, 50}, {106, 50}, {106, 50}, {106, 50}, {106, 50}},
 		pageExtra: map[int]string{
 			1: "/CropBox [0 0 40 30]",
 			3: "/CropBox [10 10 50 40]",
 			4: "/CropBox [0 0 500 500]",
+			5: "/CropBox [-20 -20 40 30]",   // starts outside the media box: only [0 0 40 30] is shown
+			6: "/CropBox [300 300 400 400]", // none of it on the media box: the media box is shown
+			7: "/CropBox [300 0 400 30]",    // not across
+			8: "/CropBox [0 300 100 400]",   // not up
 		},
 		treeExtra: "/CropBox [0 0 60 20]", // page 2 has none of its own
 	})
 	got := listedSizes(t, p)
-	want := [][2]float64{{40, 30}, {60, 20}, {40, 30}, {105, 50}}
+	want := [][2]float64{{40, 30}, {60, 20}, {40, 30}, {105, 50}, {40, 30}, {106, 50}, {106, 50}, {106, 50}}
 	if !slices.Equal(got, want) {
 		t.Errorf("sizes %v, want %v (crop box of the page, inherited, offset, and larger than the media box)", got, want)
+	}
+}
+
+// A box may name any two opposite corners.
+func TestListPagesBoxesMayStartAtAnyCorner(t *testing.T) {
+	p := rawPDF(t, rawSpec{
+		sizes:     [][2]int{{102, 50}, {103, 50}},
+		pageExtra: map[int]string{1: "/CropBox [40 30 0 0]", 2: "/CropBox [10 40 50 10]"},
+	})
+	got := listedSizes(t, p)
+	want := [][2]float64{{40, 30}, {40, 30}}
+	if !slices.Equal(got, want) {
+		t.Errorf("sizes %v, want %v", got, want)
+	}
+	q := assemble(t, []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [200 100 0 0] >>",
+	}, "")
+	if got, want := listedSizes(t, q), [][2]float64{{200, 100}}; !slices.Equal(got, want) {
+		t.Errorf("a media box from the top right corner: sizes %v, want %v", got, want)
 	}
 }
 

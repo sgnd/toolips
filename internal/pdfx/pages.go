@@ -271,8 +271,7 @@ func reorderPages(c *model.Context, pages []pageEntry, order []int) error {
 		}
 		kids = append(kids, p.ref)
 	}
-	root["Kids"] = kids
-	root["Count"] = types.Integer(len(kids))
+	root["Kids"] = kids // pdfcpu writes /Count itself, and a move never changes it
 	return nil
 }
 

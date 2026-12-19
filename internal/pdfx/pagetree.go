@@ -189,10 +189,11 @@ func (p pageEntry) rotation(c *model.Context) int {
 }
 
 // userUnit is the size of one unit of the page, in points. It belongs to the
-// page alone and is never inherited.
+// page alone and is never inherited. pdfcpu has refused a UserUnit that is not
+// a positive number before the page is read.
 func (p pageEntry) userUnit(c *model.Context) float64 {
 	if o, ok := p.dict.Find("UserUnit"); ok {
-		if n, isNum := number(c, o); isNum && n > 0 {
+		if n, isNum := number(c, o); isNum {
 			return n
 		}
 	}

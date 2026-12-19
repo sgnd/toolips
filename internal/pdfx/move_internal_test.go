@@ -223,8 +223,24 @@ func TestMovePagesFromANestedPageTree(t *testing.T) {
 		if got := list(dst); !slices.Equal(got, want(c.order...)) {
 			t.Errorf("move %q after %d: pages %+v, want order %v", c.sel, c.after, got, c.order)
 		}
-		// The page tree is one node whose count is the number of pages.
+		// The pages that were in node 8 took its resources, and only they did:
+		// a page that left the node carries them itself.
 		out := openOutput(t, dst)
+		outPages, err := collectPages(context.Background(), out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		outRoot, _ := out.Pages()
+		for i, orig := range c.order {
+			if parent, _ := outPages[i].dict["Parent"].(types.IndirectRef); parent.ObjectNumber != outRoot.ObjectNumber {
+				t.Errorf("move %q after %d: the page that was page %d has parent %v, want the page tree root %v", c.sel, c.after, orig, outPages[i].dict["Parent"], *outRoot)
+			}
+			_, own := outPages[i].dict.Find("Resources")
+			if want := orig <= 2; own != want {
+				t.Errorf("move %q after %d: the page that was page %d has its own Resources: %t, want %t", c.sel, c.after, orig, own, want)
+			}
+		}
+		// The page tree is one node whose count is the number of pages.
 		root, _ := out.Pages()
 		d, err := out.DereferenceDict(*root)
 		if err != nil {
@@ -267,13 +283,16 @@ func signedPDF(t testing.TB, variant string) string {
 	case "permissions":
 		s.catalog = "/Perms << /DocMDP 8 0 R >>"
 		s.extra = []string{sigDict}
+	case "usage rights":
+		s.catalog = "/Perms << /UR3 8 0 R >>"
+		s.extra = []string{sigDict}
 	default:
 		t.Fatalf("no such variant %q", variant)
 	}
 	return rawPDF(t, s)
 }
 
-var signedVariants = []string{"signed field and flags", "signed field, no flags", "flags only", "append only", "permissions"}
+var signedVariants = []string{"signed field and flags", "signed field, no flags", "flags only", "append only", "permissions", "usage rights"}
 
 func TestMovePagesRefusesASignedPDF(t *testing.T) {
 	for _, v := range signedVariants {
