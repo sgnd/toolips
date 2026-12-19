@@ -4,6 +4,8 @@ Focused source review of `internal/cli`, `internal/pdfx`, `internal/imgx`
 and `internal/secx` (plan item 1.9). Not a full audit: one reviewer, no
 fuzzing.
 
+The plan item numbers in this review refer to `docs/plan.md` at commit `e2acd308`.
+
 ## Trust model
 
 The person or agent running toolips is trusted and names every input. The
