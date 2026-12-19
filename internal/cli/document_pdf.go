@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,7 +39,7 @@ func pdfMerge() *cobra.Command {
 				return done(cmd, newFilesOut([]string{outPath}, "would merge "+strconv.Itoa(len(args))+" files"))
 			}
 			if err := pdfx.Merge(context.Background(), args, outPath); err != nil {
-				return pdfErr("check the input PDFs", err)
+				return pdfErr("check the input PDFs", err, args...)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))
 		},
@@ -66,7 +67,7 @@ func pdfSplit() *cobra.Command {
 				return done(cmd, newFilesOut([]string{outDir}, "would split into "+outDir))
 			}
 			if err := pdfx.Split(context.Background(), args[0], outDir, span); err != nil {
-				return pdfErr("check the input PDF", err)
+				return pdfErr("check the input PDF", err, args...)
 			}
 			files, _ := pdfx.ListDirFiles(outDir)
 			return done(cmd, newFilesOut(files, ""))
@@ -95,7 +96,7 @@ func pdfCompress() *cobra.Command {
 				return done(cmd, newFilesOut([]string{outPath}, ""))
 			}
 			if err := pdfx.Compress(context.Background(), args[0], outPath); err != nil {
-				return pdfErr("check the input PDF", err)
+				return pdfErr("check the input PDF", err, args...)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))
 		},
@@ -124,7 +125,7 @@ func pdfRotate() *cobra.Command {
 				return done(cmd, newFilesOut([]string{outPath}, ""))
 			}
 			if err := pdfx.Rotate(context.Background(), args[0], outPath, degrees, pageSel(pages)); err != nil {
-				return pdfErr("use --degrees 90, 180 or 270", err)
+				return pdfErr("use --degrees 90, 180 or 270", err, args...)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))
 		},
@@ -164,7 +165,7 @@ that needs CGO, and toolips stays CGO_ENABLED=0.`,
 				return done(cmd, newFilesOut([]string{outDir}, "would save the pictures of the PDF"))
 			}
 			if err := pdfx.ToImage(context.Background(), args[0], outDir, nil); err != nil {
-				return pdfErr("check the input PDF", err)
+				return pdfErr("check the input PDF", err, args...)
 			}
 			files, _ := pdfx.ListDirFiles(outDir)
 			return done(cmd, newFilesOut(files, "saved the pictures inside the PDF; pages are not drawn as pictures"))
@@ -190,10 +191,14 @@ func refuseFilledDir(cmd *cobra.Command, dir string) error {
 	return nil
 }
 
-// pdfErr keeps only the root cause of a pdfcpu error chain
+// pdfErr turns an error of a PDF command into the error it answers with, by
+// what went wrong: a PDF that is too large, one that needs a password, a file
+// that cannot be read or written (inputs are the files the command reads; any
+// other file is one it writes), or else a PDF that is not valid. For that it
+// keeps only the root cause of a pdfcpu error chain
 // ("optimize: prepare PDF context: read context: xref table: X" becomes "X")
 // so the message says what is wrong, not where pdfcpu was.
-func pdfErr(hint string, err error) error {
+func pdfErr(hint string, err error, inputs ...string) error {
 	var pl *pdfx.PageLimitError
 	if errors.As(err, &pl) {
 		return out.E(out.CodePDFTooLarge, fmt.Sprintf("page list and page move read PDFs of up to %d pages", pl.Limit), "%s", pl.Error())
@@ -203,11 +208,39 @@ func pdfErr(hint string, err error) error {
 			fmt.Sprintf("toolips reads PDFs up to %d MiB with streams up to %d MiB each", pdfx.Limits.InputBytes>>20, pdfx.Limits.DecodeBytes>>20),
 			"the PDF or one of its streams is too large; it may be a PDF bomb")
 	}
+	if pdfx.IsLocked(err) {
+		in := "FILE"
+		if len(inputs) > 0 {
+			in = shellQuote(inputs[0])
+		}
+		return out.E(out.CodePDFPassword, "unlock it first: run `toolips document pdf decrypt "+in+" --password-file PASSWORD_FILE`",
+			"the PDF is locked with a password, and this command does not take one")
+	}
+	if path, cause, ok := fileError(err); ok {
+		if slices.Contains(inputs, path) {
+			return out.E(out.CodeReadFailed, "check that the file can be read", "cannot read %s: %s", path, cause)
+		}
+		return out.E(out.CodeWriteFailed, "check that the folder exists, can be written and has room", "cannot write %s: %s", path, cause)
+	}
 	msg := err.Error()
 	if i := strings.LastIndex(msg, ": "); i >= 0 {
 		msg = msg[i+2:]
 	}
 	return out.E(out.CodePDFInvalid, hint, "%s", msg)
+}
+
+// fileError finds the file and the cause in an error of the file system: a
+// path error, or a failed rename (its target is the file that was meant).
+func fileError(err error) (path, cause string, ok bool) {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Path, pe.Err.Error(), true
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return le.New, le.Err.Error(), true
+	}
+	return "", "", false
 }
 
 func pdfShow() *cobra.Command {
@@ -221,7 +254,7 @@ func pdfShow() *cobra.Command {
 			for _, f := range args {
 				info, err := pdfx.ReadInfo(context.Background(), f)
 				if err != nil {
-					return pdfErr("check the input PDF", err)
+					return pdfErr("check the input PDF", err, args...)
 				}
 				res.Files = append(res.Files, info)
 			}
@@ -288,10 +321,10 @@ appear in the process list or shell history.`,
 				return err
 			}
 			if err := fn(context.Background(), args[0], outPath, pw); err != nil {
-				if strings.Contains(strings.ToLower(err.Error()), "password") {
+				if pdfx.IsWrongPassword(err) {
 					return out.E(out.CodePDFPassword, "check the password in the file", "the password does not open the PDF")
 				}
-				return pdfErr("check the input PDF", err)
+				return pdfErr("check the input PDF", err, args...)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))
 		},
@@ -335,7 +368,7 @@ func pdfPageCmd(suffix, long string, fn func(context.Context, string, string, st
 				return done(cmd, newFilesOut([]string{outPath}, "would write "+outPath))
 			}
 			if err := fn(context.Background(), args[0], outPath, pages); err != nil {
-				return pdfErr("check the page list and the input PDF", err)
+				return pdfErr("check the page list and the input PDF", err, args...)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))
 		},
@@ -386,7 +419,7 @@ prints "3 of 10". --number-position is bl, bc, br (bottom) or tl, tc, tr (top).
 				return done(cmd, newFilesOut([]string{outPath}, "would write "+outPath))
 			}
 			if err := runPDFSteps(args[0], outPath, steps); err != nil {
-				return pdfErr("check the flags and the input PDF", err)
+				return pdfErr("check the flags and the input PDF", err, args...)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))
 		},

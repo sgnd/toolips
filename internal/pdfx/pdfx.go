@@ -239,6 +239,19 @@ func IsTooLarge(err error) bool {
 	return errors.Is(err, filter.ErrDecodeLimitExceeded) || errors.Is(err, model.ErrInputSizeLimit) || errors.As(err, &pl)
 }
 
+// IsWrongPassword reports whether err says that the password given, or none,
+// does not open the PDF.
+func IsWrongPassword(err error) bool {
+	return errors.Is(err, pdfcpu.ErrWrongPassword)
+}
+
+// IsLocked reports whether err comes from a PDF that is locked with a
+// password: one that does not open (IsWrongPassword), or one that the command
+// cannot read while it is locked.
+func IsLocked(err error) bool {
+	return IsWrongPassword(err) || errors.Is(err, pdfcpu.ErrEncrypted)
+}
+
 // NUpValues and BookletValues are the pages-per-sheet counts pdfcpu supports.
 var (
 	NUpValues     = pdfcpu.NUpValues

@@ -19,7 +19,7 @@ import (
 // pageErr turns an error of the page functions into the error the command
 // answers with: a mistake in the arguments is USAGE, the rest is a PDF that
 // cannot be used.
-func pageErr(err error) error {
+func pageErr(err error, inputs ...string) error {
 	var oe *out.Error
 	if errors.As(err, &oe) {
 		return err
@@ -27,7 +27,7 @@ func pageErr(err error) error {
 	if errors.Is(err, pdfx.ErrPageArg) {
 		return out.Usage("%s", err.Error())
 	}
-	return pdfErr("check the input PDF", err)
+	return pdfErr("check the input PDF", err, inputs...)
 }
 
 // confirmSigned is the stop before a move of a signed PDF: the move makes
@@ -54,7 +54,7 @@ page. Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
 			}
 			list, err := pdfx.ListPages(context.Background(), args[0], pages)
 			if err != nil {
-				return pageErr(err)
+				return pageErr(err, args...)
 			}
 			return done(cmd, pageListOut{File: args[0], Selection: pages, Count: list.Count, Pages: list.Pages})
 		},
@@ -150,7 +150,7 @@ Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
 				}
 			}
 			if err != nil {
-				return pageErr(err)
+				return pageErr(err, args...)
 			}
 			var notes []string
 			if g.dryRun {
