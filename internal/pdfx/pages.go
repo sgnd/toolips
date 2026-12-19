@@ -243,6 +243,8 @@ func movePages(ctx context.Context, inFile, outFile, sel string, after int, allo
 // input) under the page tree root, which becomes the only page tree node: the
 // nodes in between are left out, so a page can move between them. A page that
 // took a size, a rotation or resources from a node it leaves is given them.
+// Which node that is comes from the walk of the tree, not from the page's
+// /Parent, which is only a claim in the file and may name any node.
 func reorderPages(c *model.Context, pages []pageEntry, order []int) error {
 	rootRef, err := c.Pages()
 	if err != nil {
@@ -255,20 +257,12 @@ func reorderPages(c *model.Context, pages []pageEntry, order []int) error {
 	kids := make(types.Array, 0, len(order))
 	for _, n := range order {
 		p := pages[n-1]
-		if parent, ok := p.dict["Parent"].(types.IndirectRef); !ok || parent.ObjectNumber != rootRef.ObjectNumber {
-			for _, e := range []struct {
-				name string
-				val  types.Object
-			}{
-				{"Resources", p.in.resources}, {"MediaBox", p.in.mediaBox},
-				{"CropBox", p.in.cropBox}, {"Rotate", p.in.rotate},
-			} {
-				if _, has := p.dict.Find(e.name); !has && e.val != nil {
-					p.dict[e.name] = e.val
-				}
+		for _, a := range p.in.attributes() {
+			if _, has := p.dict.Find(a.name); !has && *a.below && *a.val != nil {
+				p.dict[a.name] = *a.val
 			}
-			p.dict["Parent"] = *rootRef
 		}
+		p.dict["Parent"] = *rootRef
 		kids = append(kids, p.ref)
 	}
 	root["Kids"] = kids // pdfcpu writes /Count itself, and a move never changes it

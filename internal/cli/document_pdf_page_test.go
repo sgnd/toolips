@@ -39,6 +39,33 @@ func pageSizes(t *testing.T, path string) []int {
 	return w
 }
 
+// sameInNewOrder checks a move the way a reader would: the output lists, with
+// the size and the rotation of the input's pages, in the new order. order
+// holds the page numbers of the input, in the order they have after the move.
+func sameInNewOrder(t *testing.T, src, dst string, order []int) {
+	t.Helper()
+	in, err := pdfx.ListPages(context.Background(), src, "")
+	if err != nil {
+		t.Fatalf("the input does not list: %v", err)
+	}
+	got, err := pdfx.ListPages(context.Background(), dst, "")
+	if err != nil {
+		t.Errorf("the output does not list: %v", err)
+		return
+	}
+	if len(got.Pages) != len(order) {
+		t.Errorf("the output has %d pages, want %d", len(got.Pages), len(order))
+		return
+	}
+	for i, n := range order {
+		want := in.Pages[n-1]
+		want.Number = i + 1
+		if got.Pages[i] != want {
+			t.Errorf("output page %d is %+v, want %+v (page %d of the input)", i+1, got.Pages[i], want, n)
+		}
+	}
+}
+
 // runText runs a command with the text printer and returns its exit code and
 // what it printed on standard output.
 func runText(t *testing.T, args []string) (int, string) {
@@ -201,6 +228,7 @@ func TestPDFPageMove(t *testing.T) {
 	if got, want := pageSizes(t, dst), []int{10, 30, 50, 20, 40}; !slices.Equal(got, want) {
 		t.Errorf("page sizes %v, want %v", got, want)
 	}
+	sameInNewOrder(t, src, dst, []int{1, 3, 5, 2, 4})
 	if got, want := pageSizes(t, src), []int{10, 20, 30, 40, 50}; !slices.Equal(got, want) {
 		t.Errorf("the input changed to %v", got)
 	}
@@ -215,6 +243,7 @@ func TestPDFPageMoveToTheFront(t *testing.T) {
 	if got, want := pageSizes(t, dst), []int{50, 10, 20, 30, 40}; !slices.Equal(got, want) {
 		t.Errorf("page sizes %v, want %v", got, want)
 	}
+	sameInNewOrder(t, src, dst, []int{5, 1, 2, 3, 4})
 }
 
 func TestPDFPageMoveDefaultName(t *testing.T) {
@@ -226,6 +255,7 @@ func TestPDFPageMoveDefaultName(t *testing.T) {
 	if got := pageSizes(t, want); !slices.Equal(got, []int{20, 30, 40, 50, 10}) {
 		t.Errorf("%s has pages %v", want, got)
 	}
+	sameInNewOrder(t, src, want, []int{2, 3, 4, 5, 1})
 }
 
 func TestPDFPageMoveText(t *testing.T) {
@@ -235,10 +265,13 @@ func TestPDFPageMoveText(t *testing.T) {
 	if !strings.Contains(text, dst) || !strings.Contains(text, "moved pages 2-3 to after page 5") {
 		t.Errorf("text = %q", text)
 	}
-	_, text = runText(t, []string{"document", "pdf", "page", "move", src, "--pages", "5", "--after", "0", "--to", filepath.Join(t.TempDir(), "p.pdf")})
+	sameInNewOrder(t, src, dst, []int{1, 4, 5, 2, 3})
+	front := filepath.Join(t.TempDir(), "p.pdf")
+	_, text = runText(t, []string{"document", "pdf", "page", "move", src, "--pages", "5", "--after", "0", "--to", front})
 	if !strings.Contains(text, "moved page 5 to the front") {
 		t.Errorf("text = %q", text)
 	}
+	sameInNewOrder(t, src, front, []int{5, 1, 2, 3, 4})
 }
 
 func TestPDFPageMoveSaysWhenNothingChanged(t *testing.T) {
@@ -248,6 +281,7 @@ func TestPDFPageMoveSaysWhenNothingChanged(t *testing.T) {
 	if note, _ := dataOf(env)["note"].(string); !strings.Contains(note, "already in this order") {
 		t.Errorf("note = %q, want it to say the pages were already in this order", note)
 	}
+	sameInNewOrder(t, src, dst, []int{1, 2, 3, 4, 5})
 }
 
 func TestPDFPageMoveNeedsPagesAndAfter(t *testing.T) {
@@ -336,6 +370,7 @@ func TestPDFPageMoveNeverReplacesAFileUnasked(t *testing.T) {
 	if code := runCaptured(t, args); code != 0 {
 		t.Fatalf("first run exit %d", code)
 	}
+	sameInNewOrder(t, src, dst, []int{2, 3, 4, 5, 1})
 	code, env := runFailure(t, append(args, "-o", "json"))
 	if e := errOf(env); code != out.ExitExists || e["code"] != "OUTPUT_EXISTS" {
 		t.Errorf("second run: exit %d, error %v; want OUTPUT_EXISTS", code, e)
@@ -513,6 +548,7 @@ func TestPDFPageMoveSignedWithYes(t *testing.T) {
 	if got, want := pageSizes(t, dst), []int{30, 10, 20}; !slices.Equal(got, want) {
 		t.Errorf("page sizes %v, want %v", got, want)
 	}
+	sameInNewOrder(t, src, dst, []int{3, 1, 2})
 }
 
 func TestPDFPageMoveDryRunSaysWhatASignedPDFNeeds(t *testing.T) {
@@ -545,6 +581,7 @@ func TestPDFPageMoveDoesNotStopAnUnsignedPDF(t *testing.T) {
 	if note, _ := dataOf(env)["note"].(string); strings.Contains(note, "signature") {
 		t.Errorf("note = %q for a PDF with no signature", note)
 	}
+	sameInNewOrder(t, src, dst, []int{5, 1, 2, 3, 4})
 }
 
 // A person at a terminal is asked; only y or yes goes on.

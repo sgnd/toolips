@@ -47,6 +47,35 @@ func openOutput(t *testing.T, path string) *model.Context {
 	return c
 }
 
+// sameInNewOrder checks a move the way a reader would: the output lists, and
+// it lists with the size and the rotation of the input's pages, in the new
+// order. order holds the page numbers of the input, in the order they have
+// after the move.
+func sameInNewOrder(t testing.TB, src, dst string, order []int) {
+	t.Helper()
+	in, err := ListPages(context.Background(), src, "")
+	if err != nil {
+		t.Errorf("the input does not list: %v", err)
+		return
+	}
+	got, err := ListPages(context.Background(), dst, "")
+	if err != nil {
+		t.Errorf("the output does not list: %v", err)
+		return
+	}
+	if len(got.Pages) != len(order) || got.Count != in.Count {
+		t.Errorf("the output has %d pages (counts %d), want %d", len(got.Pages), got.Count, len(order))
+		return
+	}
+	for i, n := range order {
+		want := in.Pages[n-1]
+		want.Number = i + 1
+		if got.Pages[i] != want {
+			t.Errorf("output page %d is %+v, want %+v (page %d of the input)", i+1, got.Pages[i], want, n)
+		}
+	}
+}
+
 // widthOfPage is how wide the page with this object is, so that a reference
 // in the output can be followed to the page it names.
 func widthOfPage(t *testing.T, c *model.Context, ref types.Object) int {
@@ -73,14 +102,16 @@ func widthOfPage(t *testing.T, c *model.Context, ref types.Object) int {
 }
 
 func TestMovePagesKeepsTheRestOfTheDocument(t *testing.T) {
+	src := richPDF(t)
 	dst := filepath.Join(t.TempDir(), "out.pdf")
 	// Page 4 (104) goes to the front.
-	if _, err := MovePages(context.Background(), richPDF(t), dst, "4", 0); err != nil {
+	if _, err := MovePages(context.Background(), src, dst, "4", 0); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := widths(t, dst), []int{104, 101, 102, 103, 105}; !slices.Equal(got, want) {
 		t.Fatalf("widths %v, want %v", got, want)
 	}
+	sameInNewOrder(t, src, dst, []int{4, 1, 2, 3, 5})
 	c := openOutput(t, dst)
 
 	t.Run("bookmarks follow their page", func(t *testing.T) {
@@ -223,6 +254,7 @@ func TestMovePagesFromANestedPageTree(t *testing.T) {
 		if got := list(dst); !slices.Equal(got, want(c.order...)) {
 			t.Errorf("move %q after %d: pages %+v, want order %v", c.sel, c.after, got, c.order)
 		}
+		sameInNewOrder(t, src, dst, c.order)
 		// The pages that were in node 8 took its resources, and only they did:
 		// a page that left the node carries them itself.
 		out := openOutput(t, dst)
@@ -248,6 +280,67 @@ func TestMovePagesFromANestedPageTree(t *testing.T) {
 		}
 		if n, _ := d["Count"].(types.Integer); n != 5 {
 			t.Errorf("move %q after %d: the page tree says %v pages, want 5", c.sel, c.after, d["Count"])
+		}
+	}
+}
+
+// wrongParentPDFs are page trees in which a page names the wrong node as its
+// /Parent. Each holds two pages that list differently.
+var wrongParentPDFs = []struct {
+	name string
+	objs []string
+}{
+	{"a page of a node names the root", []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+		"<< /Type /Pages /Parent 2 0 R /Kids [5 0 R] /Count 1 /MediaBox [0 0 111 222] /Rotate 90 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 50 60] >>",
+		"<< /Type /Page /Parent 2 0 R >>", // the page of the node, which names the root
+	}},
+	{"a node sets only the crop box and the root sets the media box", []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 300 300] >>",
+		"<< /Type /Pages /Parent 2 0 R /Kids [5 0 R] /Count 1 /CropBox [0 0 100 90] /Resources << /ProcSet [/PDF] >> >>",
+		"<< /Type /Page /Parent 2 0 R >>",
+		"<< /Type /Page /Parent 2 0 R >>", // the page of the node, which names the root
+	}},
+	{"a page of the root names the node", []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /Rotate 180 >>",
+		"<< /Type /Pages /Parent 2 0 R /Kids [5 0 R] /Count 1 /MediaBox [0 0 111 222] /Rotate 90 >>",
+		"<< /Type /Page /Parent 3 0 R /MediaBox [0 0 50 60] >>", // a page of the root, which names the node
+		"<< /Type /Page /Parent 3 0 R >>",
+	}},
+}
+
+// A page's /Parent is a claim in the file, and readers find pages by walking
+// /Kids. A page that names the wrong node as its parent still sits where the
+// walk finds it, and keeps the size and rotation of the node it really sits
+// in, whichever node it names.
+func TestMovePagesWithAWrongParent(t *testing.T) {
+	moves := []struct {
+		sel   string
+		after int
+		order []int
+	}{
+		{"2", 0, []int{2, 1}},
+		{"1", 2, []int{2, 1}},
+		{"1", 0, []int{1, 2}},
+	}
+	for _, f := range wrongParentPDFs {
+		// The input is the claim of the test: it lists the way the tree says.
+		src := assemble(t, f.objs, "")
+		if _, err := ListPages(context.Background(), src, ""); err != nil {
+			t.Fatalf("%s: the input does not list: %v", f.name, err)
+		}
+		for _, m := range moves {
+			dst := filepath.Join(t.TempDir(), "out.pdf")
+			if _, err := MovePages(context.Background(), src, dst, m.sel, m.after); err != nil {
+				t.Fatalf("%s: move %q after %d: %v", f.name, m.sel, m.after, err)
+			}
+			t.Run(fmt.Sprintf("%s, move %s after %d", f.name, m.sel, m.after), func(t *testing.T) {
+				sameInNewOrder(t, src, dst, m.order)
+			})
 		}
 	}
 }
@@ -325,12 +418,14 @@ func TestPlanMoveSaysWhenThePDFIsSigned(t *testing.T) {
 // a reader to report as changed.
 func TestMovePagesInvalidatingSignaturesWritesTheMove(t *testing.T) {
 	for _, v := range signedVariants {
+		src := signedPDF(t, v)
 		dst := filepath.Join(t.TempDir(), "out.pdf")
-		m, err := MovePagesInvalidatingSignatures(context.Background(), signedPDF(t, v), dst, "5", 0)
+		m, err := MovePagesInvalidatingSignatures(context.Background(), src, dst, "5", 0)
 		if err != nil {
 			t.Errorf("%s: %v", v, err)
 			continue
 		}
+		sameInNewOrder(t, src, dst, []int{5, 1, 2, 3, 4})
 		if !m.Signed {
 			t.Errorf("%s: the move does not say the PDF was signed", v)
 		}

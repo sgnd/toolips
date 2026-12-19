@@ -337,6 +337,11 @@ func TestMovePagesOrder(t *testing.T) {
 		if got := widths(t, dst); !slices.Equal(got, c.want) {
 			t.Errorf("move %q after %d: widths %v, want %v", c.sel, c.after, got, c.want)
 		}
+		order := make([]int, len(c.want))
+		for i, w := range c.want {
+			order[i] = w - 100 // the width 101 to 105 names the page
+		}
+		sameInNewOrder(t, src, dst, order)
 	}
 }
 
@@ -350,13 +355,16 @@ func TestMovePagesReportsWhatMoved(t *testing.T) {
 	if !slices.Equal(m.Moved, []int{2, 4}) || m.Unchanged {
 		t.Errorf("got %+v, want moved [2 4] and a changed order", m)
 	}
-	m, err = MovePages(context.Background(), src, filepath.Join(t.TempDir(), "same.pdf"), "2-3", 1)
+	sameInNewOrder(t, src, dst, []int{2, 4, 1, 3, 5})
+	same := filepath.Join(t.TempDir(), "same.pdf")
+	m, err = MovePages(context.Background(), src, same, "2-3", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !m.Unchanged {
 		t.Errorf("moving pages 2-3 after page 1 changes nothing, but Unchanged is false")
 	}
+	sameInNewOrder(t, src, same, []int{1, 2, 3, 4, 5})
 }
 
 func TestMovePagesRefusesWhatCannotBeMeant(t *testing.T) {
@@ -393,6 +401,7 @@ func TestMovePagesNeverTouchesTheInput(t *testing.T) {
 	if _, err := MovePages(context.Background(), src, dst, "1", 5); err != nil {
 		t.Fatal(err)
 	}
+	sameInNewOrder(t, src, dst, []int{2, 3, 4, 5, 1})
 	if after, _ := os.ReadFile(src); !bytes.Equal(before, after) {
 		t.Error("the input file changed")
 	}
@@ -450,8 +459,11 @@ func TestPageCountLimitIsInclusive(t *testing.T) {
 	if l, err := ListPages(context.Background(), five(t), ""); err != nil || len(l.Pages) != 5 {
 		t.Errorf("list at the limit: %d pages, %v; want 5 and no error", len(l.Pages), err)
 	}
-	if _, err := MovePages(context.Background(), five(t), filepath.Join(t.TempDir(), "o.pdf"), "1", 0); err != nil {
+	atLimit, o := five(t), filepath.Join(t.TempDir(), "o.pdf")
+	if _, err := MovePages(context.Background(), atLimit, o, "1", 0); err != nil {
 		t.Errorf("move at the limit: %v", err)
+	} else {
+		sameInNewOrder(t, atLimit, o, []int{1, 2, 3, 4, 5})
 	}
 	six := rawPDF(t, rawSpec{sizes: [][2]int{{101, 50}, {102, 50}, {103, 50}, {104, 50}, {105, 50}, {106, 50}}})
 	var pl *PageLimitError
@@ -544,6 +556,41 @@ func FuzzMovePagesArguments(f *testing.F) {
 			if len(m.Moved) == 0 {
 				t.Errorf("move %q after %d moved nothing and did not fail", sel, after)
 			}
+			sameInNewOrder(t, p, filepath.Join(d, "out.pdf"), moveOrder(5, m.Moved, after))
+		})
+	})
+}
+
+// FuzzMovePagesBytes feeds arbitrary PDF bytes to a move and then lists the
+// output: a PDF that lists must still list, page for page, after any move
+// that worked. Its seeds are the page trees that name a wrong parent.
+func FuzzMovePagesBytes(f *testing.F) {
+	for _, w := range wrongParentPDFs {
+		if b, err := os.ReadFile(assemble(f, w.objs, "")); err == nil {
+			f.Add(b, "2", 0)
+			f.Add(b, "1", 2)
+		}
+	}
+	for _, p := range []string{five(f), richPDF(f)} {
+		if b, err := os.ReadFile(p); err == nil {
+			f.Add(b, "4", 0)
+			f.Add(b, "1-2", 5)
+		}
+	}
+	f.Add([]byte("%PDF-1.7\n%%EOF\n"), "1", 0)
+	f.Fuzz(func(t *testing.T, data []byte, sel string, after int) {
+		d := t.TempDir()
+		in, outFile := filepath.Join(d, "in.pdf"), filepath.Join(d, "out.pdf")
+		if err := os.WriteFile(in, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		withinTime(t, func() {
+			before, lerr := ListPages(context.Background(), in, "")
+			m, err := MovePages(context.Background(), in, outFile, sel, after)
+			if err != nil || lerr != nil {
+				return
+			}
+			sameInNewOrder(t, in, outFile, moveOrder(before.Count, m.Moved, after))
 		})
 	})
 }

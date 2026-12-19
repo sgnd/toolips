@@ -14,23 +14,38 @@ import (
 // when it sets none of its own. Each is the object as the nearest node that
 // sets it wrote it; nil means no node set it. Each attribute is inherited on
 // its own: a page that sets a /MediaBox still takes the /CropBox of its node.
+// below says of each attribute that its nearest node is not the root of the
+// page tree.
 type inherited struct {
 	resources, mediaBox, cropBox, rotate types.Object
+	below                                [4]bool
+}
+
+// inheritable is one inherited attribute of a page: its name, its value, and
+// whether the node that set it is below the root.
+type inheritable struct {
+	name  string
+	val   *types.Object
+	below *bool
+}
+
+// attributes lists the four attributes a page inherits.
+func (in *inherited) attributes() [4]inheritable {
+	return [4]inheritable{
+		{"Resources", &in.resources, &in.below[0]}, {"MediaBox", &in.mediaBox, &in.below[1]},
+		{"CropBox", &in.cropBox, &in.below[2]}, {"Rotate", &in.rotate, &in.below[3]},
+	}
 }
 
 // with returns what a node's children inherit: this node's own attributes
 // over the ones it inherits. It returns a copy, so one subtree never hands
-// its attributes to its siblings.
-func (in inherited) with(d types.Dict) inherited {
-	for _, e := range []struct {
-		name string
-		slot *types.Object
-	}{
-		{"Resources", &in.resources}, {"MediaBox", &in.mediaBox},
-		{"CropBox", &in.cropBox}, {"Rotate", &in.rotate},
-	} {
-		if o, ok := d.Find(e.name); ok && o != nil {
-			*e.slot = o
+// its attributes to its siblings. atRoot says that d is the root of the page
+// tree.
+func (in inherited) with(d types.Dict, atRoot bool) inherited {
+	for _, a := range in.attributes() {
+		if o, ok := d.Find(a.name); ok && o != nil {
+			*a.val = o
+			*a.below = !atRoot
 		}
 	}
 	return in
@@ -80,7 +95,7 @@ func walkPageTree(ctx context.Context, c *model.Context, ref types.IndirectRef, 
 	if d == nil {
 		return fmt.Errorf("page tree object %d is not a dictionary", ref.ObjectNumber.Value())
 	}
-	in = in.with(d)
+	in = in.with(d, depth == 0)
 	kidsObj, isNode := d.Find("Kids")
 	if !isNode {
 		if len(*pages) >= c.PageCount {
