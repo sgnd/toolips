@@ -142,8 +142,18 @@ make dist    # linux/darwin/windows amd64+arm64 archives + checksums
 
 ## License
 
-AGPL-3.0 for open use; a [commercial license](COMMERCIAL-LICENSE.md) is
-available when the AGPL does not fit. © Sugeng Agung Suganda.
-Contact: sugandaletters@gmail.com.
+toolips is free and open source under the
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). You can use it
+for any purpose, at home or at work. If you change toolips and give it to
+others, or let them use it over a network, you must share the source code
+of your version under the same license.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [CLA.md](CLA.md), [SECURITY.md](SECURITY.md).
+Want to build toolips into a closed-source product, or does your company
+not allow AGPL software? A [commercial license](COMMERCIAL_LICENSE.md) is
+available. Contributors sign a short
+[Contributor License Agreement](CLA.md) once.
+
+Contact: sugandaletters@gmail.com. See also
+[CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+© Sugeng Agung Suganda
