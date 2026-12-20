@@ -8,42 +8,19 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/sgnd/toolips/internal/secx"
 )
-
-func TestSecretScan(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "leak.txt")
-	content := "export AWS_KEY=AKIAIOSFODNN7EXAMPLE\ntoken=ghp_abcdefghijklmnopqrstuvwxyz0123456789\n"
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	res, err := secx.ScanPaths([]string{dir})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Count < 2 {
-		t.Fatalf("expected findings, got %+v", res)
-	}
-	for _, f := range res.Findings {
-		if strings.Contains(f.Snippet, "AKIAIOSFODNN7EXAMPLE") || strings.Contains(f.Snippet, "ghp_abcdefghijklmnopqrstuvwxyz0123456789") {
-			t.Fatalf("snippet leaked secret: %q", f.Snippet)
-		}
-		if !strings.Contains(f.Snippet, "[redacted]") {
-			t.Fatalf("expected [redacted] in snippet: %q", f.Snippet)
-		}
-	}
-}
 
 func TestCTSearchEscapesControls(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -63,25 +40,164 @@ func TestCTSearchEscapesControls(t *testing.T) {
 	}
 }
 
-func TestHeadersCheck(t *testing.T) {
+// redirector answers /r/N with a redirect to /r/N-1, and /r/0 with 200.
+func redirector(t *testing.T) *httptest.Server {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Strict-Transport-Security", "max-age=63072000")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
-		w.WriteHeader(200)
+		n, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/r/"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if n > 0 {
+			http.Redirect(w, r, "/r/"+strconv.Itoa(n-1), http.StatusFound)
+			return
+		}
+		w.Header().Set("X-Test", "end")
 		_, _ = w.Write([]byte("ok"))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestShowHTTP(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("X-Two", "first")
+		w.Header().Add("X-Two", "second")
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer srv.Close()
 
-	res := secx.CheckHeaders(srv.URL, srv.Client())
-	if res.Error != "" {
-		t.Fatal(res.Error)
+	res, err := secx.ShowHTTP(srv.URL+"/a", srv.Client())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if res.Score < 40 {
-		t.Fatalf("score=%d grade=%s missing=%v", res.Score, res.Grade, res.Missing)
+	if res.URL != srv.URL+"/a" || res.Status != 404 || len(res.Redirects) != 0 {
+		t.Fatalf("got %+v, want the URL, status 404 and no redirects", res)
 	}
-	if len(res.Present) < 3 {
-		t.Fatalf("present=%v", res.Present)
+	var two []string
+	var typ string
+	for _, h := range res.Headers {
+		switch h.Name {
+		case "X-Two":
+			two = append(two, h.Value)
+		case "Content-Type":
+			typ = h.Value
+		}
+	}
+	if strings.Join(two, ",") != "first,second" || typ != "text/plain" {
+		t.Errorf("headers = %+v, want both X-Two values in order and the content type", res.Headers)
+	}
+	for i := 1; i < len(res.Headers); i++ {
+		if res.Headers[i-1].Name > res.Headers[i].Name {
+			t.Errorf("headers are not sorted by name: %+v", res.Headers)
+		}
+	}
+}
+
+func TestShowHTTPFollowsRedirects(t *testing.T) {
+	srv := redirector(t)
+	res, err := secx.ShowHTTP(srv.URL+"/r/4", srv.Client())
+	if err != nil {
+		t.Fatalf("4 redirects: %v", err)
+	}
+	if len(res.Redirects) != 4 || res.Status != 200 {
+		t.Fatalf("got %+v, want 4 redirects and status 200", res)
+	}
+	for i, hop := range res.Redirects {
+		want := srv.URL + "/r/" + strconv.Itoa(3-i)
+		if hop.Status != http.StatusFound || hop.Location != want {
+			t.Errorf("redirect %d = %+v, want 302 to %s", i, hop, want)
+		}
+	}
+	if _, err := secx.ShowHTTP(srv.URL+"/r/5", srv.Client()); err == nil || !strings.Contains(err.Error(), "redirects") {
+		t.Errorf("5 redirects: err %v, want the redirect limit", err)
+	}
+}
+
+func TestShowHTTPFollowsARedirectToAnotherHost(t *testing.T) {
+	other := redirector(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/r/0", http.StatusMovedPermanently)
+	}))
+	defer srv.Close()
+	res, err := secx.ShowHTTP(srv.URL, srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Redirects) != 1 || res.Redirects[0].Location != other.URL+"/r/0" || res.Redirects[0].Status != 301 || res.Status != 200 {
+		t.Errorf("got %+v, want one 301 to the other host and status 200", res)
+	}
+}
+
+func TestShowHTTPRefusesOtherSchemes(t *testing.T) {
+	for _, raw := range []string{"ftp://example.com/", "file:///etc/hosts", "http://", "https:///path"} {
+		if _, err := secx.ShowHTTP(raw, nil); !errors.Is(err, secx.ErrURL) {
+			t.Errorf("%q: err %v, want ErrURL", raw, err)
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "ftp://example.com/", http.StatusFound)
+	}))
+	defer srv.Close()
+	_, err := secx.ShowHTTP(srv.URL, srv.Client())
+	if err == nil || errors.Is(err, secx.ErrURL) {
+		t.Errorf("redirect to ftp: err %v, want a fetch error", err)
+	}
+}
+
+func TestHTTPURLAddsHTTPS(t *testing.T) {
+	cases := map[string]string{
+		"example.com":            "https://example.com",
+		"example.com:8443/a?b=c": "https://example.com:8443/a?b=c",
+		"http://example.com":     "http://example.com",
+	}
+	for in, want := range cases {
+		if got, err := secx.HTTPURL(in); err != nil || got != want {
+			t.Errorf("HTTPURL(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+}
+
+func TestShowHTTPHonoursTheTimeout(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	client := srv.Client()
+	client.Timeout = 100 * time.Millisecond
+	if _, err := secx.ShowHTTP(srv.URL, client); err == nil {
+		t.Error("a server that never answers gave no error")
+	}
+}
+
+// The body is read up to a limit and dropped, so an endless body ends the
+// request at once instead of at the timeout.
+func TestShowHTTPReadsALimitedBody(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		chunk := []byte(strings.Repeat("x", 32<<10))
+		for {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	client := srv.Client()
+	client.Timeout = 10 * time.Second
+	start := time.Now()
+	res, err := secx.ShowHTTP(srv.URL, client)
+	if err != nil || res.Status != 200 {
+		t.Fatalf("status %d, err %v", res.Status, err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("an endless body took %v; the read is not limited", d)
 	}
 }
 

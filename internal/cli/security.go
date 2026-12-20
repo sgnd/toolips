@@ -9,24 +9,6 @@ import (
 	"github.com/sgnd/toolips/internal/secx"
 )
 
-func secretCheck() *cobra.Command {
-	return &cobra.Command{
-		Long: `Look for keys and tokens in files and folders with local patterns. A found
-secret is never printed in full: only its place and its kind.`,
-		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
-				return err
-			}
-			res, err := secx.ScanPaths(args)
-			if err != nil {
-				return out.E(out.CodeReadFailed, "check the paths", "%v", err)
-			}
-			return done(cmd, res)
-		},
-	}
-}
-
 func jwtShow() *cobra.Command {
 	return &cobra.Command{
 		Long: `Show a JWT's header and claims, with readable exp, iat and nbf times.

@@ -71,12 +71,11 @@ func init() {
 		{Type: "image", Area: "qr", Verb: "create", Use: "TEXT", Short: "Make a QR code picture for a text or URL", Batch: 1, Make: qrCreate},
 
 		{Type: "network", Kind: "tls", Verb: "check", Use: "HOST", Short: "Check the TLS certificate of a host", Batch: 1, Make: tlsCheck},
-		{Type: "network", Kind: "http", Verb: "check", Use: "URL", Short: "Grade the security headers of a URL", Batch: 1, Make: httpCheck},
+		{Type: "network", Kind: "http", Verb: "show", Use: "URL", Short: "Show the status, redirects and headers of a URL", Batch: 1, Make: httpShow},
 		{Type: "network", Kind: "domain", Verb: "list", Use: "DOMAIN", Short: "List the certificates logged for a domain", Batch: 1, Make: domainList},
 		{Type: "network", Kind: "dns", Verb: "show", Use: "DOMAIN", Short: "Show the DNS records of a domain", Batch: 1, Make: dnsShow},
 		{Type: "network", Kind: "email", Verb: "check", Use: "DOMAIN", Short: "Check the MX, SPF and DMARC setup of a domain", Batch: 1, Make: emailCheck},
 
-		{Type: "security", Kind: "secret", Verb: "check", Use: "PATH [PATH...]", Short: "Look for keys and tokens in files", Batch: 1, Make: secretCheck},
 		{Type: "security", Kind: "jwt", Verb: "show", Use: "[FILE]", Short: "Show the header and claims of a JWT", Batch: 1, Make: jwtShow},
 
 		{Type: "file", Verb: "hash", Use: "FILE [FILE...]", Short: "Print the checksum of files", Batch: 1, Make: fileHash},
@@ -105,12 +104,11 @@ var nodes = map[string]node{
 	"image":              {"Work with pictures", "toolips image compress photo.jpg", "types"},
 	"image qr":           {"QR codes", "toolips image qr create https://example.com --to qr.png", ""},
 	"file":               {"Work with files and folders", "toolips file hash release.tar.gz", "types"},
-	"security":           {"Look for security problems in files and tokens", "toolips security secret check .", "types"},
-	"security secret":    {"Keys and tokens left in files", "toolips security secret check .", ""},
+	"security":           {"Read security tokens", "toolips security jwt show token.txt", "types"},
 	"security jwt":       {"JSON Web Tokens", "toolips security jwt show token.txt", ""},
-	"network":            {"Check hosts, domains and mail setup (connects to the target you name)", "toolips network tls check example.com", "types"},
+	"network":            {"Look up hosts, domains and mail setup (connects over the network)", "toolips network tls check example.com", "types"},
 	"network tls":        {"TLS certificates", "toolips network tls check example.com", ""},
-	"network http":       {"Web servers", "toolips network http check https://example.com", ""},
+	"network http":       {"Web servers", "toolips network http show https://example.com", ""},
 	"network domain":     {"Domain names", "toolips network domain list example.com", ""},
 	"network dns":        {"DNS records", "toolips network dns show example.com", ""},
 	"network email":      {"Mail setup of a domain", "toolips network email check example.com", ""},
@@ -198,8 +196,8 @@ var tiers = map[string]tier{
 	"image strip": tierChange, "image merge": tierChange, "image create": tierChange,
 
 	"network check": tierRead, "network show": tierRead, "network list": tierRead,
-	"security check": tierRead, "security show": tierRead,
-	"file hash": tierRead, "file check": tierRead,
+	"security show": tierRead,
+	"file hash":     tierRead, "file check": tierRead,
 
 	// The home-wide install is for a person; --project lowers it to change.
 	"agent install": tierPerson,

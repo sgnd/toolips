@@ -14,6 +14,8 @@ hashes; "Works today" lists every command. You and your AI agent use the same
 command. Every command that writes has a dry run, and none replaces a file by
 accident.
 
+toolips looks up and converts one thing you name (a file, a token, a domain) and shows what it found; judging whether code, dependencies, secrets, configuration or a running service is safe is the job of cops.
+
 The online tools toolips is built to replace are sites such as iLovePDF,
 TinyPNG and file converters. Every command follows one grammar:
 `toolips TYPE [KIND] [AREA] VERB INPUT [flags]`.
@@ -29,7 +31,7 @@ TinyPNG and file converters. Every command follows one grammar:
 
 ## Works today
 
-As of v0.3.0. `toolips schema` prints every command with its flags as JSON.
+As of v0.4.0. `toolips schema` prints every command with its flags as JSON.
 
 | Type | Commands |
 |---|---|
@@ -38,8 +40,8 @@ As of v0.3.0. `toolips schema` prints every command with its flags as JSON.
 | Images | `image compress`, `resize`, `convert`, `crop`, `rotate`, `edit` (watermark, grayscale) on many files, a folder or a glob. Reads JPG, PNG, GIF, WebP, BMP, TIFF; writes JPG, PNG, GIF. `image strip` removes EXIF and GPS data from JPG and PNG without re-encoding. `image merge` puts images into one PDF |
 | QR codes | `image qr create` makes a QR code PNG from a text or a URL |
 | Files | `file hash` (SHA-256 and others) and `file check` against a `checksums.txt` |
-| Network | `network tls check`, `http check`, `dns show`, `email check`, `domain list`. These commands connect to the host you name; `domain list` asks crt.sh, a public certificate log service |
-| Security | `security secret check` (keys and tokens in files), `jwt show` |
+| Network | `network tls check`, `http show`, `dns show`, `email check`, `domain list`. `tls check` and `http show` connect to the host you name, and `http show` follows redirects to other hosts; `dns show` and `email check` ask your DNS resolver or `--server`; `domain list` asks crt.sh, a public certificate log service |
+| Security | `security jwt show` (the header and claims of a token) |
 | Agents | `agent skill install` writes the toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint |
 | Built in | `list`, `version`, `schema`, `completion` |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux) or the release page |

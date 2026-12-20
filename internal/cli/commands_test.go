@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -229,6 +232,55 @@ func TestTLSFailureCodes(t *testing.T) {
 	code, env = runFailure(t, []string{"network", "tls", "check", "127.0.0.1", "--port", closedPort(t), "--timeout", "2s", "-o", "json"})
 	if e, _ := env["error"].(map[string]any); code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
 		t.Errorf("closed port: exit %d, error %v", code, e)
+	}
+}
+
+// `network http show` prints the redirects, the status and the headers, and
+// no grade, score or list of missing headers.
+func TestHTTPShowCLI(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/old" {
+			http.Redirect(w, r, "/new", http.StatusMovedPermanently)
+			return
+		}
+		w.Header().Set("X-Frame-Options", "DENY")
+	}))
+	defer srv.Close()
+	code, env := runFailure(t, []string{"network", "http", "show", srv.URL + "/old", "-o", "json"})
+	if code != 0 {
+		t.Fatalf("exit %d: %v", code, env)
+	}
+	data, _ := env["data"].(map[string]any)
+	var keys []string
+	for k := range data {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	if want := []string{"headers", "network", "redirects", "status", "url"}; !slices.Equal(keys, want) {
+		t.Errorf("data has %v, want %v", keys, want)
+	}
+	hops, _ := data["redirects"].([]any)
+	var hop map[string]any
+	if len(hops) == 1 {
+		hop, _ = hops[0].(map[string]any)
+	}
+	if hop["status"] != float64(301) || hop["location"] != srv.URL+"/new" || data["status"] != float64(200) {
+		t.Errorf("redirects %v, status %v; want one 301 to /new and 200", data["redirects"], data["status"])
+	}
+	if !strings.Contains(fmt.Sprint(data["headers"]), "X-Frame-Options") {
+		t.Errorf("headers %v lack the header the server sent", data["headers"])
+	}
+
+	var buf bytes.Buffer
+	old := out.P
+	out.P = &out.Printer{Format: "text", Version: Version, Start: time.Now(), W: &buf}
+	defer func() { out.P = old }()
+	if code := executeArgs([]string{"network", "http", "show", srv.URL + "/old", "-o", "text"}); code != 0 {
+		t.Fatalf("text: exit %d", code)
+	}
+	txt := strings.ToLower(buf.String())
+	if !strings.Contains(txt, "x-frame-options: deny") || strings.Contains(txt, "grade") || strings.Contains(txt, "missing") {
+		t.Errorf("text = %q, want the header and no grade", buf.String())
 	}
 }
 

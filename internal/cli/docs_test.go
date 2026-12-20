@@ -114,6 +114,40 @@ func TestReadmeListsEveryCommand(t *testing.T) {
 	sameSet(t, "README.md", got, leafCommands())
 }
 
+// bulletWith returns the list item of body that holds needle, joined to one
+// line.
+func bulletWith(t *testing.T, body, needle string) string {
+	t.Helper()
+	i := strings.Index(body, needle)
+	if i < 0 {
+		t.Fatalf("no list item says %q", needle)
+	}
+	start := strings.LastIndex(body[:i], "\n- ") + 1
+	end := len(body)
+	for _, stop := range []string{"\n- ", "\n\n"} {
+		if j := strings.Index(body[i:], stop); j >= 0 && i+j < end {
+			end = i + j
+		}
+	}
+	return strings.Join(strings.Fields(body[start:end]), " ")
+}
+
+// The README says where each network command connects, not only "the host
+// you name": http show follows redirects to other hosts, the DNS commands ask
+// a resolver, and domain list asks crt.sh.
+func TestReadmeSaysWhereTheNetworkGoes(t *testing.T) {
+	bullet := bulletWith(t, repoFile(t, "README.md"), "the host you name")
+	for _, want := range []string{
+		"`network http show` follows redirects to other hosts",
+		"`network dns show` and `network email check` ask your DNS resolver",
+		"`network domain list` asks crt.sh",
+	} {
+		if !strings.Contains(bullet, want) {
+			t.Errorf("the README bullet about the network does not say %q: %q", want, bullet)
+		}
+	}
+}
+
 // TestDocsNameRealCommands keeps SKILL.md, AGENTS.md and README.md honest:
 // every `toolips ...` in backticks must name a command of the tree, and a
 // level (such as `toolips document pdf`) must not be followed by a word that

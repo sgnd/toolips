@@ -2,6 +2,27 @@
 
 All notable changes to toolips are listed here.
 
+## v0.4.0 - 2026-12-20
+
+toolips looks up and converts one thing you name and shows what it found.
+Judging whether code, dependencies, secrets, configuration or a running
+service is safe is the job of [cops](https://github.com/sgnd/cops). This
+release removes the two commands that did that job. Neither old name is kept:
+each answers `unknown command`.
+
+### Added
+
+- `network http show URL`: the URL asked, each redirect (its status and the URL it points to), the final status and every response header, in text or JSON (`url`, `redirects`, `status`, `headers`). A header sent twice is listed twice. The limits are those of the command it replaces: 15 seconds for the whole request, at most 4 redirects (the fifth stops the request with `HOST_UNREACHABLE`), at most 64 KiB of the body read and then dropped, and http or https only. A URL without a scheme gets `https://`; a URL with another scheme, or with no host, is `USAGE` (exit 2). A redirect may lead to another host.
+
+### Removed
+
+- `network http check`, which graded six security headers with a score and listed the missing ones. Use `network http show` to see the headers as they are.
+- `security secret check`. To find keys and tokens left in files, use cops. `security jwt show` stays.
+
+### Changed
+
+- The README, the roadmap and the help say where each `network` command connects: `tls check` and `http show` to the host you name, and `http show` also to the hosts it is redirected to; `dns show` and `email check` to your DNS resolver or `--server`; `domain list` to crt.sh.
+
 ## v0.3.0 - 2026-12-19
 
 ### Added
