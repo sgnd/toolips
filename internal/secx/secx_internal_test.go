@@ -155,11 +155,12 @@ type remoteConn struct {
 
 func (c remoteConn) RemoteAddr() net.Addr { return c.raddr }
 
-// The start counts as internal only when the connection that answered the
-// first request is to an internal address. Here the name the person gave
-// resolves to ::1 and to a public address, as the dialer tries them in turn:
-// ::1 does not answer, the public address does, and its redirects inside are
-// not followed, to an address literal or to a name.
+// The start is taken from the connection that answers the first request.
+// The dial hook gives the name in the URL two addresses, tried in turn: ::1,
+// where nothing answers, then one that answers as a public address. A
+// redirect from that start to an internal address is refused, named by an
+// address literal or by a name. When the answering connection is to
+// loopback, the same redirect is followed.
 func TestRedirectGuardStartIsTheAnsweringConnection(t *testing.T) {
 	inside := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer inside.Close()
