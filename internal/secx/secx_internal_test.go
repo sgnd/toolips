@@ -6,6 +6,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -19,9 +23,111 @@ func TestTLSVersionNames(t *testing.T) {
 	}
 }
 
+// Before the first redirect every address may be dialled: the person named
+// the host. After it, an address on a loopback, private or link-local
+// network, or an unspecified one, only when the start was on one too.
+func TestDialAllowed(t *testing.T) {
+	cases := []struct {
+		name                      string
+		addr                      string
+		redirected, startInternal bool
+		want                      bool
+	}{
+		{"the URL named, loopback", "127.0.0.1", false, false, true},
+		{"the URL named, private", "10.1.2.3", false, false, true},
+		{"redirect from a public start to a public address", "192.0.2.1", true, false, true},
+		{"redirect from a public start to a public IPv6 address", "2001:db8::1", true, false, true},
+		{"redirect from a public start to loopback", "127.0.0.1", true, false, false},
+		{"redirect from a public start to 127.8.9.10", "127.8.9.10", true, false, false},
+		{"redirect from a public start to IPv6 loopback", "::1", true, false, false},
+		{"redirect from a public start to 10.0.0.0/8", "10.1.2.3", true, false, false},
+		{"redirect from a public start to 172.16.0.0/12", "172.31.0.1", true, false, false},
+		{"redirect from a public start to 192.168.0.0/16", "192.168.1.1", true, false, false},
+		{"redirect from a public start to IPv4 link-local", "169.254.169.254", true, false, false},
+		{"redirect from a public start to IPv6 link-local", "fe80::1", true, false, false},
+		{"redirect from a public start to IPv6 unique local", "fd00::1", true, false, false},
+		{"redirect from a public start to 0.0.0.0", "0.0.0.0", true, false, false},
+		{"redirect from a public start to ::", "::", true, false, false},
+		{"redirect from a public start to IPv4-mapped loopback", "::ffff:127.0.0.1", true, false, false},
+		{"redirect from a loopback start to loopback", "127.0.0.1", true, true, true},
+		{"redirect from a private start to another private address", "192.168.1.1", true, true, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := dialAllowed(netip.MustParseAddr(c.addr), c.redirected, c.startInternal); got != c.want {
+				t.Errorf("dialAllowed(%s, redirected %v, start internal %v) = %v, want %v", c.addr, c.redirected, c.startInternal, got, c.want)
+			}
+		})
+	}
+}
+
+// The transport checks the address it dials, after name resolution: a
+// redirect from a public start cannot reach a loopback server, by address
+// or by a name that resolves to one.
+func TestRedirectGuardChecksTheDialledAddress(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	get := func(g *redirectGuard, rawURL string) error {
+		tr := httpTransport(g)
+		defer tr.CloseIdleConnections()
+		resp, err := (&http.Client{Transport: tr, Timeout: 5 * time.Second}).Get(rawURL)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		return err
+	}
+	for _, u := range []string{srv.URL, "http://localhost:" + port} {
+		public := &redirectGuard{}
+		public.redirected.Store(true)
+		if err := get(public, u); !errors.Is(err, errRedirectInside) {
+			t.Errorf("%s after a redirect from a public start: err %v, want errRedirectInside", u, err)
+		}
+	}
+	start := &redirectGuard{}
+	if err := get(start, srv.URL); err != nil || !start.startInternal.Load() {
+		t.Errorf("the URL named: err %v, start internal %v; want it fetched and the start marked internal", err, start.startInternal.Load())
+	}
+	start.redirected.Store(true)
+	if err := get(start, srv.URL); err != nil {
+		t.Errorf("a redirect from a loopback start to loopback: %v", err)
+	}
+}
+
+// A redirect to an address literal is checked before it is followed, also
+// where a proxy makes the connection.
+func TestRedirectGuardChecksTheRedirectTarget(t *testing.T) {
+	g := &redirectGuard{}
+	if err := g.redirectTo(&url.URL{Scheme: "http", Host: "10.0.0.1:8080"}); !errors.Is(err, errRedirectInside) {
+		t.Errorf("redirect to 10.0.0.1 from a public start: %v, want errRedirectInside", err)
+	}
+	if err := g.redirectTo(&url.URL{Scheme: "http", Host: "[::1]"}); !errors.Is(err, errRedirectInside) {
+		t.Errorf("redirect to ::1 from a public start: %v, want errRedirectInside", err)
+	}
+	if err := g.redirectTo(&url.URL{Scheme: "https", Host: "example.com"}); err != nil || !g.redirected.Load() {
+		t.Errorf("redirect to a name: %v, redirected %v; want it followed and marked", err, g.redirected.Load())
+	}
+	g = &redirectGuard{}
+	g.startInternal.Store(true)
+	if err := g.redirectTo(&url.URL{Scheme: "http", Host: "10.0.0.1"}); err != nil {
+		t.Errorf("redirect to 10.0.0.1 from an internal start: %v", err)
+	}
+}
+
+// The client of ShowHTTP asks the guard before it follows a redirect.
+func TestHTTPClientChecksEachRedirect(t *testing.T) {
+	res := &HTTPResponse{}
+	c := httpClient(0, &redirectGuard{}, res)
+	first := &http.Request{URL: &url.URL{Scheme: "https", Host: "example.com"}}
+	inside := &http.Request{URL: &url.URL{Scheme: "http", Host: "10.0.0.1"}, Response: &http.Response{StatusCode: 302}}
+	if err := c.CheckRedirect(inside, []*http.Request{first}); !errors.Is(err, errRedirectInside) || len(res.Redirects) != 0 {
+		t.Errorf("redirect to 10.0.0.1 from a public start: err %v, redirects %v; want errRedirectInside and none listed", err, res.Redirects)
+	}
+}
+
 // Without a client of its own, ShowHTTP gives the whole request 15 seconds.
 func TestShowHTTPDefaultTimeout(t *testing.T) {
-	if c := httpClient(0, nil); c.Timeout != 15*time.Second {
+	if c := httpClient(0, &redirectGuard{}, &HTTPResponse{}); c.Timeout != 15*time.Second {
 		t.Errorf("default timeout %v, want 15s", c.Timeout)
 	}
 }

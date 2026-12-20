@@ -6,10 +6,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"sort"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -122,10 +125,70 @@ func hideUserinfo(err error) error {
 	return err
 }
 
+// errRedirectInside stops a redirect to a loopback, private, link-local or
+// unspecified address when the URL named was not on one.
+var errRedirectInside = errors.New("not following a redirect to a loopback, private or link-local address, because the URL named is not on one")
+
+// internalAddr reports whether a is a loopback, private, link-local or
+// unspecified address, IPv4 or IPv6.
+func internalAddr(a netip.Addr) bool {
+	a = a.Unmap()
+	return a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() ||
+		a.IsLinkLocalMulticast() || a.IsUnspecified()
+}
+
+// dialAllowed says whether ShowHTTP may connect to a. Before the first
+// redirect it may connect anywhere: the person named the host. After it, it
+// connects to an internal address only when the start was internal too.
+func dialAllowed(a netip.Addr, redirected, startInternal bool) bool {
+	return !redirected || startInternal || !internalAddr(a)
+}
+
+// redirectGuard holds the state dialAllowed needs during one ShowHTTP.
+// The transport may dial from more than one goroutine, so both are atomic.
+type redirectGuard struct {
+	redirected    atomic.Bool // a redirect is being followed
+	startInternal atomic.Bool // the URL named reached an internal address
+}
+
+// control runs for every connection the transport dials, with the address
+// after name resolution.
+func (g *redirectGuard) control(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	a, err := netip.ParseAddr(host)
+	if err != nil {
+		return err
+	}
+	if !g.redirected.Load() {
+		if internalAddr(a) {
+			g.startInternal.Store(true)
+		}
+		return nil
+	}
+	if !dialAllowed(a, true, g.startInternal.Load()) {
+		return errRedirectInside
+	}
+	return nil
+}
+
+// redirectTo checks the target of a redirect before it is followed: an
+// address literal is checked here, a name when it is dialled.
+func (g *redirectGuard) redirectTo(u *url.URL) error {
+	if a, err := netip.ParseAddr(u.Hostname()); err == nil && !dialAllowed(a, true, g.startInternal.Load()) {
+		return errRedirectInside
+	}
+	g.redirected.Store(true)
+	return nil
+}
+
 // httpTransport is the transport of ShowHTTP: the proxy from the
-// environment, as the default transport has.
-func httpTransport() *http.Transport {
-	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+// environment, as the default transport has, and g's check on every
+// connection it dials.
+func httpTransport(g *redirectGuard) *http.Transport {
+	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: g.control}
 	return &http.Transport{
 		MaxResponseHeaderBytes: maxHeaderBytes,
 		Proxy:                  http.ProxyFromEnvironment,
@@ -136,12 +199,27 @@ func httpTransport() *http.Transport {
 	}
 }
 
-// httpClient is the client of ShowHTTP; a timeout of 0 means httpTimeout.
-func httpClient(timeout time.Duration, tr *http.Transport) *http.Client {
+// httpClient is the client of ShowHTTP, with g's checks on the connections
+// and the redirects; a timeout of 0 means httpTimeout. It lists each
+// redirect it follows in res.
+func httpClient(timeout time.Duration, g *redirectGuard, res *HTTPResponse) *http.Client {
 	if timeout <= 0 {
 		timeout = httpTimeout
 	}
-	return &http.Client{Timeout: timeout, Transport: tr}
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: httpTransport(g),
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) > maxRedirects {
+				return fmt.Errorf("stopped after %d redirects", maxRedirects)
+			}
+			if err := g.redirectTo(req.URL); err != nil {
+				return err
+			}
+			res.Redirects = append(res.Redirects, HTTPRedirect{Status: req.Response.StatusCode, Location: WithoutUserinfo(req.URL.String())})
+			return nil
+		},
+	}
 }
 
 // ShowHTTP fetches rawURL with a GET and follows up to maxRedirects
@@ -155,16 +233,8 @@ func ShowHTTP(rawURL string, timeout time.Duration) (HTTPResponse, error) {
 	if err != nil {
 		return res, err
 	}
-	tr := httpTransport()
-	defer tr.CloseIdleConnections()
-	c := httpClient(timeout, tr)
-	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) > maxRedirects {
-			return fmt.Errorf("stopped after %d redirects", maxRedirects)
-		}
-		res.Redirects = append(res.Redirects, HTTPRedirect{Status: req.Response.StatusCode, Location: WithoutUserinfo(req.URL.String())})
-		return nil
-	}
+	c := httpClient(timeout, &redirectGuard{}, &res)
+	defer c.CloseIdleConnections()
 	resp, err := c.Get(u)
 	if err != nil {
 		return res, hideUserinfo(err)
