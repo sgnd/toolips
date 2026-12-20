@@ -1,17 +1,20 @@
 package secx
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -125,16 +128,61 @@ func hideUserinfo(err error) error {
 	return err
 }
 
-// errRedirectInside stops a redirect to a loopback, private, link-local or
-// unspecified address when the URL named was not on one.
-var errRedirectInside = errors.New("not following a redirect to a loopback, private or link-local address, because the URL named is not on one")
+// errRedirectInside stops a redirect to an internal address when the first
+// request was not answered from one.
+var errRedirectInside = errors.New("not following a redirect to a loopback, private, link-local, unique local or CGNAT address, because the first request was not answered from one")
 
-// internalAddr reports whether a is a loopback, private, link-local or
-// unspecified address, IPv4 or IPv6.
+// cgnat is the shared address space of carrier-grade NAT (RFC 6598).
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// internalAddr reports whether a is a loopback, private (RFC 1918), unique
+// local (fc00::/7), link-local, unspecified or CGNAT address, also in its
+// IPv4-mapped IPv6 form.
 func internalAddr(a netip.Addr) bool {
 	a = a.Unmap()
 	return a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() ||
-		a.IsLinkLocalMulticast() || a.IsUnspecified()
+		a.IsLinkLocalMulticast() || a.IsUnspecified() || cgnat.Contains(a)
+}
+
+// connInternal reports whether the far end of a connection is an internal
+// address. An address that cannot be read counts as not internal.
+func connInternal(remote net.Addr) bool {
+	ap, err := netip.ParseAddrPort(remote.String())
+	return err == nil && internalAddr(ap.Addr())
+}
+
+// literalAddr is the address host names when it is an IP address literal,
+// with or without a dot at the end, also in the short and numeric IPv4 forms
+// that resolvers and proxies accept (127.1, 2130706433, 0x7f.0.0.1).
+func literalAddr(host string) (netip.Addr, bool) {
+	host = strings.TrimSuffix(host, ".")
+	if a, err := netip.ParseAddr(host); err == nil {
+		return a, true
+	}
+	parts := strings.Split(host, ".")
+	if len(parts) > 4 {
+		return netip.Addr{}, false
+	}
+	var v uint64
+	for i, p := range parts {
+		n, err := strconv.ParseUint(p, 0, 32)
+		if err != nil {
+			return netip.Addr{}, false
+		}
+		if i < len(parts)-1 {
+			if n > 255 {
+				return netip.Addr{}, false
+			}
+			v |= n << (8 * (3 - i))
+			continue
+		}
+		// The last part fills the bytes the parts before it leave.
+		if n >= 1<<(8*(5-len(parts))) {
+			return netip.Addr{}, false
+		}
+		v |= n
+	}
+	return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}), true
 }
 
 // dialAllowed says whether ShowHTTP may connect to a. Before the first
@@ -144,58 +192,127 @@ func dialAllowed(a netip.Addr, redirected, startInternal bool) bool {
 	return !redirected || startInternal || !internalAddr(a)
 }
 
-// redirectGuard holds the state dialAllowed needs during one ShowHTTP.
-// The transport may dial from more than one goroutine, so both are atomic.
+// redirectGuard holds the state of one ShowHTTP that decides which
+// redirects it follows. The transport works from more than one goroutine,
+// so mu guards the state.
+//
+// The start counts as internal when the connection that answered the first
+// request is to an internal address. Through a proxy that connection is to
+// the proxy, so then the start counts as internal only when the URL named is
+// an internal address literal.
 type redirectGuard struct {
-	redirected    atomic.Bool // a redirect is being followed
-	startInternal atomic.Bool // the URL named reached an internal address
+	// proxy picks the proxy of a request; nil means no proxy.
+	proxy func(*http.Request) (*url.URL, error)
+
+	mu            sync.Mutex
+	redirected    bool            // a redirect is being followed
+	startProxied  bool            // the first request went through a proxy
+	startInternal bool            // the start counts as internal
+	proxies       map[string]bool // the host:port of each proxy used
 }
 
-// control runs for every connection the transport dials, with the address
-// after name resolution.
+// proxyFor is the transport's proxy setting: g.proxy, and a note of the
+// proxy it picks.
+func (g *redirectGuard) proxyFor(req *http.Request) (*url.URL, error) {
+	if g.proxy == nil {
+		return nil, nil
+	}
+	u, err := g.proxy(req)
+	if err != nil || u == nil {
+		return u, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.proxies == nil {
+		g.proxies = map[string]bool{}
+	}
+	g.proxies[proxyAddr(u)] = true
+	if !g.redirected {
+		g.startProxied = true
+		a, ok := literalAddr(req.URL.Hostname())
+		g.startInternal = ok && internalAddr(a)
+	}
+	return u, nil
+}
+
+// proxyAddr is the host:port the transport dials for proxy u.
+func proxyAddr(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443", "socks5": "1080", "socks5h": "1080"}[u.Scheme]
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
+// gotConn takes the start from the connection that answers the first
+// request, when no proxy made it.
+func (g *redirectGuard) gotConn(info httptrace.GotConnInfo) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.redirected || g.startProxied {
+		return
+	}
+	g.startInternal = connInternal(info.Conn.RemoteAddr())
+}
+
+// newRequest is the first request of a ShowHTTP: a GET of rawURL that
+// reports its connection to gotConn.
+func (g *redirectGuard) newRequest(rawURL string) (*http.Request, error) {
+	ctx := httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{GotConn: g.gotConn})
+	return http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+}
+
+// control runs for every connection the transport dials to a server, with
+// the address after name resolution. It marks nothing: an address may be
+// tried and not answer.
 func (g *redirectGuard) control(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
+	ap, err := netip.ParseAddrPort(address)
 	if err != nil {
 		return err
 	}
-	a, err := netip.ParseAddr(host)
-	if err != nil {
-		return err
-	}
-	if !g.redirected.Load() {
-		if internalAddr(a) {
-			g.startInternal.Store(true)
-		}
-		return nil
-	}
-	if !dialAllowed(a, true, g.startInternal.Load()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !dialAllowed(ap.Addr(), g.redirected, g.startInternal) {
 		return errRedirectInside
 	}
 	return nil
 }
 
-// redirectTo checks the target of a redirect before it is followed: an
-// address literal is checked here, a name when it is dialled.
+// redirectTo checks the target of a redirect before it is followed. An
+// address literal is checked here, which is also the check that holds
+// through a proxy; a name is checked when it is dialled without one.
 func (g *redirectGuard) redirectTo(u *url.URL) error {
-	if a, err := netip.ParseAddr(u.Hostname()); err == nil && !dialAllowed(a, true, g.startInternal.Load()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if a, ok := literalAddr(u.Hostname()); ok && !dialAllowed(a, true, g.startInternal) {
 		return errRedirectInside
 	}
-	g.redirected.Store(true)
+	g.redirected = true
 	return nil
 }
 
-// httpTransport is the transport of ShowHTTP: the proxy from the
-// environment, as the default transport has, and g's check on every
-// connection it dials.
+// httpTransport is the transport of ShowHTTP: g's proxy setting, and g's
+// check on every connection it dials to a server. A connection to a proxy
+// is not checked: the proxy is the person's setting.
 func httpTransport(g *redirectGuard) *http.Transport {
-	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: g.control}
+	toProxy := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	toServer := *toProxy
+	toServer.Control = g.control
 	return &http.Transport{
 		MaxResponseHeaderBytes: maxHeaderBytes,
-		Proxy:                  http.ProxyFromEnvironment,
-		DialContext:            d.DialContext,
-		ForceAttemptHTTP2:      true,
-		TLSHandshakeTimeout:    10 * time.Second,
-		ExpectContinueTimeout:  time.Second,
+		Proxy:                  g.proxyFor,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			g.mu.Lock()
+			proxy := g.proxies[address]
+			g.mu.Unlock()
+			if proxy {
+				return toProxy.DialContext(ctx, network, address)
+			}
+			return toServer.DialContext(ctx, network, address)
+		},
+		ForceAttemptHTTP2:     true,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: time.Second,
 	}
 }
 
@@ -233,9 +350,14 @@ func ShowHTTP(rawURL string, timeout time.Duration) (HTTPResponse, error) {
 	if err != nil {
 		return res, err
 	}
-	c := httpClient(timeout, &redirectGuard{}, &res)
+	g := &redirectGuard{proxy: http.ProxyFromEnvironment}
+	c := httpClient(timeout, g, &res)
 	defer c.CloseIdleConnections()
-	resp, err := c.Get(u)
+	req, err := g.newRequest(u)
+	if err != nil {
+		return res, hideUserinfo(err)
+	}
+	resp, err := c.Do(req)
 	if err != nil {
 		return res, hideUserinfo(err)
 	}

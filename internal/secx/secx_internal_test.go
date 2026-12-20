@@ -24,8 +24,8 @@ func TestTLSVersionNames(t *testing.T) {
 }
 
 // Before the first redirect every address may be dialled: the person named
-// the host. After it, an address on a loopback, private or link-local
-// network, or an unspecified one, only when the start was on one too.
+// the host. After it, an internal address only when the start was internal
+// too.
 func TestDialAllowed(t *testing.T) {
 	cases := []struct {
 		name                      string
@@ -49,6 +49,11 @@ func TestDialAllowed(t *testing.T) {
 		{"redirect from a public start to 0.0.0.0", "0.0.0.0", true, false, false},
 		{"redirect from a public start to ::", "::", true, false, false},
 		{"redirect from a public start to IPv4-mapped loopback", "::ffff:127.0.0.1", true, false, false},
+		{"redirect from a public start to CGNAT, first address", "100.64.0.0", true, false, false},
+		{"redirect from a public start to CGNAT, last address", "100.127.255.255", true, false, false},
+		{"redirect from a public start to IPv4-mapped CGNAT", "::ffff:100.100.1.1", true, false, false},
+		{"redirect from a public start to just above CGNAT", "100.128.0.1", true, false, true},
+		{"redirect from a public start to just below CGNAT", "100.63.255.255", true, false, true},
 		{"redirect from a loopback start to loopback", "127.0.0.1", true, true, true},
 		{"redirect from a private start to another private address", "192.168.1.1", true, true, true},
 	}
@@ -61,41 +66,259 @@ func TestDialAllowed(t *testing.T) {
 	}
 }
 
-// The transport checks the address it dials, after name resolution: a
-// redirect from a public start cannot reach a loopback server, by address
-// or by a name that resolves to one.
+// An address literal is read the way resolvers and proxies read it, also in
+// the short and numeric IPv4 forms; a host name is not an address.
+func TestLiteralAddr(t *testing.T) {
+	cases := []struct {
+		host string
+		want string // "" when host is not an address literal
+	}{
+		{"127.0.0.1", "127.0.0.1"},
+		{"127.0.0.1.", "127.0.0.1"},
+		{"::1", "::1"},
+		{"::ffff:127.0.0.1", "::ffff:127.0.0.1"},
+		{"127.1", "127.0.0.1"},
+		{"10.1.258", "10.1.1.2"},
+		{"2130706433", "127.0.0.1"},
+		{"0x7f.0.0.1", "127.0.0.1"},
+		{"0177.0.0.1", "127.0.0.1"},
+		{"0x7f000001", "127.0.0.1"},
+		{"example.com", ""},
+		{"localhost", ""},
+		{"1.2.3.4.5", ""},
+		{"256.0.0.1", ""},
+		{"1.2.65536", ""},
+		{"4294967296", ""},
+		{"127..1", ""},
+		{"", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.host, func(t *testing.T) {
+			a, ok := literalAddr(c.host)
+			got := ""
+			if ok {
+				got = a.String()
+			}
+			if got != c.want {
+				t.Errorf("literalAddr(%q) = %q, %v; want %q", c.host, got, ok, c.want)
+			}
+		})
+	}
+}
+
+// freePort is a TCP port on 127.0.0.1 that nothing listens on.
+func freePort(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	_ = ln.Close()
+	return port
+}
+
+// fetch makes the first request of a ShowHTTP with client c and guard g.
+func fetch(t *testing.T, c *http.Client, g *redirectGuard, rawURL string) (*http.Response, error) {
+	t.Helper()
+	req, err := g.newRequest(rawURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := c.Do(req)
+	if err == nil {
+		_ = resp.Body.Close()
+	}
+	return resp, err
+}
+
+// remoteConn is a connection that reports raddr as its far end, as a
+// connection to a public server would.
+type remoteConn struct {
+	net.Conn
+	raddr net.Addr
+}
+
+func (c remoteConn) RemoteAddr() net.Addr { return c.raddr }
+
+// The start counts as internal only when the connection that answered the
+// first request is to an internal address. Here the name the person gave
+// resolves to ::1 and to a public address, as the dialer tries them in turn:
+// ::1 does not answer, the public address does, and its redirects inside are
+// not followed, to an address literal or to a name.
+func TestRedirectGuardStartIsTheAnsweringConnection(t *testing.T) {
+	inside := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer inside.Close()
+	_, insidePort, _ := net.SplitHostPort(inside.Listener.Addr().String())
+	var target string
+	start := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target, http.StatusFound)
+	}))
+	defer start.Close()
+	public := &net.TCPAddr{IP: net.ParseIP("192.0.2.10"), Port: 80}
+	unused := freePort(t)
+
+	for _, c := range []struct {
+		name     string
+		target   string
+		remote   net.Addr // the far end the answering connection reports; nil: its own
+		followed bool
+	}{
+		{"a public start, redirect to 127.0.0.1", inside.URL + "/", public, false},
+		{"a public start, redirect to a name of 127.0.0.1", "http://localhost:" + insidePort + "/", public, false},
+		{"a loopback start, redirect to 127.0.0.1", inside.URL + "/", nil, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			target = c.target
+			g := &redirectGuard{}
+			client := httpClient(10*time.Second, g, &HTTPResponse{})
+			tr := client.Transport.(*http.Transport)
+			defer tr.CloseIdleConnections()
+			dial := tr.DialContext
+			tr.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+				if address != "dual.example:80" {
+					return dial(ctx, network, address)
+				}
+				if conn, err := dial(ctx, network, net.JoinHostPort("::1", unused)); err == nil {
+					_ = conn.Close()
+					t.Fatal("something answers on ::1; the test needs a port nothing listens on")
+				}
+				conn, err := dial(ctx, network, start.Listener.Addr().String())
+				if err != nil || c.remote == nil {
+					return conn, err
+				}
+				return remoteConn{conn, c.remote}, nil
+			}
+			resp, err := fetch(t, client, g, "http://dual.example/")
+			if c.followed && (err != nil || resp.StatusCode != 200) {
+				t.Errorf("err %v; want the redirect followed", err)
+			}
+			if !c.followed && !errors.Is(err, errRedirectInside) {
+				t.Errorf("err %v; want errRedirectInside", err)
+			}
+		})
+	}
+}
+
+// Trying an internal address that does not answer marks nothing.
+func TestRedirectGuardTriedAddressMarksNothing(t *testing.T) {
+	g := &redirectGuard{}
+	if err := g.control("tcp", "[::1]:1", nil); err != nil {
+		t.Fatalf("the URL named may be dialled anywhere: %v", err)
+	}
+	if err := g.control("tcp", "127.0.0.1:1", nil); err != nil {
+		t.Fatalf("the URL named may be dialled anywhere: %v", err)
+	}
+	if err := g.redirectTo(&url.URL{Scheme: "http", Host: "127.0.0.1:8080"}); !errors.Is(err, errRedirectInside) {
+		t.Errorf("redirect to 127.0.0.1 after only tries at internal addresses: %v, want errRedirectInside", err)
+	}
+}
+
+// The far end of the connection that answered decides, also as an
+// IPv4-mapped address; an address that cannot be read counts as public.
+func TestConnInternal(t *testing.T) {
+	for addr, want := range map[net.Addr]bool{
+		&net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 80}:        true,
+		&net.TCPAddr{IP: net.ParseIP("::ffff:127.0.0.1"), Port: 80}: true,
+		&net.TCPAddr{IP: net.ParseIP("100.64.1.1"), Port: 80}:       true,
+		&net.TCPAddr{IP: net.ParseIP("::1"), Port: 80}:              true,
+		&net.TCPAddr{IP: net.ParseIP("192.0.2.10"), Port: 80}:       false,
+		&net.UnixAddr{Name: "/tmp/sock", Net: "unix"}:               false,
+	} {
+		if got := connInternal(addr); got != want {
+			t.Errorf("connInternal(%s) = %v, want %v", addr, got, want)
+		}
+	}
+}
+
+// The transport checks the address it dials after a redirect, after name
+// resolution: a redirect from a public start cannot reach a loopback server,
+// by address or by a name that resolves to one.
 func TestRedirectGuardChecksTheDialledAddress(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()
 	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
 	get := func(g *redirectGuard, rawURL string) error {
-		tr := httpTransport(g)
-		defer tr.CloseIdleConnections()
-		resp, err := (&http.Client{Transport: tr, Timeout: 5 * time.Second}).Get(rawURL)
-		if err == nil {
-			_ = resp.Body.Close()
-		}
+		c := httpClient(5*time.Second, g, &HTTPResponse{})
+		defer c.CloseIdleConnections()
+		_, err := fetch(t, c, g, rawURL)
 		return err
 	}
 	for _, u := range []string{srv.URL, "http://localhost:" + port} {
-		public := &redirectGuard{}
-		public.redirected.Store(true)
+		public := &redirectGuard{redirected: true}
 		if err := get(public, u); !errors.Is(err, errRedirectInside) {
 			t.Errorf("%s after a redirect from a public start: err %v, want errRedirectInside", u, err)
 		}
 	}
 	start := &redirectGuard{}
-	if err := get(start, srv.URL); err != nil || !start.startInternal.Load() {
-		t.Errorf("the URL named: err %v, start internal %v; want it fetched and the start marked internal", err, start.startInternal.Load())
+	if err := get(start, srv.URL); err != nil || !start.startInternal {
+		t.Errorf("the URL named: err %v, start internal %v; want it fetched and the start marked internal", err, start.startInternal)
 	}
-	start.redirected.Store(true)
+	start.redirected = true
 	if err := get(start, srv.URL); err != nil {
 		t.Errorf("a redirect from a loopback start to loopback: %v", err)
 	}
 }
 
-// A redirect to an address literal is checked before it is followed, also
-// where a proxy makes the connection.
+// proxyServer is a forward proxy that answers every request itself: a host
+// in redirects gets a redirect to its value, any other host 200. It closes
+// each connection, so every request dials the proxy again.
+func proxyServer(t *testing.T, redirects map[string]string) *url.URL {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Connection", "close")
+		if to, ok := redirects[r.URL.Host]; ok {
+			http.Redirect(w, r, to, http.StatusFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// Through a proxy the dialled address is the proxy's, which may be internal:
+// it marks nothing. The start counts as internal only when the URL named is
+// an internal address literal, and a redirect is checked by its host: an
+// internal address literal is refused, a name goes to the proxy.
+func TestRedirectGuardThroughAProxy(t *testing.T) {
+	proxy := proxyServer(t, map[string]string{
+		"public.example":    "http://127.0.0.1:9/",
+		"public-v6.example": "http://[::1]:9/",
+		"public-short":      "http://127.1:9/",
+		"public-cgnat":      "http://100.64.0.1/",
+		"public-name":       "http://inside.example/",
+		"10.0.0.5":          "http://127.0.0.1:9/",
+	})
+	for _, c := range []struct {
+		name, url string
+		followed  bool
+	}{
+		{"a public start, redirect to 127.0.0.1", "http://public.example/", false},
+		{"a public start, redirect to ::1", "http://public-v6.example/", false},
+		{"a public start, redirect to 127.1", "http://public-short/", false},
+		{"a public start, redirect to CGNAT", "http://public-cgnat/", false},
+		{"a public start, redirect to a name", "http://public-name/", true},
+		{"a start at an internal address literal, redirect to 127.0.0.1", "http://10.0.0.5/", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := &redirectGuard{proxy: http.ProxyURL(proxy)}
+			client := httpClient(5*time.Second, g, &HTTPResponse{})
+			defer client.CloseIdleConnections()
+			resp, err := fetch(t, client, g, c.url)
+			if c.followed && (err != nil || resp.StatusCode != 200) {
+				t.Errorf("err %v; want the redirect followed through the proxy", err)
+			}
+			if !c.followed && !errors.Is(err, errRedirectInside) {
+				t.Errorf("err %v; want errRedirectInside", err)
+			}
+		})
+	}
+}
+
+// A redirect to an address literal is checked before it is followed.
 func TestRedirectGuardChecksTheRedirectTarget(t *testing.T) {
 	g := &redirectGuard{}
 	if err := g.redirectTo(&url.URL{Scheme: "http", Host: "10.0.0.1:8080"}); !errors.Is(err, errRedirectInside) {
@@ -104,11 +327,10 @@ func TestRedirectGuardChecksTheRedirectTarget(t *testing.T) {
 	if err := g.redirectTo(&url.URL{Scheme: "http", Host: "[::1]"}); !errors.Is(err, errRedirectInside) {
 		t.Errorf("redirect to ::1 from a public start: %v, want errRedirectInside", err)
 	}
-	if err := g.redirectTo(&url.URL{Scheme: "https", Host: "example.com"}); err != nil || !g.redirected.Load() {
-		t.Errorf("redirect to a name: %v, redirected %v; want it followed and marked", err, g.redirected.Load())
+	if err := g.redirectTo(&url.URL{Scheme: "https", Host: "example.com"}); err != nil || !g.redirected {
+		t.Errorf("redirect to a name: %v, redirected %v; want it followed and marked", err, g.redirected)
 	}
-	g = &redirectGuard{}
-	g.startInternal.Store(true)
+	g = &redirectGuard{startInternal: true}
 	if err := g.redirectTo(&url.URL{Scheme: "http", Host: "10.0.0.1"}); err != nil {
 		t.Errorf("redirect to 10.0.0.1 from an internal start: %v", err)
 	}

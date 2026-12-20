@@ -17,7 +17,11 @@ Cursor, Gemini CLI, your own bot) can both use:
   `network dns show` and `network email check` ask your DNS resolver (or
   `--server`), and `network domain list` asks crt.sh, a public certificate
   log service. `network http show` and `network domain list` use
-  `HTTP_PROXY` or `HTTPS_PROXY` when set.
+  `HTTP_PROXY` or `HTTPS_PROXY` when set. `network http show` does not
+  follow a redirect to a loopback, private, link-local or CGNAT address
+  unless the first request was answered from one. Through a proxy it
+  refuses a redirect to such an address, but a host name is resolved by the
+  proxy, not by toolips, and is not checked.
 - **Nothing is replaced by accident.** `--dry-run` shows what a command
   would write, and an existing file is kept unless you add `--overwrite`.
 - **Readable text for you, JSON for an agent**, with an exit code and a
