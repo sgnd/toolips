@@ -42,12 +42,13 @@ way. It connects to the URL you name and follows up to 4 redirects, also to
 other hosts. A URL without a scheme gets https://; only http and https are
 fetched.
 
-A redirect to a loopback, private, link-local, unique local or CGNAT address
-is followed only when the first request was answered from such an address,
-as when you look at a local server. HTTP_PROXY and HTTPS_PROXY are used when
-set. Through a proxy, the first request counts as local only when the URL
-names such an address, and a redirect to a host name is not checked: the
-proxy resolves the name, not toolips.
+A redirect to a loopback, private, link-local, unique local or CGNAT address,
+or to the host and port of a proxy, is followed only when the first request
+was answered from such an address, as when you look at a local server.
+HTTP_PROXY and HTTPS_PROXY are used when set. Through a proxy, the first
+request counts as local only when the URL names such an address, and any
+other host name in a redirect is not checked: the proxy resolves it, not
+toolips.
 
 The whole request has 15 seconds. At most 64 KiB of response headers are
 read; more stops the request. At most 100 header values are shown, each up
