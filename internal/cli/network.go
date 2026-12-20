@@ -39,9 +39,16 @@ func httpShow() *cobra.Command {
 	return &cobra.Command{
 		Long: `Show the status and the response headers of a URL, and each redirect on the
 way. It connects to the URL you name and follows up to 4 redirects, also to
-other hosts. A URL without a scheme gets https://; only http and https are
-fetched. The whole request has 15 seconds; at most 64 KiB of the body is
-read, then dropped.`,
+other hosts. A redirect to a loopback, private or link-local address is
+followed only when the URL you name is on one too. A URL without a scheme
+gets https://; only http and https are fetched. HTTP_PROXY and HTTPS_PROXY
+are used when set.
+
+The whole request has 15 seconds. At most 64 KiB of response headers are
+read; more stops the request. At most 100 header values are shown, each up
+to 2048 bytes; a longer value is cut and marked. At most 64 KiB of the body
+is read, then dropped. A user name and password in the URL are sent, and
+not shown.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			showArgAs(args[0], secx.WithoutUserinfo(args[0]))
