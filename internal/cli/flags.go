@@ -176,7 +176,7 @@ func refuseInputAsOutput(cmd *cobra.Command, path string) error {
 
 // requireFiles returns an INPUT_NOT_FOUND error (exit 3) for the first path
 // that does not exist, so a missing input fails the same way everywhere.
-func requireFiles(paths []string) error {
+func requireFiles(paths []string) *out.Error {
 	for _, p := range paths {
 		if _, err := os.Stat(p); err != nil {
 			return out.E(out.CodeInputNotFound, "check the file path", "%s: no such file", p)
@@ -191,7 +191,7 @@ func requireFiles(paths []string) error {
 // different way on each system (on Linux its size looks endless, which would
 // read as a PDF that is too large); a dry run reads nothing and would say it
 // is fine.
-func requirePDFFiles(paths []string) error {
+func requirePDFFiles(paths []string) *out.Error {
 	if err := requireFiles(paths); err != nil {
 		return err
 	}

@@ -25,19 +25,24 @@ only; they are not safe for security use.`,
 			if !slices.Contains(hashx.Algos, algo) {
 				return out.Usage("--algo must be one of %s", strings.Join(hashx.Algos, ", "))
 			}
-			files, err := expandInputs(args, anyFile, "files")
-			if err != nil {
-				return out.E(out.CodeInputNotFound, "check the file paths", "%v", err)
-			}
+			ins := expandInputs(args, anyFile, "files", "check the file paths")
+			rs := newResults(cmd, paths(ins))
 			res := sumOut{Algo: algo, Files: []sumLine{}}
-			for _, f := range files {
-				s, err := hashx.Sum(f, algo)
-				if err != nil {
-					return out.E(out.CodeReadFailed, "check that the file can be read", "%s: %v", f, err)
+			for i, in := range ins {
+				if in.err != nil {
+					rs[i].Error = in.err
+					continue
 				}
-				res.Files = append(res.Files, sumLine{File: f, Sum: s})
+				s, err := hashx.Sum(in.path, algo)
+				if err != nil {
+					rs[i].Error = out.E(out.CodeReadFailed, "check that the file can be read", "%s: %v", in.path, err)
+					continue
+				}
+				rs[i].OK = true
+				res.Files = append(res.Files, sumLine{File: in.path, Sum: s})
 			}
-			return done(cmd, res)
+			res.Results = rs
+			return finish(cmd, res, rs)
 		},
 	}
 	cmd.Flags().StringVar(&algo, "algo", "sha256", "sha256, sha512, sha1 or md5")
@@ -50,14 +55,26 @@ type sumLine struct {
 }
 
 type sumOut struct {
-	Algo  string    `json:"algo"`
-	Files []sumLine `json:"files"`
+	Algo    string        `json:"algo"`
+	Files   []sumLine     `json:"files"`
+	Results []inputResult `json:"results"`
 }
 
+// Text is in the sha256sum format, so it can be checked later; a file that
+// could not be read is a line that starts with "failed", which a checker
+// refuses.
 func (s sumOut) Text() string {
 	var b strings.Builder
+	sums := map[string]string{}
 	for _, f := range s.Files {
-		fmt.Fprintf(&b, "%s  %s\n", f.Sum, out.SafeText(f.File))
+		sums[f.File] = f.Sum
+	}
+	for _, r := range s.Results {
+		if r.Error != nil {
+			fmt.Fprintf(&b, "failed  %s  %s: %s\n", out.SafeText(r.Input), r.Error.Code, out.SafeText(r.Error.Message))
+			continue
+		}
+		fmt.Fprintf(&b, "%s  %s\n", sums[r.Input], out.SafeText(r.Input))
 	}
 	return b.String()
 }

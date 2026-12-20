@@ -24,7 +24,11 @@
   say it.
 - `--overwrite`: on write verbs; replace output files that already exist.
   Without it an existing file stops the command with `OUTPUT_EXISTS`
-  (exit 8), before anything is written (a batch checks every output first).
+  (exit 8), before anything is written. A batch checks every output first
+  and refuses as a whole: it does not skip the inputs whose output exists.
+  A run then writes every output it can or none, and a second run with
+  `--overwrite` means the same files as the first. Two inputs that would
+  write one file are refused the same way (`USAGE`).
 - `--yes`: a person said yes. An agent adds it only after the user agreed.
 - One flag has one type and one meaning in every command (a test checks the
   flag dictionary).
@@ -54,5 +58,15 @@
   release may remove or replace a whole command, and its fields go with it;
   `meta.contract` stays 2.
 - The input of a command is in `data.<type>`, a list (`data.document`).
+- A command that takes several inputs (a list, a folder or a glob) answers
+  one result per input in `data.results`, in input order. Each result has
+  the input under the type word (`"image": "a.png"`), its own `ok`, the
+  file it wrote (`output`) or its `error` (`code`, `message`, `hint`). One
+  failed input does not stop the others. The envelope's `ok` is true only
+  when every input went well; otherwise its `error` and its exit code are
+  those of the first input that failed, in input order. `schema` marks
+  these commands with `"results": true`. A command with one input, and a
+  merge, which makes one file from all its inputs, keep their shape. Text
+  output has one line per input.
 - Success and failure share the same envelope shape (`ok`, `command`,
   `data`, `error`, `meta`).

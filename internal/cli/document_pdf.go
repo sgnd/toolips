@@ -199,7 +199,7 @@ func refuseFilledDir(cmd *cobra.Command, dir string) error {
 // ("optimize: prepare PDF context: read context: xref table: X" becomes "X")
 // so the message says what is wrong, not where pdfcpu was. A folder given as
 // an input never gets here: requirePDFFiles has refused it.
-func pdfErr(hint string, err error, inputs ...string) error {
+func pdfErr(hint string, err error, inputs ...string) *out.Error {
 	var pl *pdfx.PageLimitError
 	if errors.As(err, &pl) {
 		return out.E(out.CodePDFTooLarge, fmt.Sprintf("page list and page move read PDFs of up to %d pages", pl.Limit), "%s", pl.Error())
@@ -248,28 +248,39 @@ func pdfShow() *cobra.Command {
 	return &cobra.Command{
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requirePDFFiles(args); err != nil {
-				return err
-			}
+			rs := newResults(cmd, args)
 			res := infoOut{Files: []pdfx.Info{}}
-			for _, f := range args {
+			for i, f := range args {
+				if err := requirePDFFiles([]string{f}); err != nil {
+					rs[i].Error = err
+					continue
+				}
 				info, err := pdfx.ReadInfo(context.Background(), f)
 				if err != nil {
-					return pdfErr("check the input PDF", err, args...)
+					rs[i].Error = pdfErr("check the input PDF", err, f)
+					continue
 				}
+				rs[i].OK = true
 				res.Files = append(res.Files, info)
 			}
-			return done(cmd, res)
+			res.Results = rs
+			return finish(cmd, res, rs)
 		},
 	}
 }
 
 type infoOut struct {
-	Files []pdfx.Info `json:"files"`
+	Files   []pdfx.Info   `json:"files"`
+	Results []inputResult `json:"results"`
 }
 
 func (r infoOut) Text() string {
 	var b strings.Builder
+	for _, res := range r.Results {
+		if res.Error != nil {
+			fmt.Fprintf(&b, "%s  failed: %s: %s\n", out.SafeText(res.Input), res.Error.Code, out.SafeText(res.Error.Message))
+		}
+	}
 	for _, i := range r.Files {
 		fmt.Fprintf(&b, "%s  PDF %s, %d pages, %s, %d bytes\n", out.SafeText(i.File), i.Version, i.Pages, i.PageSize, i.SizeBytes)
 		for _, kv := range [][2]string{{"title", i.Title}, {"author", i.Author}, {"creator", i.Creator}, {"producer", i.Producer}, {"created", i.Created}, {"modified", i.Modified}} {

@@ -23,19 +23,21 @@ type schemaFlag struct {
 
 // schemaCommand is one command of the capability table.
 type schemaCommand struct {
-	Path  string       `json:"path"`
-	ID    string       `json:"id"`
-	Type  string       `json:"type,omitempty"`
-	Kind  string       `json:"kind,omitempty"`
-	Area  string       `json:"area,omitempty"`
-	Verb  string       `json:"verb"`
-	Use   string       `json:"use"`
-	Short string       `json:"short"`
-	Tier  string       `json:"tier"`
-	Needs string       `json:"needs,omitempty"`
-	Batch int          `json:"batch"`
-	Field string       `json:"field,omitempty"`
-	Flags []schemaFlag `json:"flags"`
+	Path  string `json:"path"`
+	ID    string `json:"id"`
+	Type  string `json:"type,omitempty"`
+	Kind  string `json:"kind,omitempty"`
+	Area  string `json:"area,omitempty"`
+	Verb  string `json:"verb"`
+	Use   string `json:"use"`
+	Short string `json:"short"`
+	Tier  string `json:"tier"`
+	Needs string `json:"needs,omitempty"`
+	Batch int    `json:"batch"`
+	Field string `json:"field,omitempty"`
+	// Results: the command answers one result per input in data.results.
+	Results bool         `json:"results,omitempty"`
+	Flags   []schemaFlag `json:"flags"`
 }
 
 type schemaOut struct {
@@ -94,7 +96,7 @@ func cmdSchema() *cobra.Command {
 				res.Commands = append(res.Commands, schemaCommand{
 					Path: c.path(), ID: strings.Join(words, "."), Type: c.Type, Kind: c.Kind, Area: c.Area, Verb: c.Verb,
 					Use: strings.TrimSpace("toolips " + c.path() + " " + c.Use), Short: c.Short, Tier: string(t),
-					Needs: c.Needs, Batch: c.Batch, Field: leaf.Annotations["field"],
+					Needs: c.Needs, Batch: c.Batch, Field: leaf.Annotations["field"], Results: c.Results,
 					Flags: schemaFlags(leaf.Flags(), root.PersistentFlags()),
 				})
 			}
