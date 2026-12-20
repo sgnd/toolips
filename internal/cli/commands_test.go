@@ -300,6 +300,12 @@ func TestHTTPShowHidesTheUserinfo(t *testing.T) {
 		{"alice:" + pw + "@127.0.0.1:" + closedPort(t), out.ExitUnreachable},
 		{"ftp://alice:" + pw + "@" + host + "/", out.ExitInvalid},
 		{"http://alice:" + pw + "@exa mple.com/", out.ExitInvalid},
+		// A password with an unescaped /, ? or # makes a URL that cannot be
+		// read; no part of it is shown.
+		{"https://alice:" + pw + "/kV2m@" + host + "/", out.ExitInvalid},
+		{"https://alice:" + pw + "?kV2m@" + host + "/", out.ExitInvalid},
+		{"https://alice:" + pw + "#kV2m@" + host + "/", out.ExitInvalid},
+		{"alice:" + pw + "/kV2m@" + host, out.ExitInvalid},
 	} {
 		for _, format := range []string{"json", "text"} {
 			var stdout, stderr bytes.Buffer
@@ -311,7 +317,7 @@ func TestHTTPShowHidesTheUserinfo(t *testing.T) {
 				t.Errorf("%s, %s: exit %d, want %d", c.url, format, code, c.exit)
 			}
 			all := stdout.String() + stderr.String()
-			if strings.Contains(all, pw) || strings.Contains(all, "alice") {
+			if strings.Contains(all, pw) || strings.Contains(all, "alice") || strings.Contains(all, "kV2m") {
 				t.Errorf("%s: the user or the password is shown: %s", format, all)
 			}
 			if format == "json" && c.exit != out.ExitInvalid && !strings.Contains(all, `"network":[`) {

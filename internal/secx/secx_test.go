@@ -343,10 +343,42 @@ func TestWithoutUserinfo(t *testing.T) {
 		"https://example.com/a@b":           "https://example.com/a@b",
 		"example.com?x=a@b":                 "example.com?x=a@b",
 		"":                                  "",
+		// A text that cannot be read as a URL is not shown at all.
+		"https://u:pa/ss@example.com/": "",
+		"https://u:pa?ss@example.com/": "",
+		"https://u:pa#ss@example.com/": "",
+		"u:pa/ss@example.com":          "",
+		"http://exa mple.com/":         "",
 	}
 	for in, want := range cases {
 		if got := secx.WithoutUserinfo(in); got != want {
 			t.Errorf("WithoutUserinfo(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A URL that cannot be read is shown nowhere, neither in the result nor in
+// the error; the error says in general words why it could not be read.
+func TestShowHTTPDoesNotShowAURLItCannotRead(t *testing.T) {
+	for _, raw := range []string{
+		"https://alice:Qz7/kV2m@example.com/",
+		"https://alice:Qz7?kV2m@example.com/",
+		"https://alice:Qz7#kV2m@example.com/",
+		"alice:Qz7/kV2m@example.com",
+	} {
+		res, err := secx.ShowHTTP(raw, time.Second)
+		if !errors.Is(err, secx.ErrURLUnreadable) {
+			t.Errorf("err %v, want ErrURLUnreadable", err)
+			continue
+		}
+		body, _ := json.Marshal(res)
+		for _, s := range []string{err.Error(), string(body), res.Text()} {
+			if strings.Contains(s, "Qz7") || strings.Contains(s, "kV2m") || strings.Contains(s, "alice") || strings.Contains(s, "example.com") {
+				t.Errorf("part of the URL is shown: %q", s)
+			}
+		}
+		if res.URL != "" {
+			t.Errorf("url %q, want none", res.URL)
 		}
 	}
 }

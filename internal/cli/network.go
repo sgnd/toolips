@@ -53,12 +53,12 @@ The whole request has 15 seconds. At most 64 KiB of response headers are
 read; more stops the request. At most 100 header values are shown, each up
 to 2048 bytes; a longer value is cut and marked. At most 64 KiB of the body
 is read, then dropped. A user name and password in the URL are sent, and
-not shown.`,
+not shown. A text that cannot be read as a URL is not shown at all.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			showArgAs(args[0], secx.WithoutUserinfo(args[0]))
 			res, err := secx.ShowHTTP(args[0], 0)
-			if errors.Is(err, secx.ErrURL) {
+			if errors.Is(err, secx.ErrURL) || errors.Is(err, secx.ErrURLUnreadable) {
 				return out.Usage("%v", err)
 			}
 			if err != nil {

@@ -36,6 +36,10 @@ const (
 // or https and name a host.
 var ErrURL = errors.New("the URL must be http or https and name a host")
 
+// ErrURLUnreadable means the text given cannot be read as a URL. It holds no
+// part of that text: part of a password could stand anywhere in it.
+var ErrURLUnreadable = errors.New("the text given cannot be read as a URL (RFC 3986): a character in it is not allowed where it stands; a user name or password that holds /, ?, # or @ must be percent-encoded")
+
 // HTTPResponse is what a URL answers: the redirects on the way, the final
 // status and the headers of the final response.
 type HTTPResponse struct {
@@ -85,16 +89,23 @@ func (h HTTPResponse) Text() string {
 // leadingScheme matches a scheme at the start of a URL (RFC 3986, 3.1).
 var leadingScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
 
-// HTTPURL is the URL ShowHTTP fetches for raw: https:// is added when raw
-// does not start with a scheme. It answers ErrURL for another scheme or no
-// host.
-func HTTPURL(raw string) (string, error) {
-	if !leadingScheme.MatchString(raw) {
-		raw = "https://" + raw
+// withScheme is raw with https:// in front when it does not start with a
+// scheme.
+func withScheme(raw string) string {
+	if leadingScheme.MatchString(raw) {
+		return raw
 	}
+	return "https://" + raw
+}
+
+// HTTPURL is the URL ShowHTTP fetches for raw: https:// is added when raw
+// does not start with a scheme. It answers ErrURLUnreadable and "" when the
+// text cannot be read as a URL, and ErrURL for another scheme or no host.
+func HTTPURL(raw string) (string, error) {
+	raw = withScheme(raw)
 	u, err := url.Parse(raw)
 	if err != nil {
-		return raw, fmt.Errorf("%w: %v", ErrURL, hideUserinfo(err))
+		return "", ErrURLUnreadable
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return raw, ErrURL
@@ -103,8 +114,12 @@ func HTTPURL(raw string) (string, error) {
 }
 
 // WithoutUserinfo is raw without the user name and password in front of its
-// host. raw need not parse as a URL and may have no scheme.
+// host. raw may have no scheme. When raw cannot be read as a URL it is "":
+// part of a password could then stand anywhere in it.
 func WithoutUserinfo(raw string) string {
+	if _, err := url.Parse(withScheme(raw)); err != nil {
+		return ""
+	}
 	scheme := leadingScheme.FindString(raw)
 	rest := raw[len(scheme):]
 	end := strings.IndexAny(rest, "/?#")
