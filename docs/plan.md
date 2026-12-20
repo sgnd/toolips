@@ -14,7 +14,9 @@ hashes; "Works today" lists every command. You and your AI agent use the same
 command. Every command that writes has a dry run, and none replaces a file by
 accident.
 
-toolips looks up and converts one thing you name (a file, a token, a domain) and shows what it found; judging whether code, dependencies, secrets, configuration or a running service is safe is the job of cops.
+toolips looks up and converts one thing you name (a file, a token, a
+domain) and shows what it found; judging whether code, dependencies,
+secrets, configuration or a running service is safe is the job of cops.
 
 The online tools toolips is built to replace are sites such as iLovePDF,
 TinyPNG and file converters. Every command follows one grammar:
@@ -40,7 +42,7 @@ As of v0.4.0. `toolips schema` prints every command with its flags as JSON.
 | Images | `image compress`, `resize`, `convert`, `crop`, `rotate`, `edit` (watermark, grayscale) on many files, a folder or a glob. Reads JPG, PNG, GIF, WebP, BMP, TIFF; writes JPG, PNG, GIF. `image strip` removes EXIF and GPS data from JPG and PNG without re-encoding. `image merge` puts images into one PDF |
 | QR codes | `image qr create` makes a QR code PNG from a text or a URL |
 | Files | `file hash` (SHA-256 and others) and `file check` against a `checksums.txt` |
-| Network | `network tls check`, `http show`, `dns show`, `email check`, `domain list`. `tls check` and `http show` connect to the host you name, and `http show` follows redirects to other hosts; `dns show` and `email check` ask your DNS resolver or `--server`; `domain list` asks crt.sh, a public certificate log service |
+| Network | `network tls check`, `http show`, `dns show`, `email check`, `domain list`. `tls check` and `http show` connect to the host you name, and `http show` follows redirects to other hosts; `dns show` and `email check` ask your DNS resolver or `--server`; `domain list` asks crt.sh, a public certificate log service. `http show` and `domain list` use `HTTP_PROXY` or `HTTPS_PROXY` when set. `http show` reads at most 64 KiB of response headers and shows at most 100 values of up to 2048 bytes each |
 | Security | `security jwt show` (the header and claims of a token) |
 | Agents | `agent skill install` writes the toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint |
 | Built in | `list`, `version`, `schema`, `completion` |
@@ -57,6 +59,7 @@ The planned order; it can change.
 | Text | `text compare`, `show`, `convert`, `encode`, `decode` |
 | Data | `data json format`, `check`, `convert`; `data csv show`, `convert`; `data yaml convert` |
 | Images | `image show`: what an image file holds, as `document pdf show` does for a PDF |
+| Network | CAA records in `network dns show` |
 | Agents | `agent skill uninstall`, a local MCP server (`agent mcp start`, `stop`), `doctor` and `update` |
 | Engines | `engine install`, `uninstall`, `list`, `test`. Some jobs need an outside program (ffmpeg, LibreOffice). toolips will use the one on your machine, or install it when a person says yes, after showing its name, source, size, license and checksum. Long jobs will be able to run in the background, and `status` will list them |
 | Video | `video convert`, `compress`, `trim`, `extract`, `show` (ffmpeg) |
@@ -71,12 +74,6 @@ Later, in groups:
 | More data and text | XML, TOML, SQL and SQLite; text editing and queries; time and number conversion |
 | Saved chains | `snippet`: save a chain of commands and run it on every new file in a folder |
 | AI models on your machine | Transcribe audio and video, read text aloud, remove an image background, upscale an image. A model will download only when a person says yes, after the size and checksum are shown |
-
-Put off:
-
-| Item | Reason |
-|---|---|
-| CAA records in `network dns show` | Waits until the scope of the network commands is settled |
 
 ## Paid plan
 

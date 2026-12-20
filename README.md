@@ -16,7 +16,8 @@ Cursor, Gemini CLI, your own bot) can both use:
   the host you name: `network http show` follows redirects to other hosts,
   `network dns show` and `network email check` ask your DNS resolver (or
   `--server`), and `network domain list` asks crt.sh, a public certificate
-  log service.
+  log service. `network http show` and `network domain list` use
+  `HTTP_PROXY` or `HTTPS_PROXY` when set.
 - **Nothing is replaced by accident.** `--dry-run` shows what a command
   would write, and an existing file is kept unless you add `--overwrite`.
 - **Readable text for you, JSON for an agent**, with an exit code and a
@@ -89,10 +90,10 @@ use [AGENTS.md](AGENTS.md).
 | `image merge` | Put images into one PDF |
 | `image qr create` | A QR code PNG from a text or URL (pure Go; `--level`, `--scale`; image at most 8192 pixels a side) |
 | `network tls check` | Expiry, chain, protocol |
-| `network http show` | Status, redirects and response headers of a URL (follows up to 4 redirects, also to other hosts) |
+| `network http show` | Status, redirects and response headers of a URL (follows up to 4 redirects, also to other hosts; reads at most 64 KiB of headers and shows at most 100 values of up to 2048 bytes each; a user name and password in the URL are not shown) |
 | `network domain list` | Certificate transparency (crt.sh) |
 | `network dns show` | A, AAAA, MX, SPF and DMARC records |
-| `network email check` | MX, SPF and DMARC records, with mail problems flagged |
+| `network email check` | MX, SPF and DMARC records, and which are missing, more than one SPF record, or a DMARC policy of p=none |
 | `security jwt show` | A token's header and claims, with readable times; the token is read from a file or stdin |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`) |

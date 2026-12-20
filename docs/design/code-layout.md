@@ -7,7 +7,7 @@
 | `internal/out` | Envelope, errors, exit codes |
 | `internal/pdfx` | pdfcpu wrappers |
 | `internal/imgx` | stdlib + `x/image` transforms |
-| `internal/secx` | TLS, headers, secret scan, CT |
+| `internal/secx` | TLS, HTTP, DNS, JWT, CT |
 
 Rules:
 
