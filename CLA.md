@@ -9,7 +9,7 @@ request. You sign it in the description of each pull request
 
 - **You keep the copyright** of what you wrote.
 - You give the maintainer permission to use your contribution, including
-  in the [commercially licensed](COMMERCIAL-LICENSE.md) version of toolips.
+  in the [commercially licensed](COMMERCIAL_LICENSE.md) version of toolips.
   This is what keeps toolips funded.
 - **toolips stays open source.** Every contribution will always also be
   available under the AGPL-3.0 or another open-source licence approved by
@@ -80,9 +80,5 @@ A check on the pull request looks for your line and for a comment from every
 other commit author. When the pull request is merged, the maintainer adds a
 `CLA-Signed-By: <login> (#<number>, <date>)` line to the merge commit for
 each signer, so the record stays in git.
-
-Signatures given before 2026-11-23, by a comment to the old bot, are kept
-on the `cla-signatures` branch. That branch is never deleted: it is the only
-record of those signatures.
 
 Signing for a company? Email **sugandaletters@gmail.com** first.
