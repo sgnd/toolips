@@ -33,18 +33,18 @@ TinyPNG and file converters. Every command follows one grammar:
 
 ## Works today
 
-As of v0.4.0. `toolips schema` prints every command with its flags as JSON.
+As of v0.5.0. `toolips schema` prints every command with its flags as JSON.
 
 | Type | Commands |
 |---|---|
 | PDF | `document pdf merge`, `split`, `compress`, `rotate`; `show` (pages, size, metadata, encryption); `encrypt` and `decrypt` (AES-256); `edit` (watermark, page numbers, several pages per sheet, booklet); `image extract` (the pictures inside) |
-| PDF pages | `document pdf page list`, `move`, `extract`, `delete`. `list` and `move` read PDFs of up to 10,000 pages; `move` keeps bookmarks and links with their pages |
+| PDF pages | `document pdf page list`, `move`, `extract`, `delete`. All four read PDFs of up to 10,000 pages; `move` keeps bookmarks and links with their pages |
 | Images | `image compress`, `resize`, `convert`, `crop`, `rotate`, `edit` (watermark, grayscale) on many files, a folder or a glob. Reads JPG, PNG, GIF, WebP, BMP, TIFF; writes JPG, PNG, GIF. `image strip` removes EXIF and GPS data from JPG and PNG without re-encoding. `image merge` puts images into one PDF |
 | QR codes | `image qr create` makes a QR code PNG from a text or a URL |
 | Files | `file hash` (SHA-256 and others) and `file check` against a `checksums.txt` |
 | Network | `network tls check`, `http show`, `dns show`, `email check`, `domain list`. `tls check` and `http show` connect to the host you name, and `http show` follows redirects to other hosts; `dns show` and `email check` ask your DNS resolver or `--server`; `domain list` asks crt.sh, a public certificate log service. `http show` and `domain list` use `HTTP_PROXY` or `HTTPS_PROXY` when set. `http show` reads at most 64 KiB of response headers and shows at most 100 values of up to 2048 bytes each, with names of up to 256 bytes |
 | Security | `security jwt show` (the header and claims of a token) |
-| Agents | `agent skill install` writes the toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint |
+| Agents | `agent skill install` writes the toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint. A command that takes several files answers one result per file, and one failure does not stop the others |
 | Built in | `list`, `version`, `schema`, `completion` |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux) or the release page |
 

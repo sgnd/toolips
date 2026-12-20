@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 
@@ -56,18 +57,45 @@ func readPDFFrom(ctx context.Context, f *os.File) (*model.Context, error) {
 	return c, nil
 }
 
+// pageItem is one item of a page selection: even, odd, or a page number, a
+// range or the last page ("3", "2-5", "2-", "-5", "l", "l-2", "2-l"), each
+// may be negated with ! or n. pdfcpu's own check of a selection does not
+// anchor every item, so it lets "2-3-4" through, and reads it as "2-3".
+const pageItem = `(?:even|odd|[!n]?(?:-\d+|\d+(?:-\d*)?|\d*-l(?:-\d+)?|l(?:-\d+-?)?))`
+
+var pageSelection = regexp.MustCompile(`^` + pageItem + `(?:,` + pageItem + `)*$`)
+
+// CheckPages says whether sel is a page selection, in words that do not name
+// a flag. The error is ErrPageArg.
+func CheckPages(sel string) error {
+	if !pageSelection.MatchString(sel) {
+		return argError(fmt.Sprintf("page selection %q is not valid: use 1-3,5, even, odd or l for the last page", sel))
+	}
+	return nil
+}
+
+// parsePages is CheckPages, then pdfcpu's parse.
+func parsePages(sel string) ([]string, error) {
+	if err := CheckPages(sel); err != nil {
+		return nil, err
+	}
+	return api.ParsePageSelection(sel)
+}
+
 // selectPages resolves a page selection ("2-3", "even", "l", "1-,!2") against
 // a PDF of count pages and returns the page numbers in ascending order. An
 // empty selection means every page when all is set, and no page otherwise.
 func selectPages(count int, sel string, all bool) ([]int, error) {
-	bad := argError(fmt.Sprintf("page selection %q is not valid: use 1-3,5, even, odd or l for the last page", sel))
-	parsed, err := api.ParsePageSelection(sel)
-	if err != nil {
-		return nil, bad
+	var parsed []string
+	if sel != "" {
+		var err error
+		if parsed, err = parsePages(sel); err != nil {
+			return nil, err
+		}
 	}
 	set, err := api.PagesForSelection(count, parsed, all)
 	if err != nil {
-		return nil, bad
+		return nil, argError(fmt.Sprintf("page selection %q is not valid: use 1-3,5, even, odd or l for the last page", sel))
 	}
 	var pages []int
 	for n := 1; n <= count; n++ {

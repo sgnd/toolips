@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sgnd/toolips/internal/out"
+	"github.com/sgnd/toolips/internal/pdfx"
 )
 
 // flagDef is one row of the flag dictionary: a flag has one type and one
@@ -68,6 +69,24 @@ func addBatchFlags(cmd *cobra.Command) {
 func addDirFlags(cmd *cobra.Command) {
 	addToDir(cmd)
 	addOverwrite(cmd)
+}
+
+// checkSharedFlags refuses, before any work, the values of the shared flags
+// that no command takes: "-" as --to or --to-dir, which would make a file
+// or folder named "-" (standard output carries the result, so toolips does
+// not write a file there), and a --pages that is not a page selection.
+func checkSharedFlags(cmd *cobra.Command) error {
+	for _, name := range []string{"to", "to-dir"} {
+		if v, err := cmd.Flags().GetString(name); err == nil && v == "-" {
+			return out.Usage("--%s - is not taken: standard output carries the result; name a file or folder", name)
+		}
+	}
+	if v, err := cmd.Flags().GetString("pages"); err == nil && v != "" {
+		if err := pdfx.CheckPages(v); err != nil {
+			return out.Usage("%v", err)
+		}
+	}
+	return nil
 }
 
 // outTarget returns --to and --to-dir; either may be empty.

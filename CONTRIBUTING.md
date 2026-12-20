@@ -9,8 +9,10 @@ first pull request is merged, please sign the
 sentence in the pull request description (every commit author signs), and a
 check looks for it. You keep the copyright of what you wrote.
 
-toolips is a small CLI for PDF, image and everyday security checks, for people
-and AI agents. One static binary, no menus, no accounts.
+toolips is one command line, for people and AI agents, for the jobs people
+upload files to websites for, done on their own machine: today PDFs, images,
+QR codes, checksums, and lookups of a host, a domain or a token. One static
+binary, no menus, no accounts.
 
 ## Report a bug or suggest a feature
 
@@ -18,8 +20,11 @@ Open a GitHub issue. For a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Before you add something
 
-- It fits PDF, image or security checks people run every day.
-- It works as `toolips <noun> <verb>`, for a person and for an agent.
+- It fits the goal in the [roadmap](docs/plan.md): a job people upload files
+  to websites for, or a lookup of one thing you name. toolips shows; it does
+  not judge whether something is safe (that is the job of cops).
+- It works as `toolips TYPE [KIND] [AREA] VERB INPUT [flags]`, for a person
+  and for an agent ([command standard](docs/design/command-standard.md)).
 - Dependencies are MIT, BSD, ISC or Apache, and pure Go (`CGO_ENABLED=0`).
 - No account, billing or feature gates.
 
@@ -38,9 +43,13 @@ make lint     # gofmt, go vet, staticcheck
 
 ## Add or change a command
 
-1. Put work logic in `internal/pdfx`, `internal/imgx` or `internal/secx`.
-2. Wire flags in `internal/cli/`. Print only via `out.P.Print`.
-3. Use typed errors: `out.Errf(exit, "CODE", "hint", "message")`.
+1. Put work logic in `internal/pdfx`, `internal/imgx`, `internal/secx` or
+   `internal/hashx`.
+2. Add the command as a row of the capability table,
+   `internal/cli/table.go`, with its tier; wire its flags in `internal/cli/`.
+   Print only via `out.P`.
+3. Use typed errors: `out.E(out.CodeX, "hint", "message %s", arg)`, with a
+   code from the catalogue in `internal/out/codes.go`.
 4. Respect `--dry-run` on write commands.
 5. Keep functions ≤100 lines and files ≤800 where practical.
 6. Add a unit test; network tests should skip without network or use `httptest`.
@@ -48,8 +57,12 @@ make lint     # gofmt, go vet, staticcheck
 ## Send a pull request
 
 1. Run `make lint` and `make test`.
-2. Add a line under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) if users will notice.
-3. Open the pull request. CI runs lint, tests and a cross build.
+2. If users will notice, add a line to [`CHANGELOG.md`](CHANGELOG.md), in a
+   section `## vX.Y.Z - YYYY-MM-DD` for the next release, under Added,
+   Changed, Removed or Fixed.
+3. Open the pull request. CI runs lint, the tests and a build on Linux, a
+   cross build for Linux, macOS and Windows, and a check of the binary's size and
+   memory.
 
 ## Merging outside pull requests
 

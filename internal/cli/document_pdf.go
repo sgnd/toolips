@@ -202,7 +202,7 @@ func refuseFilledDir(cmd *cobra.Command, dir string) error {
 func pdfErr(hint string, err error, inputs ...string) *out.Error {
 	var pl *pdfx.PageLimitError
 	if errors.As(err, &pl) {
-		return out.E(out.CodePDFTooLarge, fmt.Sprintf("page list and page move read PDFs of up to %d pages", pl.Limit), "%s", pl.Error())
+		return out.E(out.CodePDFTooLarge, fmt.Sprintf("page list, move, extract and delete read PDFs of up to %d pages", pl.Limit), "%s", pl.Error())
 	}
 	if pdfx.IsTooLarge(err) {
 		return out.E(out.CodePDFTooLarge,
@@ -347,14 +347,15 @@ appear in the process list or shell history.`,
 }
 
 func pdfPageExtract() *cobra.Command {
-	return pdfPageCmd(".extracted", `Write a new PDF with only the pages in --pages, in the order given: "3,1-2"
+	return pdfPageCmd(".extracted", fmt.Sprintf(`Write a new PDF with only the pages in --pages, in the order given: "3,1-2"
 puts page 3 first. Pages use the pdfcpu syntax: "1-3,5", "even", "odd",
-"l" for the last page.`, pdfx.KeepPages)
+"l" for the last page. Reads PDFs of up to %d pages.`, pdfx.Limits.Pages), pdfx.KeepPages)
 }
 
 func pdfPageDelete() *cobra.Command {
-	return pdfPageCmd(".deleted", `Write a new PDF with every page except the ones in --pages. Pages use the
-pdfcpu syntax: "1-3,5", "even", "odd", "l" for the last page.`, pdfx.RemovePages)
+	return pdfPageCmd(".deleted", fmt.Sprintf(`Write a new PDF with every page except the ones in --pages. Pages use the
+pdfcpu syntax: "1-3,5", "even", "odd", "l" for the last page. Reads PDFs of up
+to %d pages.`, pdfx.Limits.Pages), pdfx.RemovePages)
 }
 
 func pdfPageCmd(suffix, long string, fn func(context.Context, string, string, string) error) *cobra.Command {

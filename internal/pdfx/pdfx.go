@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
@@ -196,31 +197,90 @@ func DefaultOut(inPath, suffix, ext string) string {
 }
 
 // KeepPages writes the selected pages of inFile, in the order given, to
-// outFile ("3,1-2" puts page 3 first).
+// outFile ("3,1-2" puts page 3 first). It reads PDFs up to Limits.Pages.
 func KeepPages(ctx context.Context, inFile, outFile, sel string) (err error) {
 	defer recoverPDF(&err)
 	pages, err := pageList(sel)
 	if err != nil {
 		return err
 	}
-	return api.CollectFile(ctx, inFile, outFile, pages, conf())
+	c, err := readForPages(ctx, inFile, model.COLLECT)
+	if err != nil {
+		return err
+	}
+	nrs, err := api.PagesForPageCollection(c.PageCount, pages)
+	if err != nil {
+		return err
+	}
+	return writePages(ctx, c, nrs, outFile)
 }
 
-// RemovePages writes inFile without the selected pages to outFile.
+// RemovePages writes inFile without the selected pages to outFile. It reads
+// PDFs up to Limits.Pages.
 func RemovePages(ctx context.Context, inFile, outFile, sel string) (err error) {
 	defer recoverPDF(&err)
 	pages, err := pageList(sel)
 	if err != nil {
 		return err
 	}
-	return api.RemovePagesFile(ctx, inFile, outFile, pages, conf())
+	c, err := readForPages(ctx, inFile, model.REMOVEPAGES)
+	if err != nil {
+		return err
+	}
+	set, err := api.RemainingPagesForRemoval(c.PageCount, pages)
+	if err != nil {
+		return err
+	}
+	var nrs []int
+	for n, keep := range set {
+		if keep {
+			nrs = append(nrs, n)
+		}
+	}
+	if len(nrs) == 0 {
+		return fmt.Errorf("no pages remaining: %w", pdfcpu.ErrMissingPageNumbers)
+	}
+	slices.Sort(nrs)
+	return writePages(ctx, c, nrs, outFile)
+}
+
+// readForPages reads, validates and optimizes inFile for the page command
+// cmd, as pdfcpu does for it, and holds it to Limits.Pages.
+func readForPages(ctx context.Context, inFile string, cmd model.CommandMode) (*model.Context, error) {
+	f, err := os.Open(inFile)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	cf := conf()
+	cf.Cmd = cmd
+	c, err := api.ReadValidateAndOptimize(ctx, f, cf, nil)
+	if err != nil {
+		return nil, err
+	}
+	if c.PageCount > Limits.Pages {
+		return nil, &PageLimitError{Pages: c.PageCount, Limit: Limits.Pages}
+	}
+	return c, nil
+}
+
+// writePages writes the pages nrs of c, in that order, to outFile.
+func writePages(ctx context.Context, c *model.Context, nrs []int, outFile string) error {
+	dest, err := pdfcpu.ExtractPages(ctx, c, nrs, false)
+	if err != nil {
+		return err
+	}
+	if err := ensureParent(outFile); err != nil {
+		return err
+	}
+	return api.WriteContextFile(ctx, dest, outFile)
 }
 
 func pageList(sel string) ([]string, error) {
 	if strings.TrimSpace(sel) == "" {
 		return nil, fmt.Errorf("page selection is empty")
 	}
-	return api.ParsePageSelection(sel)
+	return parsePages(sel)
 }
 
 // NumberPositions are the places a page number can go: bottom or top, then
