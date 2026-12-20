@@ -217,3 +217,16 @@ func TestOpenReadsWebPBMPTIFF(t *testing.T) {
 		t.Error("Writable changed jpg")
 	}
 }
+
+// A write that fails leaves no output file, not an empty or partial one.
+func TestSaveThatFailsLeavesNoFile(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "out.bmp")
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	if err := imgx.Save(p, img, imgx.Format("bmp"), 0); err == nil {
+		t.Fatal("saving as bmp worked; want an error")
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Errorf("a failed save left %v", ents)
+	}
+}

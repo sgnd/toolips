@@ -15,6 +15,8 @@ import (
 	"compress/zlib"
 	"fmt"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
 
 func TestConfIsOffline(t *testing.T) {
@@ -227,19 +229,19 @@ func rootIsAPagePDF(t testing.TB) string {
 	return p
 }
 
-// recoverPDF answers a panic with errStructure, and leaves an error that was
+// recoverPDF answers a panic with ErrStructure, and leaves an error that was
 // returned, and a call that went well, as they are.
 func TestRecoverPDF(t *testing.T) {
 	run := func(fn func() error) (err error) {
 		defer recoverPDF(&err)
 		return fn()
 	}
-	if err := run(func() error { panic("index out of range") }); err != errStructure {
-		t.Errorf("a panic gave %v, want errStructure", err)
+	if err := run(func() error { panic("index out of range") }); err != ErrStructure {
+		t.Errorf("a panic gave %v, want ErrStructure", err)
 	}
 	var arr []int
-	if err := run(func() error { _ = arr[0]; return nil }); err != errStructure {
-		t.Errorf("a runtime error gave %v, want errStructure", err)
+	if err := run(func() error { _ = arr[0]; return nil }); err != ErrStructure {
+		t.Errorf("a runtime error gave %v, want ErrStructure", err)
 	}
 	own := errors.New("its own error")
 	if err := run(func() error { return own }); err != own {
@@ -319,5 +321,132 @@ func TestNUpAndBooklet(t *testing.T) {
 	}
 	if err := NUp(ctx, src, filepath.Join(dir, "x.pdf"), 5, "A4"); err == nil {
 		t.Error("5 per sheet accepted")
+	}
+}
+
+// ownerLocked is five() locked with an owner password only: it opens without
+// a password, and the owner password limits what may be done with it.
+func ownerLocked(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "owner.pdf")
+	c := conf()
+	c.UserPW, c.OwnerPW = "", "owner"
+	c.EncryptUsingAES = true
+	c.EncryptKeyLength = 256
+	c.Permissions = model.PermissionsNone
+	if err := api.EncryptFile(context.Background(), five(t), p, c); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func pdfInfo(t *testing.T, path string) *pdfcpu.PDFInfo {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	pi, err := api.PDFInfo(context.Background(), f, path, nil, false, conf())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pi
+}
+
+// The limits an owner password sets are never lost on the way: a move keeps
+// the lock and its permissions, and the commands that would write the pages
+// without them refuse the PDF as locked and write nothing.
+func TestOwnerPasswordLimitsAreKeptOrRefused(t *testing.T) {
+	ctx := context.Background()
+	src := ownerLocked(t)
+	in := pdfInfo(t, src)
+	d := t.TempDir()
+	moved := filepath.Join(d, "move.pdf")
+	if _, err := MovePages(ctx, src, moved, "5", 0); err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	if got := pdfInfo(t, moved); !got.Encrypted || got.Permissions != in.Permissions {
+		t.Errorf("move: encrypted %v, permissions %d; want the input's lock and permissions %d", got.Encrypted, got.Permissions, in.Permissions)
+	}
+	for name, run := range map[string]func(string) error{
+		"extract": func(o string) error { return KeepPages(ctx, src, o, "2") },
+		"delete":  func(o string) error { return RemovePages(ctx, src, o, "2") },
+		"split":   func(o string) error { return Split(ctx, src, o, 1) },
+	} {
+		o := filepath.Join(d, name)
+		if err := run(o); !IsLocked(err) {
+			t.Errorf("%s: got %v, want the PDF refused as locked", name, err)
+		}
+		if _, err := os.Stat(o); err == nil {
+			t.Errorf("%s: wrote %s without the owner's limits", name, o)
+		}
+	}
+}
+
+// show says a PDF has signatures exactly when a move would stop for them: a
+// signature field that nobody signed is not a signature.
+func TestReadInfoSignatures(t *testing.T) {
+	for _, v := range signedVariants {
+		if i, err := ReadInfo(context.Background(), signedPDF(t, v)); err != nil || !i.Signatures {
+			t.Errorf("%s: signatures %v, %v; want true", v, i.Signatures, err)
+		}
+	}
+	for _, v := range emptyFieldVariants {
+		if i, err := ReadInfo(context.Background(), signedPDF(t, v)); err != nil || i.Signatures {
+			t.Errorf("%s: signatures %v, %v; want false", v, i.Signatures, err)
+		}
+	}
+}
+
+// The page size of show is the first page as a reader shows it, as page
+// list gives it: the crop box, after the page's rotation.
+func TestReadInfoPageSizeIsWhatAReaderShows(t *testing.T) {
+	cases := []struct {
+		extra string
+		want  string
+	}{
+		{"", "200x100"},
+		{"/CropBox [10 10 110 60]", "100x50"},
+		{"/CropBox [10 10 110 60] /Rotate 90", "50x100"},
+	}
+	for _, c := range cases {
+		p := rawPDF(t, rawSpec{sizes: [][2]int{{200, 100}, {300, 300}}, pageExtra: map[int]string{1: c.extra}})
+		i, err := ReadInfo(context.Background(), p)
+		if err != nil || i.PageSize != c.want {
+			t.Errorf("%q: page size %q, %v; want %s", c.extra, i.PageSize, err, c.want)
+		}
+	}
+}
+
+// failRecorder is a testing.TB that records a failure instead of ending the
+// test, so a test can see whether a fuzz body fails.
+type failRecorder struct {
+	testing.TB
+	failed bool
+}
+
+func (r *failRecorder) Errorf(string, ...any) { r.failed = true }
+func (r *failRecorder) Fatalf(string, ...any) { r.failed = true }
+func (r *failRecorder) Helper()               {}
+
+// The fuzz body of a move fails on a panic that recoverPDF turned into an
+// error, and not on an error the move returned on purpose.
+func TestMoveFuzzBodyFailsOnARecoveredPanic(t *testing.T) {
+	in := five(t)
+	cases := map[string]struct {
+		err  error
+		fail bool
+	}{
+		"a recovered panic": {ErrStructure, true},
+		"a refusal":         {ErrSigned, false},
+	}
+	for name, c := range cases {
+		r := &failRecorder{TB: t}
+		move := func(context.Context, string, string, string, int) (Move, error) { return Move{}, c.err }
+		checkMoveBytes(r, move, in, filepath.Join(t.TempDir(), "out.pdf"), "1", 0)
+		if r.failed != c.fail {
+			t.Errorf("%s: failed %v, want %v", name, r.failed, c.fail)
+		}
 	}
 }

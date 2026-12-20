@@ -22,7 +22,10 @@ type capability struct {
 	Short string // an imperative verb phrase, sentence case, no full stop
 	Batch int    // the planning batch of the spec
 	Needs string // the engine or model the command needs; empty for none
-	Make  func() *cobra.Command
+	// Results says the command takes several inputs and answers one result
+	// per input in data.results; one failure does not stop the others.
+	Results bool
+	Make    func() *cobra.Command
 }
 
 // words is the path of the command, one word per level.
@@ -38,6 +41,11 @@ func (c capability) words() []string {
 
 func (c capability) path() string { return strings.Join(c.words(), " ") }
 
+// resultsHelp ends the help of a command that takes several inputs.
+const resultsHelp = `Each input gets its own result: data.results in JSON, one line in text. One
+input that fails does not stop the others; the exit code is that of the first
+input that failed.`
+
 // maxDepth is the most words before INPUT; the build fails above it.
 const maxDepth = 4
 
@@ -50,7 +58,7 @@ func init() {
 		{Type: "document", Kind: "pdf", Verb: "split", Use: "FILE", Short: "Split a PDF into smaller files", Batch: 1, Make: pdfSplit},
 		{Type: "document", Kind: "pdf", Verb: "compress", Use: "FILE", Short: "Make a PDF smaller", Batch: 1, Make: pdfCompress},
 		{Type: "document", Kind: "pdf", Verb: "rotate", Use: "FILE", Short: "Rotate the pages of a PDF", Batch: 1, Make: pdfRotate},
-		{Type: "document", Kind: "pdf", Verb: "show", Use: "FILE [FILE...]", Short: "Show pages, size, details and encryption of PDFs", Batch: 1, Make: pdfShow},
+		{Type: "document", Kind: "pdf", Verb: "show", Use: "FILE [FILE...]", Short: "Show pages, size, details and encryption of PDFs", Batch: 1, Results: true, Make: pdfShow},
 		{Type: "document", Kind: "pdf", Verb: "encrypt", Use: "FILE --password-file FILE", Short: "Lock a PDF with a password (AES-256)", Batch: 1, Make: pdfEncrypt},
 		{Type: "document", Kind: "pdf", Verb: "decrypt", Use: "FILE --password-file FILE", Short: "Remove the password from a PDF", Batch: 1, Make: pdfDecrypt},
 		{Type: "document", Kind: "pdf", Verb: "edit", Use: "FILE", Short: "Add a watermark or page numbers, or put pages on sheets", Batch: 1, Make: pdfEdit},
@@ -60,13 +68,13 @@ func init() {
 		{Type: "document", Kind: "pdf", Area: "page", Verb: "delete", Use: "FILE --pages PAGES", Short: "Write a PDF without the chosen pages", Batch: 1, Make: pdfPageDelete},
 		{Type: "document", Kind: "pdf", Area: "image", Verb: "extract", Use: "FILE", Short: "Save the pictures inside a PDF", Batch: 1, Make: pdfImageExtract},
 
-		{Type: "image", Verb: "compress", Use: "FILE [FILE...]", Short: "Make images smaller", Batch: 1, Make: imageCompress},
-		{Type: "image", Verb: "resize", Use: "FILE [FILE...]", Short: "Change the size of images", Batch: 1, Make: imageResize},
-		{Type: "image", Verb: "convert", Use: "FILE [FILE...]", Short: "Save images as jpg, png or gif", Batch: 1, Make: imageConvert},
-		{Type: "image", Verb: "crop", Use: "FILE [FILE...]", Short: "Cut images down to a rectangle", Batch: 1, Make: imageCrop},
-		{Type: "image", Verb: "rotate", Use: "FILE [FILE...]", Short: "Turn images 90, 180 or 270 degrees", Batch: 1, Make: imageRotate},
-		{Type: "image", Verb: "edit", Use: "FILE [FILE...]", Short: "Add a text watermark or make images gray", Batch: 1, Make: imageEdit},
-		{Type: "image", Verb: "strip", Use: "FILE [FILE...]", Short: "Remove EXIF, GPS and other details from JPG and PNG images", Batch: 1, Make: imageStrip},
+		{Type: "image", Verb: "compress", Use: "FILE [FILE...]", Short: "Make images smaller", Batch: 1, Results: true, Make: imageCompress},
+		{Type: "image", Verb: "resize", Use: "FILE [FILE...]", Short: "Change the size of images", Batch: 1, Results: true, Make: imageResize},
+		{Type: "image", Verb: "convert", Use: "FILE [FILE...]", Short: "Save images as jpg, png or gif", Batch: 1, Results: true, Make: imageConvert},
+		{Type: "image", Verb: "crop", Use: "FILE [FILE...]", Short: "Cut images down to a rectangle", Batch: 1, Results: true, Make: imageCrop},
+		{Type: "image", Verb: "rotate", Use: "FILE [FILE...]", Short: "Turn images 90, 180 or 270 degrees", Batch: 1, Results: true, Make: imageRotate},
+		{Type: "image", Verb: "edit", Use: "FILE [FILE...]", Short: "Add a text watermark or make images gray", Batch: 1, Results: true, Make: imageEdit},
+		{Type: "image", Verb: "strip", Use: "FILE [FILE...]", Short: "Remove EXIF, GPS and other details from JPG and PNG images", Batch: 1, Results: true, Make: imageStrip},
 		{Type: "image", Verb: "merge", Use: "FILE [FILE...]", Short: "Put images into one PDF", Batch: 1, Make: imageMerge},
 		{Type: "image", Area: "qr", Verb: "create", Use: "TEXT", Short: "Make a QR code picture for a text or URL", Batch: 1, Make: qrCreate},
 
@@ -78,7 +86,7 @@ func init() {
 
 		{Type: "security", Kind: "jwt", Verb: "show", Use: "[FILE]", Short: "Show the header and claims of a JWT", Batch: 1, Make: jwtShow},
 
-		{Type: "file", Verb: "hash", Use: "FILE [FILE...]", Short: "Print the checksum of files", Batch: 1, Make: fileHash},
+		{Type: "file", Verb: "hash", Use: "FILE [FILE...]", Short: "Print the checksum of files", Batch: 1, Results: true, Make: fileHash},
 		{Type: "file", Verb: "check", Use: "--sum-file FILE", Short: "Compare files with a list of checksums", Batch: 1, Make: fileCheck},
 
 		{Type: "agent", Kind: "skill", Verb: "install", Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use toolips", Batch: 1, Make: skillInstall},
@@ -259,6 +267,13 @@ func buildTree(root *cobra.Command) {
 			leaf.Annotations = map[string]string{}
 		}
 		leaf.Annotations["path"] = c.path()
+		if c.Results {
+			long := leaf.Long
+			if long == "" {
+				long = c.Short + "."
+			}
+			leaf.Long = long + "\n\n" + resultsHelp
+		}
 		if c.Type != "" && isTypeWord(c.Type) && leaf.Annotations["inputs"] != "text" {
 			leaf.Annotations["field"] = c.Type
 		}

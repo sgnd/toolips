@@ -1,0 +1,113 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sgnd/toolips/internal/out"
+	"github.com/sgnd/toolips/internal/pdfx"
+)
+
+// A usage mistake points to the help of the command that was run, not to
+// the list of every command.
+func TestUsageHintNamesTheCommandsHelp(t *testing.T) {
+	dir := t.TempDir()
+	png := filepath.Join(dir, "a.png")
+	writePNG(t, png, 8, 8)
+	cases := []struct {
+		args []string
+		help string
+	}{
+		{[]string{"image", "resize", png}, "`toolips image resize --help`"},
+		{[]string{"document", "pdf", "page", "move", png, "--after", "0"}, "`toolips document pdf page move --help`"},
+		{[]string{"image", "rotate", png, "--bogus"}, "`toolips image rotate --help`"},
+	}
+	for _, c := range cases {
+		code, env := runFailure(t, append(c.args, "-o", "json"))
+		e := errOf(env)
+		hint, _ := e["hint"].(string)
+		if code != out.ExitInvalid || e["code"] != "USAGE" || !strings.Contains(hint, c.help) || strings.Contains(hint, "toolips list") {
+			t.Errorf("%v: exit %d, hint %q; want USAGE pointing to %s", c.args, code, hint, c.help)
+		}
+	}
+}
+
+// --to - and --to-dir - would make a file or folder named "-". Standard
+// output carries the result, so "-" is refused with USAGE before any work,
+// by every command that writes.
+func TestDashAsAnOutputIsUsage(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	png := filepath.Join(dir, "a.png")
+	writePNG(t, png, 8, 8)
+	pdf := filepath.Join(dir, "a.pdf")
+	pdfOf(t, pdf, 20, 20)
+	cases := [][]string{
+		{"image", "resize", png, "--width", "4", "--to", "-"},
+		{"image", "resize", png, "--width", "4", "--to-dir", "-"},
+		{"image", "merge", png, "--to", "-"},
+		{"image", "qr", "create", "hi", "--to", "-"},
+		{"document", "pdf", "compress", pdf, "--to", "-"},
+		{"document", "pdf", "page", "extract", pdf, "--pages", "1", "--to=-"},
+		{"document", "pdf", "split", pdf, "--to-dir", "-"},
+	}
+	for _, c := range cases {
+		code, env := runFailure(t, append(c, "-o", "json"))
+		if e := errOf(env); code != out.ExitInvalid || e["code"] != "USAGE" {
+			t.Errorf("%v: exit %d, error %v; want USAGE", c, code, e)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "-")); err == nil {
+			t.Fatalf("%v wrote a file named -", c)
+		}
+	}
+}
+
+// A page range has one dash: 2-3-4 is not read as 2-3.
+func TestPagesWithTwoDashesAreUsage(t *testing.T) {
+	dir := t.TempDir()
+	pdf := fivePages(t)
+	o := filepath.Join(dir, "o.pdf")
+	for _, c := range [][]string{
+		{"page", "extract", pdf, "--pages", "2-3-4", "--to", o},
+		{"page", "delete", pdf, "--pages", "2-3-4", "--to", o},
+		{"page", "list", pdf, "--pages", "2-3-4"},
+		{"page", "move", pdf, "--pages", "2-3-4", "--after", "0", "--to", o},
+		{"rotate", pdf, "--pages", "2-3-4", "--to", o},
+		{"edit", pdf, "--number", "--pages", "2-3-4", "--to", o},
+		{"page", "extract", pdf, "--pages", "1,even3", "--to", o},
+	} {
+		code, env := runFailure(t, append(append([]string{"document", "pdf"}, c...), "-o", "json"))
+		if e := errOf(env); code != out.ExitInvalid || e["code"] != "USAGE" {
+			t.Errorf("%v: exit %d, error %v; want USAGE", c, code, e)
+		}
+	}
+	if _, err := os.Stat(o); err == nil {
+		t.Error("a selection with two dashes wrote a file")
+	}
+	// The forms the help names still work.
+	for _, sel := range []string{"1-3,5", "even", "odd", "l", "2-", "-2", "1-,!2", "l-1"} {
+		if code := runCaptured(t, []string{"document", "pdf", "page", "list", pdf, "--pages", sel, "-o", "json"}); code != 0 {
+			t.Errorf("--pages %s: exit %d", sel, code)
+		}
+	}
+}
+
+// page extract and page delete read PDFs up to the page limit, as page list
+// and page move do.
+func TestPDFPageExtractAndDeleteStopAtThePageLimit(t *testing.T) {
+	old := pdfx.Limits
+	pdfx.Limits.Pages = 4
+	defer func() { pdfx.Limits = old }()
+	for _, verb := range []string{"extract", "delete"} {
+		o := filepath.Join(t.TempDir(), "o.pdf")
+		code, env := runFailure(t, []string{"document", "pdf", "page", verb, fivePages(t), "--pages", "1", "--to", o, "-o", "json"})
+		if e := errOf(env); code != out.ExitInvalid || e["code"] != "PDF_TOO_LARGE" {
+			t.Errorf("%s: exit %d, error %v; want PDF_TOO_LARGE", verb, code, e)
+		}
+		if _, err := os.Stat(o); err == nil {
+			t.Errorf("%s wrote %s above the page limit", verb, o)
+		}
+	}
+}

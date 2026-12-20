@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bufio"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,27 +13,42 @@ import (
 	"github.com/sgnd/toolips/internal/out"
 )
 
-// expandInputs turns file arguments, quoted globs and folders into a sorted
-// list of paths that keep accepts. Folders are read one level deep. Agents
-// often pass a literal "*.jpg"; shells may already expand it, so plain files
-// are kept as they are. kind names the files in errors ("images", "files").
-func expandInputs(args []string, keep func(string) bool, kind string) ([]string, error) {
+// input is one input of a command that takes several: a file to work on,
+// or an argument that gave none, with its error.
+type input struct {
+	path string
+	err  *out.Error
+}
+
+// expandInputs turns file arguments, quoted globs and folders into the list
+// of inputs, in the order of the arguments; a glob and a folder give their
+// files sorted, and folders are read one level deep. Agents often pass a
+// literal "*.jpg"; shells may already expand it, so plain files are kept as
+// they are. An argument that gives no file (a missing path, a glob or a
+// folder with no file that keep accepts) is one input with an
+// INPUT_NOT_FOUND error, so the other inputs still run. kind names the files
+// in errors ("images", "files"); hint is the next step for a missing input.
+func expandInputs(args []string, keep func(string) bool, kind, hint string) []input {
 	seen := make(map[string]struct{})
-	var out []string
+	var ins []input
 	add := func(paths ...string) {
 		for _, p := range paths {
-			if _, ok := seen[p]; ok || p == "" {
+			if _, ok := seen[p]; ok {
 				continue
 			}
 			seen[p] = struct{}{}
-			out = append(out, p)
+			ins = append(ins, input{path: p})
 		}
+	}
+	missing := func(arg, format string, a ...any) {
+		ins = append(ins, input{path: arg, err: out.E(out.CodeInputNotFound, hint, format, a...)})
 	}
 	for _, arg := range args {
 		if strings.ContainsAny(arg, "*?[") {
 			matches, err := filepath.Glob(arg)
 			if err != nil {
-				return nil, err
+				ins = append(ins, input{path: arg, err: out.Usage("%s: %v", arg, err)})
+				continue
 			}
 			var kept []string
 			for _, m := range matches {
@@ -43,7 +57,8 @@ func expandInputs(args []string, keep func(string) bool, kind string) ([]string,
 				}
 			}
 			if len(kept) == 0 {
-				return nil, fmt.Errorf("no %s matched %q", kind, arg)
+				missing(arg, "no %s matched %q", kind, arg)
+				continue
 			}
 			sort.Strings(kept)
 			add(kept...)
@@ -51,7 +66,8 @@ func expandInputs(args []string, keep func(string) bool, kind string) ([]string,
 		}
 		st, err := os.Stat(arg)
 		if err != nil {
-			return nil, err
+			missing(arg, "%s: no such file", arg)
+			continue
 		}
 		if !st.IsDir() {
 			add(arg)
@@ -59,7 +75,8 @@ func expandInputs(args []string, keep func(string) bool, kind string) ([]string,
 		}
 		entries, err := os.ReadDir(arg)
 		if err != nil {
-			return nil, err
+			ins = append(ins, input{path: arg, err: out.E(out.CodeReadFailed, "check that the folder can be read", "cannot read %s: %v", arg, err)})
+			continue
 		}
 		var kept []string
 		for _, e := range entries {
@@ -69,15 +86,21 @@ func expandInputs(args []string, keep func(string) bool, kind string) ([]string,
 			}
 		}
 		if len(kept) == 0 {
-			return nil, fmt.Errorf("no %s in folder %q", kind, arg)
+			missing(arg, "no %s in folder %q", kind, arg)
+			continue
 		}
 		sort.Strings(kept)
 		add(kept...)
 	}
-	if len(out) == 0 {
-		return nil, os.ErrNotExist
+	return ins
+}
+
+func paths(ins []input) []string {
+	p := make([]string, len(ins))
+	for i, in := range ins {
+		p[i] = in.path
 	}
-	return out, nil
+	return p
 }
 
 func anyFile(string) bool { return true }

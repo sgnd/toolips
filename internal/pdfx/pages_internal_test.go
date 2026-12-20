@@ -586,13 +586,23 @@ func FuzzMovePagesBytes(f *testing.F) {
 		if err := os.WriteFile(in, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		withinTime(t, func() {
-			before, lerr := ListPages(context.Background(), in, "")
-			m, err := MovePages(context.Background(), in, outFile, sel, after)
-			if err != nil || lerr != nil {
-				return
-			}
-			sameInNewOrder(t, in, outFile, moveOrder(before.Count, m.Moved, after))
-		})
+		withinTime(t, func() { checkMoveBytes(t, MovePages, in, outFile, sel, after) })
 	})
+}
+
+// checkMoveBytes is the body of FuzzMovePagesBytes: a move of in either
+// fails, without a panic that recoverPDF turned into an error (the fuzzer
+// would not see that panic otherwise), or keeps every page that listed.
+func checkMoveBytes(t testing.TB, move func(context.Context, string, string, string, int) (Move, error), in, outFile, sel string, after int) {
+	t.Helper()
+	before, lerr := ListPages(context.Background(), in, "")
+	m, err := move(context.Background(), in, outFile, sel, after)
+	if errors.Is(err, ErrStructure) {
+		t.Errorf("move %q after %d: a panic was recovered: %v", sel, after, err)
+		return
+	}
+	if err != nil || lerr != nil {
+		return
+	}
+	sameInNewOrder(t, in, outFile, moveOrder(before.Count, m.Moved, after))
 }

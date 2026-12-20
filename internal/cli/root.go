@@ -111,6 +111,9 @@ ask your DNS resolver, and "network domain list" asks crt.sh.`,
 			out.P.Format = f
 			out.P.Pretty = g.pretty || (f == "json" && term.IsTerminal(int(os.Stdout.Fd())))
 			setHintCommands(cmd)
+			if err := checkSharedFlags(cmd); err != nil {
+				return err
+			}
 			return guardTier(cmd)
 		},
 	}

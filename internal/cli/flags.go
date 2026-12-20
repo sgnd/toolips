@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sgnd/toolips/internal/out"
+	"github.com/sgnd/toolips/internal/pdfx"
 )
 
 // flagDef is one row of the flag dictionary: a flag has one type and one
@@ -68,6 +69,24 @@ func addBatchFlags(cmd *cobra.Command) {
 func addDirFlags(cmd *cobra.Command) {
 	addToDir(cmd)
 	addOverwrite(cmd)
+}
+
+// checkSharedFlags refuses, before any work, the values of the shared flags
+// that no command takes: "-" as --to or --to-dir, which would make a file
+// or folder named "-" (standard output carries the result, so toolips does
+// not write a file there), and a --pages that is not a page selection.
+func checkSharedFlags(cmd *cobra.Command) error {
+	for _, name := range []string{"to", "to-dir"} {
+		if v, err := cmd.Flags().GetString(name); err == nil && v == "-" {
+			return out.Usage("--%s - is not taken: standard output carries the result; name a file or folder", name)
+		}
+	}
+	if v, err := cmd.Flags().GetString("pages"); err == nil && v != "" {
+		if err := pdfx.CheckPages(v); err != nil {
+			return out.Usage("%v", err)
+		}
+	}
+	return nil
 }
 
 // outTarget returns --to and --to-dir; either may be empty.
@@ -176,7 +195,7 @@ func refuseInputAsOutput(cmd *cobra.Command, path string) error {
 
 // requireFiles returns an INPUT_NOT_FOUND error (exit 3) for the first path
 // that does not exist, so a missing input fails the same way everywhere.
-func requireFiles(paths []string) error {
+func requireFiles(paths []string) *out.Error {
 	for _, p := range paths {
 		if _, err := os.Stat(p); err != nil {
 			return out.E(out.CodeInputNotFound, "check the file path", "%s: no such file", p)
@@ -191,7 +210,7 @@ func requireFiles(paths []string) error {
 // different way on each system (on Linux its size looks endless, which would
 // read as a PDF that is too large); a dry run reads nothing and would say it
 // is fine.
-func requirePDFFiles(paths []string) error {
+func requirePDFFiles(paths []string) *out.Error {
 	if err := requireFiles(paths); err != nil {
 		return err
 	}

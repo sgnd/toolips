@@ -22,9 +22,21 @@
 - `--to`: the file to write; its extension names the format. `--to-dir`:
   the folder for many results. `--format`: the format where `--to` does not
   say it.
+- `-` is not taken as `--to` or `--to-dir`, by any command: standard output
+  carries the result (JSON or text), so a file there would break it. It is
+  `USAGE` (exit 2), before any work. Writing a file to standard output may
+  come later as a new choice; until then no command makes a file named `-`.
+- `--pages`: a page selection, one or more items split by commas: a page
+  (`3`), a range with one dash (`2-5`, `2-`, `-5`), `l` for the last page,
+  `even` or `odd`, each may start with `!` to leave pages out. Anything else
+  (`2-3-4`) is `USAGE` before any work.
 - `--overwrite`: on write verbs; replace output files that already exist.
   Without it an existing file stops the command with `OUTPUT_EXISTS`
-  (exit 8), before anything is written (a batch checks every output first).
+  (exit 8), before anything is written. A batch checks every output first
+  and refuses as a whole: it does not skip the inputs whose output exists.
+  A run then writes every output it can or none, and a second run with
+  `--overwrite` means the same files as the first. Two inputs that would
+  write one file are refused the same way (`USAGE`).
 - `--yes`: a person said yes. An agent adds it only after the user agreed.
 - One flag has one type and one meaning in every command (a test checks the
   flag dictionary).
@@ -38,7 +50,8 @@
 - Typed errors via `out.E` with a code from the catalogue in
   `internal/out/codes.go` (`SUBJECT_OUTCOME`, one code, one meaning, one
   exit code) and a hint with the next step.
-- Usage mistakes are exit 2 (`USAGE`).
+- Usage mistakes are exit 2 (`USAGE`); the hint points to the help of the
+  command that was run (`toolips image resize --help`).
 
 ## Safety
 
@@ -54,5 +67,15 @@
   release may remove or replace a whole command, and its fields go with it;
   `meta.contract` stays 2.
 - The input of a command is in `data.<type>`, a list (`data.document`).
+- A command that takes several inputs (a list, a folder or a glob) answers
+  one result per input in `data.results`, in input order. Each result has
+  the input under the type word (`"image": "a.png"`), its own `ok`, the
+  file it wrote (`output`) or its `error` (`code`, `message`, `hint`). One
+  failed input does not stop the others. The envelope's `ok` is true only
+  when every input went well; otherwise its `error` and its exit code are
+  those of the first input that failed, in input order. `schema` marks
+  these commands with `"results": true`. A command with one input, and a
+  merge, which makes one file from all its inputs, keep their shape. Text
+  output has one line per input.
 - Success and failure share the same envelope shape (`ok`, `command`,
   `data`, `error`, `meta`).

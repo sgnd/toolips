@@ -133,7 +133,6 @@ func (p *Printer) Need(what string) {
 	p.WouldNeed = append(p.WouldNeed, what)
 }
 
-// Reset forgets what one command recorded (tests run many in one process).
 // FinishHint makes a hint end in an exact command: one that already names a
 // `toolips` command stays; a usage error points to the command's help; any
 // other error says to run the same command again once the cause is fixed.
@@ -144,12 +143,19 @@ func (p *Printer) FinishHint(e *Error) {
 	if e.Hint == "" {
 		e.Hint = defaultHint(e.Exit)
 	}
-	if strings.Contains(e.Hint, "`toolips ") || p.Help == "" {
+	if p.Help == "" {
+		return
+	}
+	// The plain usage hint names `toolips list`; inside a command its own
+	// help is the next step.
+	if e.Exit == ExitInvalid && e.Hint == UsageHint {
+		e.Hint = "run " + p.Help + " for the arguments and flags"
+		return
+	}
+	if strings.Contains(e.Hint, "`toolips ") {
 		return
 	}
 	switch {
-	case e.Exit == ExitInvalid && e.Hint == UsageHint:
-		e.Hint = "run " + p.Help + " for the arguments and flags"
 	case e.Exit == ExitInvalid:
 		e.Hint = e.Hint + "; run " + p.Help + " for the flags"
 	default:

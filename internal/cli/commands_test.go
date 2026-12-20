@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 	"github.com/spf13/cobra"
 
 	"github.com/sgnd/toolips/internal/imgx"
@@ -509,4 +512,49 @@ func TestNoCommandHasItsOwnPersistentHook(t *testing.T) {
 		}
 	}
 	walk(newRoot())
+}
+
+// A panic in the PDF library while image merge builds the PDF is a failure
+// of toolips, not of the images: COMMAND_FAILED (exit 1), as every other
+// internal failure, and nothing is written.
+func TestImageMergeNamesARecoveredPanicAnInternalFailure(t *testing.T) {
+	old := fromImage
+	defer func() { fromImage = old }()
+	fromImage = func(context.Context, []string, string) error { return pdfx.ErrStructure }
+	dir := t.TempDir()
+	png := filepath.Join(dir, "a.png")
+	writePNG(t, png, 8, 8)
+	code, env := runFailure(t, []string{"image", "merge", png, "--to", filepath.Join(dir, "o.pdf"), "-o", "json"})
+	if e := errOf(env); code != out.ExitFailed || e["code"] != "COMMAND_FAILED" {
+		t.Errorf("exit %d, error %v; want COMMAND_FAILED, exit 1", code, e)
+	}
+	fromImage = func(context.Context, []string, string) error { return errors.New("image: unknown format") }
+	code, env = runFailure(t, []string{"image", "merge", png, "--to", filepath.Join(dir, "p.pdf"), "-o", "json"})
+	if e := errOf(env); code != out.ExitInvalid || e["code"] != "IMAGE_INVALID" {
+		t.Errorf("an image that cannot be read: exit %d, error %v; want IMAGE_INVALID", code, e)
+	}
+}
+
+// The command line refuses an owner-locked PDF in page extract and page
+// delete as locked, and names the command that unlocks it.
+func TestPageExtractRefusesAnOwnerLockedPDF(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a.pdf")
+	pdfOf(t, src, 20, 20)
+	locked := filepath.Join(dir, "locked.pdf")
+	c := model.NewDefaultConfiguration()
+	c.UserPW, c.OwnerPW = "", "owner"
+	c.EncryptUsingAES, c.EncryptKeyLength = true, 256
+	c.Permissions = model.PermissionsNone
+	if err := api.EncryptFile(context.Background(), src, locked, c); err != nil {
+		t.Fatal(err)
+	}
+	for _, verb := range []string{"extract", "delete"} {
+		code, env := runFailure(t, []string{"document", "pdf", "page", verb, locked, "--pages", "1", "--to", filepath.Join(dir, verb+".pdf"), "-o", "json"})
+		e := errOf(env)
+		hint, _ := e["hint"].(string)
+		if code != out.ExitUnreachable || e["code"] != "PDF_PASSWORD_WRONG" || !strings.Contains(hint, "document pdf decrypt") {
+			t.Errorf("%s: exit %d, error %v; want PDF_PASSWORD_WRONG naming decrypt", verb, code, e)
+		}
+	}
 }

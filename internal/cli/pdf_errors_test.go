@@ -180,7 +180,9 @@ func TestAPDFThatPanicsThePDFLibraryIsInvalid(t *testing.T) {
 // any work, by every command that reads a PDF, with a dry run too: reading
 // one fails in a different way on each system (on Linux its size looks
 // endless, which would read as a PDF that is too large), and a dry run reads
-// nothing. The message names the folder, also when another input is no PDF.
+// nothing. The message names the folder. Where a command takes several PDFs,
+// the folder is one failed input: its own result says so, whatever the other
+// inputs are.
 func TestAFolderAsAPDFIsRefusedBeforeAnyWork(t *testing.T) {
 	folder := t.TempDir()
 	good := fivePages(t)
@@ -209,7 +211,6 @@ func TestAFolderAsAPDFIsRefusedBeforeAnyWork(t *testing.T) {
 		{"split", []string{"split", folder, "--to-dir", od}},
 		{"edit", []string{"edit", folder, "--number", "--to", o}},
 		{"show", []string{"show", folder}},
-		{"show, another input is no PDF", []string{"show", notPDF, folder}},
 		{"encrypt", []string{"encrypt", folder, "--password-file", pw, "--to", o}},
 		{"decrypt", []string{"decrypt", folder, "--password-file", pw, "--to", o}},
 		{"decrypt, the password file is missing", []string{"decrypt", folder, "--password-file", filepath.Join(t.TempDir(), "none"), "--to", o}},
@@ -227,6 +228,15 @@ func TestAFolderAsAPDFIsRefusedBeforeAnyWork(t *testing.T) {
 			if code != out.ExitFailed || e["code"] != "READ_FAILED" || !strings.Contains(msg, folder) || !strings.Contains(msg, "folder") {
 				t.Errorf("%s (dry run %t): exit %d, error %v; want READ_FAILED, exit 1, naming the folder", c.name, dry, code, e)
 			}
+		}
+	}
+	for _, dry := range []string{"--dry-run=false", "--dry-run"} {
+		_, env := runFailure(t, []string{"document", "pdf", "show", notPDF, folder, dry, "-o", "json"})
+		rs := resultsOf(t, env)
+		e, _ := rs[1]["error"].(map[string]any)
+		msg, _ := e["message"].(string)
+		if len(rs) != 2 || e["code"] != "READ_FAILED" || !strings.Contains(msg, folder) || !strings.Contains(msg, "folder") {
+			t.Errorf("show, another input is no PDF (%s): results %v; want the folder's own result READ_FAILED, naming it", dry, rs)
 		}
 	}
 	for _, p := range []string{o, od} {

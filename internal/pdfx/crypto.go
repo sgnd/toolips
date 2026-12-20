@@ -18,7 +18,7 @@ func Protect(ctx context.Context, inFile, outFile, password string) (err error) 
 	c.UserPW, c.OwnerPW = password, password
 	c.EncryptUsingAES = true
 	c.EncryptKeyLength = 256
-	return api.EncryptFile(ctx, inFile, outFile, c)
+	return stage(outFile, func(tmp string) error { return api.EncryptFile(ctx, inFile, tmp, c) })
 }
 
 // Unlock removes the password from inFile.
@@ -26,5 +26,5 @@ func Unlock(ctx context.Context, inFile, outFile, password string) (err error) {
 	defer recoverPDF(&err)
 	c := conf()
 	c.UserPW, c.OwnerPW = password, password
-	return api.DecryptFile(ctx, inFile, outFile, c)
+	return stage(outFile, func(tmp string) error { return api.DecryptFile(ctx, inFile, tmp, c) })
 }

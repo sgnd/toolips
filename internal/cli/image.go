@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -211,7 +212,7 @@ flags below: --watermark, then --grayscale.`,
 }
 
 // imageErr tells a format the command does not handle from a damaged file.
-func imageErr(in string, err error) error {
+func imageErr(in string, err error) *out.Error {
 	var ue *imgx.UnsupportedError
 	if errors.Is(err, image.ErrFormat) || errors.As(err, &ue) {
 		return out.E(out.CodeFormatNotSupp, "pass jpg, png, gif, webp, bmp or tiff; strip takes jpg and png", "%s: %v", in, err)
@@ -219,24 +220,37 @@ func imageErr(in string, err error) error {
 	return out.E(out.CodeImageInvalid, "check the input image and the flags", "%s: %v", in, err)
 }
 
+// runImageBatch runs fn on every input, one result each: an input that
+// fails does not stop the others. What can stop the whole run is decided
+// before anything is written: --to with several inputs, an output that
+// exists without --overwrite, an input that is also an output, two inputs
+// that would write one file, and the --yes needed to replace more than three
+// files.
 func runImageBatch(cmd *cobra.Command, args []string, suffix string, forceFmt imgx.Format, fn func(in, dest string) error) error {
-	expanded, err := expandInputs(args, isImagePath, "images")
-	if err != nil {
-		return out.E(out.CodeInputNotFound, "pass image files (jpg, png, gif, webp, bmp, tiff), a folder, or a glob", "%v", err)
-	}
+	ins := expandInputs(args, isImagePath, "images", "pass image files (jpg, png, gif, webp, bmp, tiff), a folder, or a glob")
 	outPath, outDir := outTarget(cmd)
-	if len(expanded) > 1 && outPath != "" {
+	if len(ins) > 1 && outPath != "" {
 		return out.Usage("--to is for a single file; use --to-dir for many")
 	}
-	// Resolve and check every destination first, so a batch never stops
-	// half written.
-	dests := make([]string, len(expanded))
+	rs := newResults(cmd, paths(ins))
+	dests := make([]string, len(ins))
+	writer := map[string]string{}
 	replaced := 0
-	for i, in := range expanded {
-		dest, err := resolveImageOut(in, outPath, outDir, suffix, forceFmt)
-		if err != nil {
-			return imageErr(in, err)
+	for i, in := range ins {
+		if in.err != nil {
+			rs[i].Error = in.err
+			continue
 		}
+		dest, err := resolveImageOut(in.path, outPath, outDir, suffix, forceFmt)
+		if err != nil {
+			rs[i].Error = imageErr(in.path, err)
+			continue
+		}
+		if other, ok := writer[dest]; ok {
+			return out.Usage("%s and %s would both write %s", other, in.path, dest).
+				WithHint("give them separate runs with --to-dir")
+		}
+		writer[dest] = in.path
 		if err := refuseOverwrite(cmd, dest); err != nil {
 			return err
 		}
@@ -248,24 +262,38 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, forceFmt im
 	if replaced > 0 {
 		where := outDir
 		if where == "" {
-			where = filepath.Dir(dests[0])
+			where = filepath.Dir(dests[slices.IndexFunc(dests, func(d string) bool { return d != "" })])
 		}
 		if err := confirmReplace(cmd, replaced, where); err != nil {
 			return err
 		}
 	}
-	if !g.dryRun {
-		for i, in := range expanded {
-			if err := fn(in, dests[i]); err != nil {
-				return imageErr(in, err)
+	var written []string
+	for i, in := range ins {
+		if rs[i].Error != nil {
+			continue
+		}
+		if !g.dryRun {
+			if err := fn(in.path, dests[i]); err != nil {
+				rs[i].Error = imageErr(in.path, err)
+				continue
 			}
 		}
+		rs[i].OK, rs[i].Output = true, dests[i]
+		written = append(written, dests[i])
 	}
 	note := ""
 	if g.dryRun {
-		note = "would write " + strconv.Itoa(len(dests)) + " files"
+		note = "would write " + strconv.Itoa(len(written)) + " files"
 	}
-	return done(cmd, newFilesOut(dests, note))
+	return finish(cmd, batchOut{filesOut: newFilesOut(nonNil(written), note), Results: rs}, rs)
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 func resolveImageOut(in, outPath, outDir, suffix string, forceFmt imgx.Format) (string, error) {
@@ -319,6 +347,9 @@ formats are refused: convert them to JPG or PNG first.`,
 	return cmd
 }
 
+// fromImage builds the PDF of image merge; tests replace it.
+var fromImage = pdfx.FromImage
+
 func imageMerge() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Put the images into one PDF, one image on each page, in the order given.
@@ -338,7 +369,10 @@ To split a PDF again, use "toolips document pdf split".`,
 			if g.dryRun {
 				return done(cmd, newFilesOut([]string{outPath}, ""))
 			}
-			if err := pdfx.FromImage(cmd.Context(), args, outPath); err != nil {
+			if err := fromImage(cmd.Context(), args, outPath); err != nil {
+				if errors.Is(err, pdfx.ErrStructure) {
+					return out.E(out.CodeCommandFailed, "check that the images open elsewhere; if they do, report it as a bug in toolips", "the PDF library failed while it put the images into a PDF")
+				}
 				return out.E(out.CodeImageInvalid, "check the input images", "%v", err)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))

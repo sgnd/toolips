@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
@@ -383,6 +384,31 @@ func signedPDF(t testing.TB, variant string) string {
 		s.catalog = "/AcroForm << /Fields [8 0 R] >>"
 		s.pageExtra = map[int]string{1: "/Annots [8 0 R]"}
 		s.extra = []string{"<< /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0]" + value + " /P 3 0 R >>"}
+	case "signature on a kid":
+		// The field says it is a signature field; its kid, a widget, holds
+		// the signature. The kid inherits the field type.
+		s.catalog = "/AcroForm << /Fields [8 0 R] >>"
+		s.pageExtra = map[int]string{1: "/Annots [9 0 R]"}
+		s.extra = []string{
+			"<< /FT /Sig /T (Signature1) /Kids [9 0 R] >>",
+			"<< /Parent 8 0 R /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /V 10 0 R /P 3 0 R >>",
+			sigDict,
+		}
+	case "signature on the parent, type on the kid":
+		s.catalog = "/AcroForm << /Fields [8 0 R] >>"
+		s.pageExtra = map[int]string{1: "/Annots [9 0 R]"}
+		s.extra = []string{
+			"<< /T (Signature1) /V 10 0 R /Kids [9 0 R] >>",
+			"<< /Parent 8 0 R /FT /Sig /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 3 0 R >>",
+			sigDict,
+		}
+	case "empty signature field with a kid":
+		s.catalog = "/AcroForm << /Fields [8 0 R] >>"
+		s.pageExtra = map[int]string{1: "/Annots [9 0 R]"}
+		s.extra = []string{
+			"<< /FT /Sig /T (Signature1) /Kids [9 0 R] >>",
+			"<< /Parent 8 0 R /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 3 0 R >>",
+		}
 	case "permissions":
 		s.catalog = "/Perms << /DocMDP 8 0 R >>"
 		s.extra = []string{sigDict}
@@ -395,10 +421,10 @@ func signedPDF(t testing.TB, variant string) string {
 	return rawPDF(t, s)
 }
 
-var signedVariants = []string{"signed field and flags", "signed field, no flags", "flags only", "append only", "permissions", "usage rights"}
+var signedVariants = []string{"signed field and flags", "signed field, no flags", "signature on a kid", "signature on the parent, type on the kid", "flags only", "append only", "permissions", "usage rights"}
 
 // emptyFieldVariants are PDFs with a signature field that holds no signature.
-var emptyFieldVariants = []string{"empty signature field", "empty signature field, null value"}
+var emptyFieldVariants = []string{"empty signature field", "empty signature field, null value", "empty signature field with a kid"}
 
 // A signature field that nobody has signed is a form to fill in, not a
 // signature that a move makes invalid: the move is not stopped, and it does
@@ -467,6 +493,58 @@ func TestMovePagesInvalidatingSignaturesWritesTheMove(t *testing.T) {
 		}
 		if !isSigned(openOutput(t, dst)) {
 			t.Errorf("%s: the output is not read as signed: the signature was dropped without being said", v)
+		}
+	}
+}
+
+// A page tree that lists one page object under two nodes would give that
+// page the size and resources of its first place at both places after a
+// move. Such a tree is refused, by a plan and by a move, and nothing is
+// written.
+func TestMovePagesRefusesAPageListedTwice(t *testing.T) {
+	src := assemble(t, []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [5 0 R 6 0 R] /Count 3 >>",
+		"<< /Type /Page /Parent 5 0 R >>",
+		"<< /Type /Page /Parent 6 0 R >>",
+		"<< /Type /Pages /Parent 2 0 R /Kids [3 0 R] /Count 1 /MediaBox [0 0 101 50] >>",
+		"<< /Type /Pages /Parent 2 0 R /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 202 50] >>",
+	}, "")
+	if _, err := PlanMove(context.Background(), src, "3", 0); err == nil || !strings.Contains(err.Error(), "more than once") {
+		t.Errorf("plan: got %v, want the refusal of a page listed twice", err)
+	}
+	dst := filepath.Join(t.TempDir(), "out.pdf")
+	if _, err := MovePages(context.Background(), src, dst, "3", 0); err == nil || !strings.Contains(err.Error(), "more than once") {
+		t.Errorf("move: got %v, want the refusal of a page listed twice", err)
+	}
+	if _, err := os.Stat(dst); err == nil {
+		t.Error("the move wrote a file")
+	}
+}
+
+// A move that panics while it writes leaves no output and no temporary file:
+// the output appears only when the whole file is written.
+func TestAPanicWhileWritingLeavesNoOutput(t *testing.T) {
+	old := writeContextFile
+	defer func() { writeContextFile = old }()
+	writeContextFile = func(_ context.Context, _ *model.Context, path string) error {
+		if err := os.WriteFile(path, []byte("%PDF-1.7\nhalf"), 0o600); err != nil {
+			return err
+		}
+		panic("the writer broke")
+	}
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "out.pdf")
+	for name, run := range map[string]func() error{
+		"move":    func() error { _, err := MovePages(context.Background(), five(t), dst, "5", 0); return err },
+		"extract": func() error { return KeepPages(context.Background(), five(t), dst, "2") },
+		"delete":  func() error { return RemovePages(context.Background(), five(t), dst, "2") },
+	} {
+		if err := run(); !errors.Is(err, ErrStructure) {
+			t.Errorf("%s: got %v, want ErrStructure", name, err)
+		}
+		if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+			t.Errorf("%s: left %v in the output folder", name, ents)
 		}
 	}
 }
