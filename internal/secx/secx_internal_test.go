@@ -529,6 +529,18 @@ func TestMailProblemsStateFacts(t *testing.T) {
 	if strings.Contains(txt, "no problems") || strings.Contains(txt, "on purpose") || !strings.Contains(txt, "null MX") {
 		t.Errorf("mail text: %q", txt)
 	}
+	// The facts are a plain list in the form of the records above them.
+	d := DNSCheck{Domain: "example.com", Problems: mailProblems(DNSCheck{Domain: "example.com"})}
+	want := "example.com\n" +
+		"  MX     -\n" +
+		"  SPF    -\n" +
+		"  DMARC  -\n" +
+		"  fact   no MX record at example.com\n" +
+		"  fact   no SPF record at example.com (no TXT record that starts with v=spf1)\n" +
+		"  fact   no DMARC record at _dmarc.example.com\n"
+	if got := d.MailText(); got != want {
+		t.Errorf("mail text:\n%s\nwant:\n%s", got, want)
+	}
 }
 
 func TestCheckDNSNullMX(t *testing.T) {

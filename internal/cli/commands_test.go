@@ -352,7 +352,7 @@ func TestDNSShowAndEmailCheckShapes(t *testing.T) {
 	if !strings.Contains(string(mail), `"problems":["no DMARC`) || strings.Contains(string(mail), `"a":`) {
 		t.Errorf("email check: %s", mail)
 	}
-	if txt := (emailCheckOut{res}).Text(); !strings.Contains(txt, "! no DMARC") || strings.Contains(txt, "192.0.2.1") {
+	if txt := (emailCheckOut{res}).Text(); !strings.Contains(txt, "\n  fact   no DMARC record at _dmarc.example.com\n") || strings.Contains(txt, "!") || strings.Contains(txt, "192.0.2.1") {
 		t.Errorf("email check text: %q", txt)
 	}
 	if txt := (dnsShowOut{res}).Text(); strings.Contains(txt, "no DMARC record") || !strings.Contains(txt, "192.0.2.1") {

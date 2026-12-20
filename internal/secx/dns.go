@@ -86,7 +86,7 @@ func (d DNSCheck) render(web, mail, problems bool) string {
 	}
 	if problems {
 		for _, p := range d.Problems {
-			fmt.Fprintf(&b, "  ! %s\n", out.SafeText(p))
+			fmt.Fprintf(&b, "  %-6s %s\n", "fact", out.SafeText(p))
 		}
 	}
 	return b.String()
