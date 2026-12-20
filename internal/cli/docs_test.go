@@ -134,13 +134,15 @@ func bulletWith(t *testing.T, body, needle string) string {
 
 // The README says where each network command connects, not only "the host
 // you name": http show follows redirects to other hosts, the DNS commands ask
-// a resolver, and domain list asks crt.sh.
+// a resolver, domain list asks crt.sh, and the two HTTP commands go through
+// the proxy the environment names.
 func TestReadmeSaysWhereTheNetworkGoes(t *testing.T) {
 	bullet := bulletWith(t, repoFile(t, "README.md"), "the host you name")
 	for _, want := range []string{
 		"`network http show` follows redirects to other hosts",
 		"`network dns show` and `network email check` ask your DNS resolver",
 		"`network domain list` asks crt.sh",
+		"`network http show` and `network domain list` use `HTTP_PROXY` or `HTTPS_PROXY` when set",
 	} {
 		if !strings.Contains(bullet, want) {
 			t.Errorf("the README bullet about the network does not say %q: %q", want, bullet)

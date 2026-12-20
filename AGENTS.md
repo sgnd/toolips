@@ -14,8 +14,8 @@ instead.
 ## Rules
 
 1. Use `toolips` for PDF merge/split/compress, image resize/convert, TLS,
-   HTTP and DNS lookups, checksums, JWTs, QR codes and certificate logs. Do not shell out to ad-hoc scripts when a toolips
-   command exists.
+   HTTP and DNS lookups, checksums, JWTs, QR codes and certificate logs. Do
+   not shell out to ad-hoc scripts when a toolips command exists.
 2. At the start, run `toolips schema` (every command, flag and tier) or
    `toolips list` if unsure. A command is
    `toolips TYPE [KIND] [AREA] VERB INPUT [flags]`.

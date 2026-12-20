@@ -50,6 +50,9 @@
 ## Output contract
 
 - Field names are only added, never renamed or removed, within contract 2.
+  The rule protects the fields of a command that stays. Before 1.0, a MINOR
+  release may remove or replace a whole command, and its fields go with it;
+  `meta.contract` stays 2.
 - The input of a command is in `data.<type>`, a list (`data.document`).
 - Success and failure share the same envelope shape (`ok`, `command`,
   `data`, `error`, `meta`).

@@ -40,12 +40,27 @@ func httpShow() *cobra.Command {
 		Long: `Show the status and the response headers of a URL, and each redirect on the
 way. It connects to the URL you name and follows up to 4 redirects, also to
 other hosts. A URL without a scheme gets https://; only http and https are
-fetched. The whole request has 15 seconds; at most 64 KiB of the body is
-read, then dropped.`,
+fetched.
+
+A redirect to a loopback, private, link-local, unique local or CGNAT address,
+or to the host and port of a proxy, is followed only when the first request
+was answered from such an address, as when you look at a local server.
+HTTP_PROXY and HTTPS_PROXY are used when set. Through a proxy, the first
+request counts as local only when the URL names such an address, and any
+other host name in a redirect is not checked: the proxy resolves it, not
+toolips.
+
+The whole request has 15 seconds. At most 64 KiB of response headers are
+read; more stops the request. At most 100 header values are shown, each up
+to 2048 bytes with a name of up to 256 bytes; a longer value or name is cut
+and marked. At most 64 KiB of the body is read, then dropped. A user name
+and password in the URL are sent, and not shown. A text that cannot be read
+as a URL is not shown at all.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			res, err := secx.ShowHTTP(args[0], nil)
-			if errors.Is(err, secx.ErrURL) {
+			showArgAs(args[0], secx.WithoutUserinfo(args[0]))
+			res, err := secx.ShowHTTP(args[0], 0)
+			if errors.Is(err, secx.ErrURL) || errors.Is(err, secx.ErrURLUnreadable) {
 				return out.Usage("%v", err)
 			}
 			if err != nil {
@@ -113,8 +128,8 @@ func dnsShow() *cobra.Command {
 	var timeout time.Duration
 	cmd := &cobra.Command{
 		Long: `Show the A, AAAA, MX, SPF and DMARC records of a domain. It asks the system's
-DNS resolver, or --server. To find problems in the mail records, use
-"toolips network email check".`,
+DNS resolver, or --server. To see which mail records are missing or
+published more than once, use "toolips network email check".`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := dnsLookup(cmd, args[0], server, timeout)
@@ -148,10 +163,11 @@ func emailCheck() *cobra.Command {
 	var server string
 	var timeout time.Duration
 	cmd := &cobra.Command{
-		Long: `Show the MX, SPF and DMARC records of a domain and flag mail problems: a
-missing MX, SPF or DMARC record, more than one SPF record, and a DMARC policy
-of p=none. It asks the system's DNS resolver, or --server. Findings are in
-data.problems; the command still succeeds when it finds some.`,
+		Long: `Show the MX, SPF and DMARC records of a domain, and state in data.problems
+which of them is missing, when there is more than one SPF record, and when
+the DMARC policy is p=none, with what the RFC says that asks for. It asks
+the system's DNS resolver, or --server. The command succeeds whatever it
+finds.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := dnsLookup(cmd, args[0], server, timeout)
@@ -171,7 +187,7 @@ func addDNSFlags(cmd *cobra.Command, server *string, timeout *time.Duration) {
 }
 
 // emailCheckOut is what `network email check` returns: the mail records and
-// the findings about them.
+// the facts stated about them.
 type emailCheckOut struct{ c secx.DNSCheck }
 
 func (d emailCheckOut) Text() string { return d.c.MailText() }

@@ -284,6 +284,49 @@ func TestHTTPShowCLI(t *testing.T) {
 	}
 }
 
+// A user name and password in the URL reach neither stdout nor stderr: not
+// in the data, the input echoed in it, the error or the hint.
+func TestHTTPShowHidesTheUserinfo(t *testing.T) {
+	const pw = "pw-7Hq2xZ"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	for _, c := range []struct {
+		url  string
+		exit int
+	}{
+		{"http://alice:" + pw + "@" + host + "/", 0},
+		{"http://alice:" + pw + "@127.0.0.1:" + closedPort(t) + "/", out.ExitUnreachable},
+		{"alice:" + pw + "@127.0.0.1:" + closedPort(t), out.ExitUnreachable},
+		{"ftp://alice:" + pw + "@" + host + "/", out.ExitInvalid},
+		{"http://alice:" + pw + "@exa mple.com/", out.ExitInvalid},
+		// A password with an unescaped /, ? or # makes a URL that cannot be
+		// read; no part of it is shown.
+		{"https://alice:" + pw + "/kV2m@" + host + "/", out.ExitInvalid},
+		{"https://alice:" + pw + "?kV2m@" + host + "/", out.ExitInvalid},
+		{"https://alice:" + pw + "#kV2m@" + host + "/", out.ExitInvalid},
+		{"alice:" + pw + "/kV2m@" + host, out.ExitInvalid},
+	} {
+		for _, format := range []string{"json", "text"} {
+			var stdout, stderr bytes.Buffer
+			old := out.P
+			out.P = &out.Printer{Format: format, Version: Version, Start: time.Now(), W: &stdout, Err: &stderr}
+			code := executeArgs([]string{"network", "http", "show", c.url, "-o", format})
+			out.P = old
+			if code != c.exit {
+				t.Errorf("%s, %s: exit %d, want %d", c.url, format, code, c.exit)
+			}
+			all := stdout.String() + stderr.String()
+			if strings.Contains(all, pw) || strings.Contains(all, "alice") || strings.Contains(all, "kV2m") {
+				t.Errorf("%s: the user or the password is shown: %s", format, all)
+			}
+			if format == "json" && c.exit != out.ExitInvalid && !strings.Contains(all, `"network":[`) {
+				t.Errorf("json: no input echoed: %s", all)
+			}
+		}
+	}
+}
+
 // The CT API answering with an error status is a far-side failure.
 func TestDomainListHTTPError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
@@ -309,7 +352,7 @@ func TestDNSShowAndEmailCheckShapes(t *testing.T) {
 	if !strings.Contains(string(mail), `"problems":["no DMARC`) || strings.Contains(string(mail), `"a":`) {
 		t.Errorf("email check: %s", mail)
 	}
-	if txt := (emailCheckOut{res}).Text(); !strings.Contains(txt, "! no DMARC") || strings.Contains(txt, "192.0.2.1") {
+	if txt := (emailCheckOut{res}).Text(); !strings.Contains(txt, "\n  fact   no DMARC record at _dmarc.example.com\n") || strings.Contains(txt, "!") || strings.Contains(txt, "192.0.2.1") {
 		t.Errorf("email check text: %q", txt)
 	}
 	if txt := (dnsShowOut{res}).Text(); strings.Contains(txt, "no DMARC record") || !strings.Contains(txt, "192.0.2.1") {

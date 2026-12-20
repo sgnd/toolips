@@ -44,6 +44,7 @@ func executeArgs(args []string) int {
 		}
 	}
 	invoked = args
+	shownArgs = nil
 	out.P.Version = Version
 	out.P.Start = time.Now()
 	if f, ok := outputFormat(os.Getenv("TOOLIPS_OUTPUT")); ok {
@@ -312,7 +313,7 @@ func withInput(cmd *cobra.Command, data any) any {
 	if _, ok := data.(out.Texter); !ok {
 		return data
 	}
-	return inputOut{field: field, inputs: args, data: data}
+	return inputOut{field: field, inputs: shownInputs(args), data: data}
 }
 
 func emit(cmd *cobra.Command, data any, soft *out.Error) {
