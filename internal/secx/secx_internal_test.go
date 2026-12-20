@@ -266,6 +266,49 @@ func TestCheckDNS(t *testing.T) {
 	}
 }
 
+// Each finding of `network email check` says which record exists, what it
+// says or what is missing; none says what could happen to the domain's mail.
+func TestMailProblemsStateFacts(t *testing.T) {
+	cases := []struct {
+		name string
+		d    DNSCheck
+		want []string
+	}{
+		{"nothing published", DNSCheck{Domain: "example.com"}, []string{
+			"no MX record at example.com",
+			"no SPF record at example.com (no TXT record that starts with v=spf1)",
+			"no DMARC record at _dmarc.example.com",
+		}},
+		{"two SPF records and p=none", DNSCheck{
+			Domain: "example.com", MX: []MXHost{{Host: "mx.example.com", Pref: 10}},
+			SPF: []string{"v=spf1 a -all", "v=spf1 mx -all"}, DMARC: "v=DMARC1; p = none",
+		}, []string{
+			"2 SPF records at example.com; RFC 7208 allows one, and an SPF check of the domain gives permerror",
+			"the DMARC policy is p=none: the domain asks receivers for no specific action on mail that fails DMARC (RFC 7489, 6.3)",
+		}},
+		{"p=reject with sp=none", DNSCheck{
+			Domain: "example.com", MX: []MXHost{{Host: "mx.example.com", Pref: 10}},
+			SPF: []string{"v=spf1 mx -all"}, DMARC: "v=DMARC1; p=reject; sp=none",
+		}, []string{}},
+		{"one of each", DNSCheck{
+			Domain: "example.com", MX: []MXHost{{Host: "mx.example.com", Pref: 10}},
+			SPF: []string{"v=spf1 mx -all"}, DMARC: "v=DMARC1; p=reject",
+		}, []string{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := mailProblems(c.d)
+			if strings.Join(got, "\n") != strings.Join(c.want, "\n") {
+				t.Errorf("mailProblems = %q, want %q", got, c.want)
+			}
+		})
+	}
+	txt := DNSCheck{Domain: "example.com", MX: []MXHost{{Pref: 0}}}.MailText()
+	if strings.Contains(txt, "no problems") || strings.Contains(txt, "on purpose") || !strings.Contains(txt, "null MX") {
+		t.Errorf("mail text: %q", txt)
+	}
+}
+
 func TestCheckDNSNullMX(t *testing.T) {
 	r := fakeResolver{
 		ips: []net.IPAddr{{IP: net.ParseIP("192.0.2.1")}},

@@ -19,7 +19,8 @@ type Resolver interface {
 	LookupTXT(ctx context.Context, name string) ([]string, error)
 }
 
-// DNSCheck is what a domain publishes for web and mail, and what looks wrong.
+// DNSCheck is what a domain publishes for web and mail, and which mail
+// records are missing or published more than once.
 type DNSCheck struct {
 	Domain   string   `json:"domain"`
 	A        []string `json:"a"`
@@ -43,8 +44,8 @@ func (d DNSCheck) Text() string { return d.render(true, true, true) }
 // RecordsText shows the records only: what `network dns show` prints.
 func (d DNSCheck) RecordsText() string { return d.render(true, true, false) }
 
-// MailText shows the mail records and the findings about them: what
-// `network email check` prints.
+// MailText shows the mail records and the facts mailProblems states about
+// them: what `network email check` prints.
 func (d DNSCheck) MailText() string { return d.render(false, true, true) }
 
 func (d DNSCheck) render(web, mail, problems bool) string {
@@ -70,7 +71,7 @@ func (d DNSCheck) render(web, mail, problems bool) string {
 		var mx []string
 		for _, m := range d.MX {
 			if m.Host == "" {
-				mx = append(mx, fmt.Sprintf("%d . (null MX: accepts no mail, on purpose)", m.Pref))
+				mx = append(mx, fmt.Sprintf("%d . (null MX: the domain publishes that it accepts no mail, RFC 7505)", m.Pref))
 				continue
 			}
 			mx = append(mx, fmt.Sprintf("%d %s", m.Pref, m.Host))
@@ -84,9 +85,6 @@ func (d DNSCheck) render(web, mail, problems bool) string {
 		line("DMARC", dmarc)
 	}
 	if problems {
-		if len(d.Problems) == 0 {
-			b.WriteString("  no problems found\n")
-		}
 		for _, p := range d.Problems {
 			fmt.Fprintf(&b, "  ! %s\n", out.SafeText(p))
 		}
@@ -155,26 +153,40 @@ func CheckDNS(domain string, r Resolver, timeout time.Duration) DNSCheck {
 	return res
 }
 
-// mailProblems are the findings about how a domain handles mail: MX, SPF
-// and DMARC. Facts about web addresses are for `network dns show`.
+// mailProblems states facts about the mail records of a domain: which of
+// MX, SPF and DMARC is missing, more than one SPF record, and a DMARC policy
+// of p=none with what the RFC says it asks for. Facts about web addresses
+// are for `network dns show`.
 func mailProblems(d DNSCheck) []string {
 	p := []string{}
 	if len(d.MX) == 0 {
-		p = append(p, "no MX record: the domain cannot receive mail")
+		p = append(p, "no MX record at "+d.Domain)
 	}
 	switch {
 	case len(d.SPF) == 0:
-		p = append(p, "no SPF record: anyone can send mail as this domain")
+		p = append(p, "no SPF record at "+d.Domain+" (no TXT record that starts with v=spf1)")
 	case len(d.SPF) > 1:
-		p = append(p, fmt.Sprintf("%d SPF records: receivers treat more than one as an error", len(d.SPF)))
+		p = append(p, fmt.Sprintf("%d SPF records at %s; RFC 7208 allows one, and an SPF check of the domain gives permerror", len(d.SPF), d.Domain))
 	}
 	switch {
 	case d.DMARC == "":
 		p = append(p, "no DMARC record at _dmarc."+d.Domain)
-	case strings.Contains(strings.ReplaceAll(strings.ToLower(d.DMARC), " ", ""), "p=none"):
-		p = append(p, "DMARC policy is p=none: forged mail is reported but still delivered")
+	case dmarcTag(d.DMARC, "p") == "none":
+		p = append(p, "the DMARC policy is p=none: the domain asks receivers for no specific action on mail that fails DMARC (RFC 7489, 6.3)")
 	}
 	return p
+}
+
+// dmarcTag is the value of tag name in a DMARC record, lower case and
+// without spaces, or "" when the record has no such tag.
+func dmarcTag(record, name string) string {
+	for _, part := range strings.Split(record, ";") {
+		k, v, ok := strings.Cut(part, "=")
+		if ok && strings.EqualFold(strings.TrimSpace(k), name) {
+			return strings.ToLower(strings.TrimSpace(v))
+		}
+	}
+	return ""
 }
 
 func isNotFound(err error) bool {

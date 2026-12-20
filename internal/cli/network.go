@@ -121,8 +121,8 @@ func dnsShow() *cobra.Command {
 	var timeout time.Duration
 	cmd := &cobra.Command{
 		Long: `Show the A, AAAA, MX, SPF and DMARC records of a domain. It asks the system's
-DNS resolver, or --server. To find problems in the mail records, use
-"toolips network email check".`,
+DNS resolver, or --server. To see which mail records are missing or
+published more than once, use "toolips network email check".`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := dnsLookup(cmd, args[0], server, timeout)
@@ -156,10 +156,11 @@ func emailCheck() *cobra.Command {
 	var server string
 	var timeout time.Duration
 	cmd := &cobra.Command{
-		Long: `Show the MX, SPF and DMARC records of a domain and flag mail problems: a
-missing MX, SPF or DMARC record, more than one SPF record, and a DMARC policy
-of p=none. It asks the system's DNS resolver, or --server. Findings are in
-data.problems; the command still succeeds when it finds some.`,
+		Long: `Show the MX, SPF and DMARC records of a domain, and state in data.problems
+which of them is missing, when there is more than one SPF record, and when
+the DMARC policy is p=none, with what the RFC says that asks for. It asks
+the system's DNS resolver, or --server. The command succeeds whatever it
+finds.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := dnsLookup(cmd, args[0], server, timeout)
@@ -179,7 +180,7 @@ func addDNSFlags(cmd *cobra.Command, server *string, timeout *time.Duration) {
 }
 
 // emailCheckOut is what `network email check` returns: the mail records and
-// the findings about them.
+// the facts stated about them.
 type emailCheckOut struct{ c secx.DNSCheck }
 
 func (d emailCheckOut) Text() string { return d.c.MailText() }
