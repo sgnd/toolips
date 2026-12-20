@@ -191,8 +191,8 @@ func literalAddr(host string) (netip.Addr, bool) {
 	}
 	var v uint64
 	for i, p := range parts {
-		n, err := strconv.ParseUint(p, 0, 32)
-		if err != nil {
+		n, ok := inetPart(p)
+		if !ok {
 			return netip.Addr{}, false
 		}
 		if i < len(parts)-1 {
@@ -209,6 +209,22 @@ func literalAddr(host string) (netip.Addr, bool) {
 		v |= n
 	}
 	return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}), true
+}
+
+// inetPart is the number one part of an IPv4 address names, read as
+// inet_aton reads it: hexadecimal after 0x or 0X, octal after a 0, decimal
+// otherwise, digits only.
+func inetPart(p string) (uint64, bool) {
+	base, digits := 10, p
+	switch {
+	case len(p) > 2 && (p[:2] == "0x" || p[:2] == "0X"):
+		base, digits = 16, p[2:]
+	case len(p) > 1 && p[0] == '0':
+		base, digits = 8, p[1:]
+	}
+	// With a base given, ParseUint takes no sign, no prefix and no _.
+	n, err := strconv.ParseUint(digits, base, 32)
+	return n, err == nil
 }
 
 // dialAllowed says whether ShowHTTP may connect to a. Before the first
