@@ -278,6 +278,37 @@ func TestShowHTTPCutsLongHeaderValues(t *testing.T) {
 	}
 }
 
+// A header name is shown up to 256 bytes; a longer one is cut, and both the
+// text and the JSON say so.
+func TestShowHTTPCutsLongHeaderNames(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-"+strings.Repeat("n", 1000), "long")
+		w.Header().Set("X-"+strings.Repeat("e", 254), "edge")
+	}))
+	defer srv.Close()
+	res, err := secx.ShowHTTP(srv.URL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]secx.HTTPHeader{}
+	for _, h := range res.Headers {
+		got[h.Value] = h
+	}
+	if h := got["long"]; h.Name != "X-N"+strings.Repeat("n", 253) || !h.NameCut || h.Cut {
+		t.Errorf("long name: %d bytes, name cut %v, value cut %v; want 256, cut, value not cut", len(h.Name), h.NameCut, h.Cut)
+	}
+	if h := got["edge"]; len(h.Name) != 256 || h.NameCut {
+		t.Errorf("256-byte name: %d bytes, cut %v; want 256, not cut", len(h.Name), h.NameCut)
+	}
+	if !strings.Contains(res.Text(), "X-N"+strings.Repeat("n", 253)+" (cut at 256 bytes): long\n") {
+		t.Error("the text does not mark the cut name")
+	}
+	body, _ := json.Marshal(res)
+	if n := strings.Count(string(body), `"name_cut":true`); n != 1 || strings.Count(string(body), `"name_cut"`) != 1 {
+		t.Errorf("the JSON marks %d names as cut, want only the long one", n)
+	}
+}
+
 // A URL's user name and password are used for the request and shown
 // nowhere: not in the URL, not in a redirect, not in an error.
 func TestShowHTTPHidesTheUserinfo(t *testing.T) {

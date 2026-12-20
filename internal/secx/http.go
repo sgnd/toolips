@@ -30,6 +30,7 @@ const (
 	maxHeaderBytes = 64 << 10         // bytes of response headers read; more stops the request
 	maxHeaders     = 100              // header values shown; the rest are counted
 	maxHeaderValue = 2048             // bytes of one header value shown; the rest is cut
+	maxHeaderName  = 256              // bytes of one header name shown; the rest is cut
 )
 
 // ErrURL means the URL given is not one ShowHTTP fetches: it must be http
@@ -64,6 +65,8 @@ type HTTPHeader struct {
 	Value string `json:"value"`
 	// Cut means Value holds only the first maxHeaderValue bytes.
 	Cut bool `json:"cut,omitempty"`
+	// NameCut means Name holds only the first maxHeaderName bytes.
+	NameCut bool `json:"name_cut,omitempty"`
 }
 
 func (h HTTPResponse) Text() string {
@@ -74,16 +77,20 @@ func (h HTTPResponse) Text() string {
 	}
 	fmt.Fprintf(&b, "  %-8s %d %s\n", "status", h.Status, http.StatusText(h.Status))
 	for _, hd := range h.Headers {
-		cut := ""
-		if hd.Cut {
-			cut = fmt.Sprintf(" (cut at %d bytes)", maxHeaderValue)
-		}
-		fmt.Fprintf(&b, "  %-8s %s: %s%s\n", "header", out.SafeText(hd.Name), out.SafeText(hd.Value), cut)
+		fmt.Fprintf(&b, "  %-8s %s%s: %s%s\n", "header", out.SafeText(hd.Name), cutMark(hd.NameCut, maxHeaderName), out.SafeText(hd.Value), cutMark(hd.Cut, maxHeaderValue))
 	}
 	if h.HeadersNotShown > 0 {
 		fmt.Fprintf(&b, "  %d more headers not shown (at most %d are)\n", h.HeadersNotShown, maxHeaders)
 	}
 	return b.String()
+}
+
+// cutMark is the mark after a text cut at n bytes, or "" when cut is false.
+func cutMark(cut bool, n int) string {
+	if !cut {
+		return ""
+	}
+	return fmt.Sprintf(" (cut at %d bytes)", n)
 }
 
 // leadingScheme matches a scheme at the start of a URL (RFC 3986, 3.1).
@@ -386,8 +393,8 @@ func ShowHTTP(rawURL string, timeout time.Duration) (HTTPResponse, error) {
 
 // shownHeaders lists the header values of h sorted by name, a header sent
 // twice in the order the server sent it. It keeps the first maxHeaders
-// values, cuts each to maxHeaderValue bytes, and counts the values it left
-// out.
+// values, cuts each name to maxHeaderName bytes and each value to
+// maxHeaderValue bytes, and counts the values it left out.
 func shownHeaders(h http.Header) ([]HTTPHeader, int) {
 	names := make([]string, 0, len(h))
 	for name := range h {
@@ -402,20 +409,21 @@ func shownHeaders(h http.Header) ([]HTTPHeader, int) {
 				left++
 				continue
 			}
-			v, cut := cutValue(v)
-			shown = append(shown, HTTPHeader{Name: name, Value: out.SafeText(v), Cut: cut})
+			n, nameCut := cutText(name, maxHeaderName)
+			v, cut := cutText(v, maxHeaderValue)
+			shown = append(shown, HTTPHeader{Name: n, Value: out.SafeText(v), Cut: cut, NameCut: nameCut})
 		}
 	}
 	return shown, left
 }
 
-// cutValue is v up to maxHeaderValue bytes, cut where a UTF-8 character
-// starts, and whether it was cut.
-func cutValue(v string) (string, bool) {
-	if len(v) <= maxHeaderValue {
+// cutText is v up to limit bytes, cut where a UTF-8 character starts, and
+// whether it was cut.
+func cutText(v string, limit int) (string, bool) {
+	if len(v) <= limit {
 		return v, false
 	}
-	n := maxHeaderValue
+	n := limit
 	for n > 0 && !utf8.RuneStart(v[n]) {
 		n--
 	}

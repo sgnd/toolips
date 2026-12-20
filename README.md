@@ -94,7 +94,7 @@ use [AGENTS.md](AGENTS.md).
 | `image merge` | Put images into one PDF |
 | `image qr create` | A QR code PNG from a text or URL (pure Go; `--level`, `--scale`; image at most 8192 pixels a side) |
 | `network tls check` | Expiry, chain, protocol |
-| `network http show` | Status, redirects and response headers of a URL (follows up to 4 redirects, also to other hosts; reads at most 64 KiB of headers and shows at most 100 values of up to 2048 bytes each; a user name and password in the URL are not shown) |
+| `network http show` | Status, redirects and response headers of a URL (follows up to 4 redirects, also to other hosts; reads at most 64 KiB of headers and shows at most 100 values of up to 2048 bytes each, with names of up to 256 bytes; a user name and password in the URL are not shown) |
 | `network domain list` | Certificate transparency (crt.sh) |
 | `network dns show` | A, AAAA, MX, SPF and DMARC records |
 | `network email check` | MX, SPF and DMARC records, and which are missing, more than one SPF record, or a DMARC policy of p=none |
