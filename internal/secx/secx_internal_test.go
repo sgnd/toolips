@@ -318,6 +318,145 @@ func TestRedirectGuardThroughAProxy(t *testing.T) {
 	}
 }
 
+// notLocal is the proxy setting of ShowHTTP as Go reads it from the
+// environment: every request goes to proxy, except one to localhost or a
+// loopback address, which goes direct.
+func notLocal(proxy *url.URL) func(*http.Request) (*url.URL, error) {
+	return func(req *http.Request) (*url.URL, error) {
+		h := req.URL.Hostname()
+		if a, err := netip.ParseAddr(h); h == "localhost" || (err == nil && a.IsLoopback()) {
+			return nil, nil
+		}
+		return proxy, nil
+	}
+}
+
+// A redirect from a public start to the host and port of a proxy in use is
+// refused, also when the proxy is named by a name and the redirect names it
+// the same way; from an internal start it is followed.
+func TestRedirectGuardRefusesTheProxyAddress(t *testing.T) {
+	redirects := map[string]string{}
+	proxy := proxyServer(t, redirects)
+	_, port, _ := net.SplitHostPort(proxy.Host)
+	redirects["public.example"] = "http://localhost:" + port + "/"
+	redirects["public-tls.example"] = "https://localhost:" + port + "/"
+	redirects["10.0.0.5"] = "http://localhost:" + port + "/"
+	byName := &url.URL{Scheme: "http", Host: "localhost:" + port}
+	for _, c := range []struct {
+		name, start string
+		followed    bool
+	}{
+		{"a public start, redirect to the proxy by its name", "http://public.example/", false},
+		{"a public start, redirect to the proxy over https", "http://public-tls.example/", false},
+		{"a start at an internal address literal, redirect to the proxy", "http://10.0.0.5/", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := &redirectGuard{proxy: notLocal(byName)}
+			client := httpClient(5*time.Second, g, &HTTPResponse{})
+			defer client.CloseIdleConnections()
+			resp, err := fetch(t, client, g, c.start)
+			if c.followed && (err != nil || resp.StatusCode != 200) {
+				t.Errorf("err %v; want the redirect followed", err)
+			}
+			if !c.followed && !errors.Is(err, errRedirectToProxy) {
+				t.Errorf("err %v; want errRedirectToProxy", err)
+			}
+		})
+	}
+}
+
+// A connection counts as one to a proxy only while the request it is for
+// goes through a proxy. After a redirect from a public start, a request that
+// goes direct to the host and port of the proxy is checked as any other.
+func TestRedirectGuardChecksADirectDialToTheProxyAddress(t *testing.T) {
+	proxy := proxyServer(t, map[string]string{})
+	_, port, _ := net.SplitHostPort(proxy.Host)
+	g := &redirectGuard{proxy: notLocal(&url.URL{Scheme: "http", Host: "localhost:" + port})}
+	tr := httpTransport(g)
+	defer tr.CloseIdleConnections()
+	dial := func(target string) error {
+		t.Helper()
+		if _, err := tr.Proxy(&http.Request{URL: &url.URL{Scheme: "http", Host: target}}); err != nil {
+			t.Fatal(err)
+		}
+		conn, err := tr.DialContext(context.Background(), "tcp", "localhost:"+port)
+		if err == nil {
+			_ = conn.Close()
+		}
+		return err
+	}
+	if err := dial("public.example"); err != nil {
+		t.Fatalf("the first request, through the proxy: %v", err)
+	}
+	g.redirected = true
+	if err := dial("other.example"); err != nil {
+		t.Errorf("a request through the proxy after a redirect: %v; want the proxy dialled", err)
+	}
+	if err := dial("localhost:" + port); !errors.Is(err, errRedirectInside) {
+		t.Errorf("a direct request to the proxy's host and port after a redirect: %v; want errRedirectInside", err)
+	}
+}
+
+// The host and port of a proxy are refused in each spelling that reaches
+// the same place: any case, a dot at the end, the port of the scheme left
+// out, zeros in front of the port, an address literal in another form, a
+// name that is not plain ASCII on the proxy's port. The proxy a redirect
+// target goes through counts too, also when it was not used before.
+func TestRedirectGuardRefusesEachSpellingOfTheProxy(t *testing.T) {
+	cases := []struct {
+		name, used, via, target string // used: a proxy used before; via: the proxy the target goes through
+		refused                 bool
+	}{
+		{"the same text", "http://proxy.example:3128", "", "http://proxy.example:3128/", true},
+		{"upper case", "http://proxy.example:3128", "", "http://PROXY.Example:3128/", true},
+		{"a dot at the end", "http://proxy.example:3128", "", "http://proxy.example.:3128/", true},
+		{"the port of the scheme", "http://proxy.example", "", "http://proxy.example:80/", true},
+		{"the port of the scheme left out", "http://proxy.example:443", "", "https://proxy.example/", true},
+		{"zeros in front of the port", "http://proxy.example:3128", "", "http://proxy.example:03128/", true},
+		{"a SOCKS proxy on its default port", "socks5://proxy.example", "", "http://proxy.example:1080/", true},
+		{"an IPv6 literal in another form", "http://[2001:db8::1]:3128", "", "http://[2001:DB8:0::1]:3128/", true},
+		{"an IPv4 literal in another form", "http://192.0.2.1:3128", "", "http://3221225985:3128/", true},
+		{"an IPv4-mapped literal", "http://192.0.2.1:3128", "", "http://[::ffff:192.0.2.1]:3128/", true},
+		{"a name not in ASCII on the proxy's port", "http://proxy.example:3128", "", "http://ｐｒｏｘｙ.example:3128/", true},
+		{"the proxy the target goes through, not used before", "", "http://proxy.example:8080", "http://proxy.example:8080/", true},
+		{"another port of the proxy's host", "http://proxy.example:3128", "", "http://proxy.example:3129/", false},
+		{"another host on the proxy's port", "http://proxy.example:3128", "", "http://www.example:3128/", false},
+		{"a name not in ASCII on another port", "http://proxy.example:3128", "", "http://ｐｒｏｘｙ.example:3129/", false},
+		{"no proxy", "", "", "http://proxy.example:3128/", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			g := &redirectGuard{}
+			if c.used != "" {
+				used, _ := url.Parse(c.used)
+				g.proxy = http.ProxyURL(used)
+				if _, err := g.proxyFor(&http.Request{URL: &url.URL{Scheme: "https", Host: "start.example"}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			via, _ := url.Parse(c.via)
+			g.proxy = func(*http.Request) (*url.URL, error) {
+				if c.via == "" {
+					return nil, nil
+				}
+				return via, nil
+			}
+			target, err := url.Parse(c.target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = g.redirectTo(target)
+			if c.refused != errors.Is(err, errRedirectToProxy) {
+				t.Errorf("redirectTo(%s) = %v; want refused %v", c.target, err, c.refused)
+			}
+			g = &redirectGuard{startInternal: true, proxies: g.proxies, proxy: g.proxy}
+			if err := g.redirectTo(target); err != nil {
+				t.Errorf("redirectTo(%s) from an internal start = %v; want it followed", c.target, err)
+			}
+		})
+	}
+}
+
 // A redirect to an address literal is checked before it is followed.
 func TestRedirectGuardChecksTheRedirectTarget(t *testing.T) {
 	g := &redirectGuard{}
