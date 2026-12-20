@@ -11,15 +11,19 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sgnd/toolips/internal/out"
 )
 
 // The limits of ShowHTTP.
 const (
-	httpTimeout  = 15 * time.Second // the whole request, redirects and body included
-	maxRedirects = 4                // the fifth redirect stops the request
-	maxBodyRead  = 64 << 10         // bytes of the body read, then dropped
+	httpTimeout    = 15 * time.Second // the whole request, redirects and body included
+	maxRedirects   = 4                // the fifth redirect stops the request
+	maxBodyRead    = 64 << 10         // bytes of the body read, then dropped
+	maxHeaderBytes = 64 << 10         // bytes of response headers read; more stops the request
+	maxHeaders     = 100              // header values shown; the rest are counted
+	maxHeaderValue = 2048             // bytes of one header value shown; the rest is cut
 )
 
 // ErrURL means the URL given is not one ShowHTTP fetches: it must be http
@@ -33,6 +37,8 @@ type HTTPResponse struct {
 	Redirects []HTTPRedirect `json:"redirects"`
 	Status    int            `json:"status"`
 	Headers   []HTTPHeader   `json:"headers"`
+	// HeadersNotShown counts the header values after the first maxHeaders.
+	HeadersNotShown int `json:"headers_not_shown,omitempty"`
 }
 
 // HTTPRedirect is one redirect: its status and the URL it points to.
@@ -46,6 +52,8 @@ type HTTPRedirect struct {
 type HTTPHeader struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+	// Cut means Value holds only the first maxHeaderValue bytes.
+	Cut bool `json:"cut,omitempty"`
 }
 
 func (h HTTPResponse) Text() string {
@@ -56,7 +64,14 @@ func (h HTTPResponse) Text() string {
 	}
 	fmt.Fprintf(&b, "  %-8s %d %s\n", "status", h.Status, http.StatusText(h.Status))
 	for _, hd := range h.Headers {
-		fmt.Fprintf(&b, "  %-8s %s: %s\n", "header", out.SafeText(hd.Name), out.SafeText(hd.Value))
+		cut := ""
+		if hd.Cut {
+			cut = fmt.Sprintf(" (cut at %d bytes)", maxHeaderValue)
+		}
+		fmt.Fprintf(&b, "  %-8s %s: %s%s\n", "header", out.SafeText(hd.Name), out.SafeText(hd.Value), cut)
+	}
+	if h.HeadersNotShown > 0 {
+		fmt.Fprintf(&b, "  %d more headers not shown (at most %d are)\n", h.HeadersNotShown, maxHeaders)
 	}
 	return b.String()
 }
@@ -86,11 +101,12 @@ func HTTPURL(raw string) (string, error) {
 func httpTransport() *http.Transport {
 	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	return &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           d.DialContext,
-		ForceAttemptHTTP2:     true,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: time.Second,
+		MaxResponseHeaderBytes: maxHeaderBytes,
+		Proxy:                  http.ProxyFromEnvironment,
+		DialContext:            d.DialContext,
+		ForceAttemptHTTP2:      true,
+		TLSHandshakeTimeout:    10 * time.Second,
+		ExpectContinueTimeout:  time.Second,
 	}
 }
 
@@ -130,15 +146,44 @@ func ShowHTTP(rawURL string, timeout time.Duration) (HTTPResponse, error) {
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBodyRead))
 
 	res.Status = resp.StatusCode
-	names := make([]string, 0, len(resp.Header))
-	for name := range resp.Header {
+	res.Headers, res.HeadersNotShown = shownHeaders(resp.Header)
+	return res, nil
+}
+
+// shownHeaders lists the header values of h sorted by name, a header sent
+// twice in the order the server sent it. It keeps the first maxHeaders
+// values, cuts each to maxHeaderValue bytes, and counts the values it left
+// out.
+func shownHeaders(h http.Header) ([]HTTPHeader, int) {
+	names := make([]string, 0, len(h))
+	for name := range h {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	shown := []HTTPHeader{}
+	left := 0
 	for _, name := range names {
-		for _, v := range resp.Header[name] {
-			res.Headers = append(res.Headers, HTTPHeader{Name: name, Value: out.SafeText(v)})
+		for _, v := range h[name] {
+			if len(shown) == maxHeaders {
+				left++
+				continue
+			}
+			v, cut := cutValue(v)
+			shown = append(shown, HTTPHeader{Name: name, Value: out.SafeText(v), Cut: cut})
 		}
 	}
-	return res, nil
+	return shown, left
+}
+
+// cutValue is v up to maxHeaderValue bytes, cut where a UTF-8 character
+// starts, and whether it was cut.
+func cutValue(v string) (string, bool) {
+	if len(v) <= maxHeaderValue {
+		return v, false
+	}
+	n := maxHeaderValue
+	for n > 0 && !utf8.RuneStart(v[n]) {
+		n--
+	}
+	return v[:n], true
 }

@@ -7,8 +7,10 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"math/big"
 	"net"
 	"net/http"
@@ -200,6 +202,79 @@ func TestShowHTTPReadsALimitedBody(t *testing.T) {
 	}
 	if d := time.Since(start); d > 5*time.Second {
 		t.Errorf("an endless body took %v; the read is not limited", d)
+	}
+}
+
+// headerServer answers with n headers X-H-000, X-H-001, ... whose values are
+// size bytes long.
+func headerServer(t *testing.T, n, size int) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for i := range n {
+			w.Header().Set(fmt.Sprintf("X-H-%03d", i), strings.Repeat("v", size))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// The response headers are read up to 64 KiB in all.
+func TestShowHTTPReadsAtMost64KiBOfHeaders(t *testing.T) {
+	if _, err := secx.ShowHTTP(headerServer(t, 28, 2000).URL, 0); err != nil {
+		t.Errorf("56,000 bytes of headers: %v, want them read", err)
+	}
+	if _, err := secx.ShowHTTP(headerServer(t, 36, 2000).URL, 0); err == nil {
+		t.Error("72,000 bytes of headers were read, want the request stopped")
+	}
+}
+
+// At most 100 header values are shown; the result says how many were left
+// out.
+func TestShowHTTPShowsAtMost100Headers(t *testing.T) {
+	res, err := secx.ShowHTTP(headerServer(t, 150, 8).URL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Headers) != 100 || res.HeadersNotShown < 50 {
+		t.Errorf("%d headers shown, %d not shown; want 100 and at least 50", len(res.Headers), res.HeadersNotShown)
+	}
+	if !strings.Contains(res.Text(), fmt.Sprintf("%d more headers not shown", res.HeadersNotShown)) {
+		t.Errorf("the text does not say how many headers were left out (%d lines)", strings.Count(res.Text(), "\n"))
+	}
+	res, err = secx.ShowHTTP(headerServer(t, 3, 8).URL, 0)
+	if err != nil || res.HeadersNotShown != 0 || strings.Contains(res.Text(), "not shown") {
+		t.Errorf("a few headers: %d not shown, err %v, text %q", res.HeadersNotShown, err, res.Text())
+	}
+}
+
+// A header value is shown up to 2048 bytes; a longer one is cut, and both
+// the text and the JSON say so.
+func TestShowHTTPCutsLongHeaderValues(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Long", strings.Repeat("a", 3000))
+		w.Header().Set("X-Edge", strings.Repeat("b", 2048))
+	}))
+	defer srv.Close()
+	res, err := secx.ShowHTTP(srv.URL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]secx.HTTPHeader{}
+	for _, h := range res.Headers {
+		got[h.Name] = h
+	}
+	if h := got["X-Long"]; h.Value != strings.Repeat("a", 2048) || !h.Cut {
+		t.Errorf("X-Long: %d bytes, cut %v; want 2048 and cut", len(h.Value), h.Cut)
+	}
+	if h := got["X-Edge"]; len(h.Value) != 2048 || h.Cut {
+		t.Errorf("X-Edge: %d bytes, cut %v; want 2048, not cut", len(h.Value), h.Cut)
+	}
+	if !strings.Contains(res.Text(), "(cut at 2048 bytes)") {
+		t.Error("the text does not mark the cut value")
+	}
+	body, _ := json.Marshal(res)
+	if n := strings.Count(string(body), `"cut":true`); n != 1 || strings.Count(string(body), `"cut"`) != 1 {
+		t.Errorf("the JSON marks %d values as cut, want only X-Long", n)
 	}
 }
 
