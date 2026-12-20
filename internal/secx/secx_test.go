@@ -278,6 +278,79 @@ func TestShowHTTPCutsLongHeaderValues(t *testing.T) {
 	}
 }
 
+// A URL's user name and password are used for the request and shown
+// nowhere: not in the URL, not in a redirect, not in an error.
+func TestShowHTTPHidesTheUserinfo(t *testing.T) {
+	const pw = "pw-7Hq2xZ"
+	var gotUser string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/start" {
+			gotUser, _, _ = r.BasicAuth()
+			http.Redirect(w, r, "http://bob:"+pw+"@"+r.Host+"/end", http.StatusFound)
+		}
+	}))
+	defer srv.Close()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	res, err := secx.ShowHTTP("http://alice:"+pw+"@"+host+"/start", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotUser != "alice" {
+		t.Errorf("the server got user %q, want the credentials sent", gotUser)
+	}
+	if res.URL != srv.URL+"/start" || len(res.Redirects) != 1 || res.Redirects[0].Location != srv.URL+"/end" {
+		t.Errorf("url %q, redirects %+v; want both without user and password", res.URL, res.Redirects)
+	}
+	body, _ := json.Marshal(res)
+	for _, s := range []string{string(body), res.Text()} {
+		if strings.Contains(s, pw) || strings.Contains(s, "alice") || strings.Contains(s, "bob") {
+			t.Errorf("the result shows the user or the password: %s", s)
+		}
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := ln.Addr().String()
+	_ = ln.Close()
+	for _, raw := range []string{
+		"http://alice:" + pw + "@" + closed + "/",     // the request fails
+		"http://alice:" + pw + "@exa mple.com/",       // the URL does not parse
+		"alice:" + pw + "@" + closed,                  // no scheme
+		"ftp://alice:" + pw + "@example.com/",         // another scheme
+		"http://alice:" + pw + "@" + host + "/%zz/x?", // a bad escape
+	} {
+		res, err := secx.ShowHTTP(raw, 2*time.Second)
+		if err == nil {
+			t.Errorf("%s: no error", res.URL)
+			continue
+		}
+		for _, s := range []string{err.Error(), res.URL} {
+			if strings.Contains(s, pw) || strings.Contains(s, "alice") {
+				t.Errorf("shown: %q", s)
+			}
+		}
+	}
+}
+
+func TestWithoutUserinfo(t *testing.T) {
+	cases := map[string]string{
+		"https://u:p@example.com/a@b?c=d@e": "https://example.com/a@b?c=d@e",
+		"https://u@example.com":             "https://example.com",
+		"u:p@example.com:8443/x":            "example.com:8443/x",
+		"https://u:p@q@example.com#f@g":     "https://example.com#f@g",
+		"https://example.com/a@b":           "https://example.com/a@b",
+		"example.com?x=a@b":                 "example.com?x=a@b",
+		"":                                  "",
+	}
+	for in, want := range cases {
+		if got := secx.WithoutUserinfo(in); got != want {
+			t.Errorf("WithoutUserinfo(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestCTSearch(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("output") != "json" {

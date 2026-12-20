@@ -44,6 +44,7 @@ fetched. The whole request has 15 seconds; at most 64 KiB of the body is
 read, then dropped.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			showArgAs(args[0], secx.WithoutUserinfo(args[0]))
 			res, err := secx.ShowHTTP(args[0], 0)
 			if errors.Is(err, secx.ErrURL) {
 				return out.Usage("%v", err)

@@ -81,12 +81,41 @@ func outTarget(cmd *cobra.Command) (to, toDir string) {
 // exact command to run next.
 var invoked []string
 
+// shownArgs maps an argument of this run to the form the output shows, such
+// as a URL without its user name and password. showArgAs fills it.
+var shownArgs map[string]string
+
+// showArgAs makes the output show the argument arg as shown: in the input
+// echoed in the data and in the command a hint names.
+func showArgAs(arg, shown string) {
+	if arg == shown {
+		return
+	}
+	if shownArgs == nil {
+		shownArgs = map[string]string{}
+	}
+	shownArgs[arg] = shown
+	out.P.Retry = rerun()
+}
+
+// shownInputs is args as the output shows them (see showArgAs).
+func shownInputs(args []string) []string {
+	shown := make([]string, len(args))
+	for i, a := range args {
+		if s, ok := shownArgs[a]; ok {
+			a = s
+		}
+		shown[i] = a
+	}
+	return shown
+}
+
 // rerun returns the command of this run with extra flags added, as a hint
 // sentence's command: `toolips image compress a.png --to b.png --overwrite`.
 // --dry-run is left out, because the next step is the real run.
 func rerun(extra ...string) string {
 	parts := []string{"toolips"}
-	for _, a := range invoked {
+	for _, a := range shownInputs(invoked) {
 		if a != "--dry-run" && !strings.HasPrefix(a, "--dry-run=") {
 			parts = append(parts, shellQuote(a))
 		}

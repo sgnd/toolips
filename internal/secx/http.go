@@ -88,12 +88,38 @@ func HTTPURL(raw string) (string, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return raw, fmt.Errorf("%w: %v", ErrURL, err)
+		return raw, fmt.Errorf("%w: %v", ErrURL, hideUserinfo(err))
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return raw, ErrURL
 	}
 	return raw, nil
+}
+
+// WithoutUserinfo is raw without the user name and password in front of its
+// host. raw need not parse as a URL and may have no scheme.
+func WithoutUserinfo(raw string) string {
+	scheme := leadingScheme.FindString(raw)
+	rest := raw[len(scheme):]
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	at := strings.LastIndex(rest[:end], "@")
+	if at < 0 {
+		return raw
+	}
+	return scheme + rest[at+1:]
+}
+
+// hideUserinfo takes the user name and password out of the URL that err
+// names. Go's own errors keep the user name and print *** for the password.
+func hideUserinfo(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		ue.URL = WithoutUserinfo(ue.URL)
+	}
+	return err
 }
 
 // httpTransport is the transport of ShowHTTP: the proxy from the
@@ -121,10 +147,11 @@ func httpClient(timeout time.Duration, tr *http.Transport) *http.Client {
 // ShowHTTP fetches rawURL with a GET and follows up to maxRedirects
 // redirects, also to other hosts. timeout bounds the whole request; 0 means
 // httpTimeout. The URL in the result is the one fetched, also when the
-// request fails.
+// request fails. A user name and password in the URL are sent, and shown
+// nowhere: not in the result, not in an error.
 func ShowHTTP(rawURL string, timeout time.Duration) (HTTPResponse, error) {
 	u, err := HTTPURL(rawURL)
-	res := HTTPResponse{URL: u, Redirects: []HTTPRedirect{}, Headers: []HTTPHeader{}}
+	res := HTTPResponse{URL: WithoutUserinfo(u), Redirects: []HTTPRedirect{}, Headers: []HTTPHeader{}}
 	if err != nil {
 		return res, err
 	}
@@ -135,12 +162,12 @@ func ShowHTTP(rawURL string, timeout time.Duration) (HTTPResponse, error) {
 		if len(via) > maxRedirects {
 			return fmt.Errorf("stopped after %d redirects", maxRedirects)
 		}
-		res.Redirects = append(res.Redirects, HTTPRedirect{Status: req.Response.StatusCode, Location: req.URL.String()})
+		res.Redirects = append(res.Redirects, HTTPRedirect{Status: req.Response.StatusCode, Location: WithoutUserinfo(req.URL.String())})
 		return nil
 	}
 	resp, err := c.Get(u)
 	if err != nil {
-		return res, err
+		return res, hideUserinfo(err)
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBodyRead))
