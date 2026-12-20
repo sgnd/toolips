@@ -65,6 +65,3 @@ the merge commit, so git keeps the CLA record:
 ```
 CLA-Signed-By: <login> (#<number>, <YYYY-MM-DD>)
 ```
-
-Never delete the `cla-signatures` branch: it holds the signatures given to
-the old bot before 2026-11-23.
