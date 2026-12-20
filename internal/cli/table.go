@@ -41,6 +41,11 @@ func (c capability) words() []string {
 
 func (c capability) path() string { return strings.Join(c.words(), " ") }
 
+// resultsHelp ends the help of a command that takes several inputs.
+const resultsHelp = `Each input gets its own result: data.results in JSON, one line in text. One
+input that fails does not stop the others; the exit code is that of the first
+input that failed.`
+
 // maxDepth is the most words before INPUT; the build fails above it.
 const maxDepth = 4
 
@@ -262,6 +267,13 @@ func buildTree(root *cobra.Command) {
 			leaf.Annotations = map[string]string{}
 		}
 		leaf.Annotations["path"] = c.path()
+		if c.Results {
+			long := leaf.Long
+			if long == "" {
+				long = c.Short + "."
+			}
+			leaf.Long = long + "\n\n" + resultsHelp
+		}
 		if c.Type != "" && isTypeWord(c.Type) && leaf.Annotations["inputs"] != "text" {
 			leaf.Annotations["field"] = c.Type
 		}

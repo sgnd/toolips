@@ -276,4 +276,11 @@ func TestEveryCommandWithSeveralInputsAnswersResults(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("schema marks %v with results, want %v", got, want)
 	}
+	// The help of each says so.
+	for _, path := range want {
+		leaf, _, err := newRoot().Find(strings.Fields(path))
+		if err != nil || !strings.Contains(leaf.Long, "its own result") {
+			t.Errorf("%s: the help does not say each input gets its own result: %q", path, leaf.Long)
+		}
+	}
 }

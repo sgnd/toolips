@@ -2,6 +2,31 @@
 
 All notable changes to toolips are listed here.
 
+## v0.5.0 - 2026-12-21
+
+This release fixes behaviour before v1.0.0, when it becomes a promise. The
+JSON of the commands that take several inputs gains `data.results`; no field
+is renamed or removed, and `meta.contract` stays 2.
+
+### Changed
+
+- Commands that take several inputs answer one result per input in `data.results`, in input order: `image compress`, `resize`, `convert`, `crop`, `rotate`, `edit` and `strip`, `document pdf show` and `file hash`. Each result holds the input under the type word (`"image": "a.png"`), its own `ok`, the file it wrote (`output`) or its `error` (`code`, `message`, `hint`). One input that fails (a missing file, a glob or a folder with no match, a file that cannot be read) no longer stops the others. The run is `ok` only when every input went well; otherwise `error` and the exit code are those of the first input that failed. `data.files` lists what was written or read, as before. Text output has one line per input. `toolips schema` marks these commands with `"results": true`.
+- What stops a batch as a whole is still decided before anything is written: an output that exists without `--overwrite` (`OUTPUT_EXISTS`), an input that is also an output, and the `--yes` needed to replace more than three files. A batch does not skip the inputs whose output exists.
+- A usage mistake points to the help of the command you ran (`toolips image resize --help`), not to `toolips list`.
+- `--to -` and `--to-dir -` are `USAGE` (exit 2) for every command: standard output carries the result, and they used to write a file or folder named `-`.
+- `--pages` takes only a page selection: `2-3-4` was read as `2-3`, and is now `USAGE`, before any work.
+- `document pdf page extract` and `page delete` read PDFs of up to 10,000 pages, as `page list` and `page move` do, and stop with `PDF_TOO_LARGE` above that.
+- `document pdf show`: `signatures` is true only for a signed PDF, by the same rule that makes `page move` ask for `--yes`; an empty signature field no longer counts. `page_size` is the first page as a reader shows it (the crop box, times the user unit, after the page's rotation), as `page list` gives it; it was the media box.
+- `document pdf page extract`, `page delete` and `split` stop on a PDF locked with an owner password, one that opens without a password: `PDF_PASSWORD_WRONG` (exit 4), and the hint names `document pdf decrypt`. `page move` keeps the lock and its permissions.
+- `image merge` answers a failure inside the PDF library with `COMMAND_FAILED` (exit 1), where it said `IMAGE_INVALID`.
+
+### Fixed
+
+- Security fixes in the PDF page commands.
+- A PDF or image command that fails part of the way through writing leaves no partial output file.
+- Two inputs of an image batch that would write the same file (`a.png` and `a.jpg` converted to png) are refused with `USAGE` before any write; the second replaced the first.
+- The v0.3.0 note on unsigned signature fields now says that a form whose `/SigFlags` says signatures exist makes a PDF signed.
+
 ## v0.4.0 - 2026-12-20
 
 toolips looks up and converts one thing you name and shows what it found.
@@ -34,7 +59,7 @@ each answers `unknown command`.
 - `document pdf page list`: the number, size in points and rotation of each page of a PDF. The size is what a reader shows: the crop box where the page has one (clipped to its media box), times its user unit, after the page's rotation. `--pages` lists only the pages you choose, and a selection that matches nothing lists none and says so.
 - `document pdf page move`: write a new PDF with the pages in `--pages` moved to just after page `--after` of the input; `--after 0` puts them first. The moved pages keep their own order, and `--dry-run` names the pages it would move. `--after` cannot name a page that is being moved, and a page that does not exist is a usage error.
 - A move changes only the order of the pages. Bookmarks and links follow their pages; the form, the page mode and the title and author stay. Page labels (i, ii, 1, 2) belong to positions, not to pages: the first page of the new file gets the first label. Each page keeps its size, rotation and resources, also when it sat in a page tree node that the new file leaves out, whichever node its `/Parent` names.
-- A move of a signed PDF stops with `CONFIRM_REQUIRED` (exit 6), because it makes every signature invalid. A person who agrees adds `--yes`: the signatures stay in the file, and a reader shows them as changed after signing. `--dry-run` says that `--yes` is needed. A signature field that nobody has signed does not make a PDF signed.
+- A move of a signed PDF stops with `CONFIRM_REQUIRED` (exit 6), because it makes every signature invalid. A person who agrees adds `--yes`: the signatures stay in the file, and a reader shows them as changed after signing. `--dry-run` says that `--yes` is needed. A signature field that nobody has signed does not make a PDF signed, unless the form's `/SigFlags` says that signatures exist (bit 1) or that the file may only be appended to (bit 2): such a PDF is treated as signed.
 - Both commands read PDFs of up to 10,000 pages and stop with `PDF_TOO_LARGE` above that. 10,000 pages move in about 0.3 s.
 
 ### Changed

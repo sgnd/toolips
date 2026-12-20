@@ -88,7 +88,7 @@ use [AGENTS.md](AGENTS.md).
 | `document pdf edit` | Several changes in one run: `--watermark`, `--number`, then `--nup` (several pages per sheet) or `--booklet` (print and fold) |
 | `document pdf page list` | Number, size in points (as a reader shows it) and rotation of each page (`--pages` to choose; PDFs of up to 10,000 pages) |
 | `document pdf page move` | Move the chosen pages to just after another page, or to the front; bookmarks, links, form and title stay (`--pages`, `--after`; a signed PDF needs `--yes`; PDFs of up to 10,000 pages) |
-| `document pdf page extract / delete` | Write the chosen pages, in the order given, or everything else (`--pages`) |
+| `document pdf page extract / delete` | Write the chosen pages, in the order given, or everything else (`--pages`; PDFs of up to 10,000 pages) |
 | `document pdf image extract` | Save the **embedded** pictures (not page rasterization) |
 | `image compress / resize / convert / crop / rotate / edit` | Read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF (many files, a folder, or a glob). `edit` adds `--watermark` and `--grayscale` |
 | `image strip` | Remove EXIF, GPS and other metadata from JPG and PNG, without re-encoding |
@@ -108,8 +108,10 @@ use [AGENTS.md](AGENTS.md).
 Global flags: `-o text\|json\|auto`, `--pretty`, `--dry-run` (writes), `--yes`
 (a person's yes; an agent adds it only after you agreed).
 File output: `--to` (one file, its extension names the format) and
-`--to-dir` (many results). An existing output stops with exit 8 unless you
-add `--overwrite`. Exit codes: 0 ok, 1 local failure, 2 invalid or usage,
+`--to-dir` (many results); `-` is not taken for either. An existing output
+stops with exit 8 unless you add `--overwrite`. A command that takes several
+files gives one result per file (`data.results`): one file that fails does
+not stop the others, and the exit code is that of the first that failed. Exit codes: 0 ok, 1 local failure, 2 invalid or usage,
 3 not found, 4 unreachable or wrong password, 5 denied, 6 approval needed,
 7 timeout, 8 output exists.
 
