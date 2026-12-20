@@ -245,6 +245,7 @@ func TestOldNamesAreUnknown(t *testing.T) {
 		{"hash", "verify"}, {"jwt", "decode"}, {"qr", "make"}, {"guide"}, {"guide", "install"},
 		{"document", "pdf", "info"}, {"document", "pdf", "to-image"}, {"document", "pdf", "pages"},
 		{"image", "grayscale"}, {"image", "watermark"}, {"image", "qr", "make"}, {"help"},
+		{"security", "secret", "check"}, {"network", "http", "check"},
 	}
 	for _, args := range old {
 		code, env := runFailure(t, append(append([]string{}, args...), "-o", "json"))

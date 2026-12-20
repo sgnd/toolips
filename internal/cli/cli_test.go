@@ -101,16 +101,6 @@ func TestImageVerbsWrite(t *testing.T) {
 	}
 }
 
-func TestSecretCheckCLI(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "x.env")
-	_ = os.WriteFile(path, []byte("KEY=AKIAIOSFODNN7EXAMPLE\n"), 0o644)
-	code := runCaptured(t, []string{"security", "secret", "check", dir, "-o", "json"})
-	if code != 0 {
-		t.Fatalf("exit %d", code)
-	}
-}
-
 func TestPDFCLIPack(t *testing.T) {
 	dir := t.TempDir()
 	img := filepath.Join(dir, "a.png")
@@ -225,7 +215,6 @@ func TestMissingInputIsNotFound(t *testing.T) {
 		{"document", "pdf", "split", missing, "--dry-run", "-o", "json"},
 		{"document", "pdf", "compress", missing, "-o", "json"},
 		{"image", "merge", missing, "-o", "json"},
-		{"security", "secret", "check", missing, "-o", "json"},
 	}
 	for _, args := range cases {
 		if code := runCaptured(t, args); code != out.ExitNotFound {
@@ -316,7 +305,8 @@ func TestErrorEnvelope(t *testing.T) {
 		{[]string{"document", "pdf", "nope"}, out.ExitInvalid, "USAGE"},
 		{[]string{"completion", "nosh"}, out.ExitInvalid, "USAGE"},
 		{[]string{"network", "tls", "check", "127.0.0.1", "--port", port, "--timeout", "2s"}, out.ExitUnreachable, "HOST_UNREACHABLE"},
-		{[]string{"network", "http", "check", "http://127.0.0.1:" + port}, out.ExitUnreachable, "HOST_UNREACHABLE"},
+		{[]string{"network", "http", "show", "http://127.0.0.1:" + port}, out.ExitUnreachable, "HOST_UNREACHABLE"},
+		{[]string{"network", "http", "show", "ftp://127.0.0.1/"}, out.ExitInvalid, "USAGE"},
 		{[]string{"network", "domain", "list", "example.com", "--api", "http://127.0.0.1:" + port + "/"}, out.ExitUnreachable, "HOST_UNREACHABLE"},
 	}
 	for _, c := range cases {
