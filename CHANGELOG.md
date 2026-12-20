@@ -21,7 +21,11 @@ each answers `unknown command`.
 
 ### Changed
 
-- The README, the roadmap and the help say where each `network` command connects: `tls check` and `http show` to the host you name, and `http show` also to the hosts it is redirected to; `dns show` and `email check` to your DNS resolver or `--server`; `domain list` to crt.sh.
+- The README, the roadmap and the help say where each `network` command connects: `tls check` and `http show` to the host you name, and `http show` also to the hosts it is redirected to; `dns show` and `email check` to your DNS resolver or `--server`; `domain list` to crt.sh. They also say that `http show` and `domain list` use `HTTP_PROXY` or `HTTPS_PROXY` when set.
+- Security: `network http show` got stricter limits on what it reads and shows.
+- `network email check` states facts in `problems`: which of MX, SPF and DMARC is missing, how many SPF records there are, and what a DMARC policy of `p=none` asks for, with the RFC that says so. It no longer says what could happen to the domain's mail, and its text no longer prints "no problems found". A DMARC record with `sp=none` is no longer read as `p=none`. The field names are unchanged.
+- The command standard says that the field rule of contract 2 protects the fields of a command that stays; before 1.0 a MINOR release may remove or replace a whole command, and its fields go with it.
+- The roadmap lists CAA records in `network dns show` under "Comes next".
 
 ## v0.3.0 - 2026-12-19
 
