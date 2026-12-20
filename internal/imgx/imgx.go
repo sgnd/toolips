@@ -4,6 +4,7 @@
 package imgx
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -12,6 +13,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,25 +105,42 @@ func ParseFormat(s string) (Format, error) {
 }
 
 // Save writes img to path in the given format. quality is for JPEG (1–100).
+// The image is written to a temporary file beside path and renamed to path
+// only when it is whole, so a write that fails leaves no file.
 func Save(path string, img image.Image, format Format, quality int) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil && filepath.Dir(path) != "." {
 		return err
 	}
-	f, err := os.Create(path)
+	f, err := os.CreateTemp(filepath.Dir(path), ".toolips-*")
+	if err != nil {
+		return &fs.PathError{Op: "write", Path: path, Err: errors.Unwrap(err)}
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp) // a no-op once the file is renamed
+	err = encode(f, img, format, quality)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	if err := os.Chmod(tmp, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func encode(w io.Writer, img image.Image, format Format, quality int) error {
 	switch format {
 	case FormatJPEG:
 		if quality <= 0 {
 			quality = 85
 		}
-		return jpeg.Encode(f, img, &jpeg.Options{Quality: quality})
+		return jpeg.Encode(w, img, &jpeg.Options{Quality: quality})
 	case FormatPNG:
-		return png.Encode(f, img)
+		return png.Encode(w, img)
 	case FormatGIF:
-		return gif.Encode(f, img, nil)
+		return gif.Encode(w, img, nil)
 	default:
 		return fmt.Errorf("unsupported format %q", format)
 	}

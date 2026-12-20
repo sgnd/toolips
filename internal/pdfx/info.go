@@ -9,25 +9,30 @@ import (
 	"time"
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
 
 // Info is a short summary of one PDF.
 type Info struct {
-	File       string `json:"file"`
-	SizeBytes  int64  `json:"size_bytes"`
-	Version    string `json:"version"`
-	Pages      int    `json:"pages"`
-	PageSize   string `json:"page_size,omitempty"` // first page, in points
-	Title      string `json:"title,omitempty"`
-	Author     string `json:"author,omitempty"`
-	Subject    string `json:"subject,omitempty"`
-	Creator    string `json:"creator,omitempty"`
-	Producer   string `json:"producer,omitempty"`
-	Created    string `json:"created,omitempty"`
-	Modified   string `json:"modified,omitempty"`
-	Encrypted  bool   `json:"encrypted"`
-	Form       bool   `json:"form"`
-	Signatures bool   `json:"signatures"`
+	File      string `json:"file"`
+	SizeBytes int64  `json:"size_bytes"`
+	Version   string `json:"version"`
+	Pages     int    `json:"pages"`
+	PageSize  string `json:"page_size,omitempty"` // first page, in points, as a reader shows it
+
+	Title     string `json:"title,omitempty"`
+	Author    string `json:"author,omitempty"`
+	Subject   string `json:"subject,omitempty"`
+	Creator   string `json:"creator,omitempty"`
+	Producer  string `json:"producer,omitempty"`
+	Created   string `json:"created,omitempty"`
+	Modified  string `json:"modified,omitempty"`
+	Encrypted bool   `json:"encrypted"`
+	Form      bool   `json:"form"`
+	// Signatures says the PDF holds a signature, or says it does: the same
+	// rule that makes page move ask for --yes. An empty signature field is
+	// not a signature.
+	Signatures bool `json:"signatures"`
 }
 
 // ReadInfo reads the summary of inFile without changing it.
@@ -51,14 +56,38 @@ func ReadInfo(ctx context.Context, inFile string) (res Info, err error) {
 		Title: pi.Title, Author: pi.Author, Subject: pi.Subject,
 		Creator: pi.Creator, Producer: pi.Producer,
 		Created: pdfDate(pi.CreationDate), Modified: pdfDate(pi.ModificationDate),
-		Encrypted: pi.Encrypted, Form: pi.Form, Signatures: pi.Signatures,
+		Encrypted: pi.Encrypted, Form: pi.Form,
 	}
-	if _, err := f.Seek(0, io.SeekStart); err == nil {
-		if dims, err := api.PageDims(ctx, f, conf()); err == nil && len(dims) > 0 {
-			info.PageSize = fmt.Sprintf("%.0fx%.0f", dims[0].Width, dims[0].Height)
-		}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return Info{}, err
 	}
+	c, err := api.ReadAndValidate(ctx, f, conf())
+	if err != nil {
+		return Info{}, err
+	}
+	info.Signatures = isSigned(c)
+	info.PageSize = firstPageSize(ctx, c)
 	return info, nil
+}
+
+// firstPageSize is the size of the first page in points as a reader shows it,
+// as page list gives it ("612x792"), or "" when it cannot be read.
+func firstPageSize(ctx context.Context, c *model.Context) string {
+	pages, err := collectPages(ctx, c)
+	if err != nil || len(pages) == 0 {
+		return ""
+	}
+	p := pages[0]
+	box, err := p.visibleBox(c)
+	if err != nil {
+		return ""
+	}
+	unit := p.userUnit(c)
+	w, h := box.Width()*unit, box.Height()*unit
+	if p.rotation(c)%180 != 0 {
+		w, h = h, w
+	}
+	return fmt.Sprintf("%.0fx%.0f", w, h)
 }
 
 // pdfDate turns a PDF date ("D:20261118111924+07'00'") into RFC 3339, or

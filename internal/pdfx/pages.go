@@ -182,6 +182,8 @@ func isSigned(c *model.Context) bool {
 // hasSignedField says whether a signature field of c holds a signature.
 // pdfcpu lists every signature field in c.Signatures, signed or not: a field
 // that nobody has signed is a place to sign, and a move does not harm it.
+// pdfcpu reads a field's type and value only where both sit on one level of
+// the field tree, so the tree is also walked here (see signedField).
 func hasSignedField(c *model.Context) bool {
 	for _, increment := range c.Signatures {
 		for _, field := range increment {
@@ -190,7 +192,98 @@ func hasSignedField(c *model.Context) bool {
 			}
 		}
 	}
+	o, ok := c.RootDict.Find("AcroForm")
+	if !ok || o == nil {
+		return false
+	}
+	form, err := c.DereferenceDict(o)
+	if err != nil {
+		return true
+	}
+	if form == nil {
+		return false
+	}
+	fo, ok := form.Find("Fields")
+	if !ok || fo == nil {
+		return false
+	}
+	fields, err := c.DereferenceArray(fo)
+	if err != nil {
+		return true
+	}
+	seen := map[int]bool{}
+	for _, f := range fields {
+		if signedField(c, f, nil, nil, 0, seen) {
+			return true
+		}
+	}
 	return false
+}
+
+// maxFieldDepth is the deepest field tree that signedField reads.
+const maxFieldDepth = 32
+
+// signedField says whether the field o, or a field or widget under it, holds
+// a signature: its field type is /Sig and its value is set, each taken from
+// the nearest level of the tree that sets it (both are inherited, so the type
+// may sit on a field and the value on its kid). ft and v are what o inherits.
+// A field tree that is too deep or cannot be read counts as signed: the check
+// does not pass what it could not read. A field met twice is read once.
+func signedField(c *model.Context, o types.Object, ft, v types.Object, depth int, seen map[int]bool) bool {
+	if depth > maxFieldDepth {
+		return true
+	}
+	if ref, ok := o.(types.IndirectRef); ok {
+		n := ref.ObjectNumber.Value()
+		if seen[n] {
+			return false
+		}
+		seen[n] = true
+	}
+	d, err := c.DereferenceDict(o)
+	if err != nil {
+		return true
+	}
+	if d == nil {
+		return false
+	}
+	if x, ok := d.Find("FT"); ok && x != nil {
+		ft = x
+	}
+	if x, ok := d.Find("V"); ok {
+		v = x
+	}
+	if isSigType(c, ft) && v != nil {
+		if val, err := c.Dereference(v); err != nil || val != nil {
+			return true
+		}
+	}
+	ko, ok := d.Find("Kids")
+	if !ok || ko == nil {
+		return false
+	}
+	kids, err := c.DereferenceArray(ko)
+	if err != nil {
+		return true
+	}
+	for _, k := range kids {
+		if signedField(c, k, ft, v, depth+1, seen) {
+			return true
+		}
+	}
+	return false
+}
+
+func isSigType(c *model.Context, o types.Object) bool {
+	if o == nil {
+		return false
+	}
+	o, err := c.Dereference(o)
+	if err != nil {
+		return false
+	}
+	n, ok := o.(types.Name)
+	return ok && n == "Sig"
 }
 
 // PlanMove checks a move of the pages chosen by sel to just after page number
@@ -204,7 +297,33 @@ func PlanMove(ctx context.Context, inFile, sel string, after int) (plan Move, er
 	if err != nil {
 		return Move{}, err
 	}
-	return planMove(c, sel, after)
+	m, err := planMove(c, sel, after)
+	if err != nil {
+		return Move{}, err
+	}
+	if _, err := movablePages(ctx, c); err != nil {
+		return Move{}, err
+	}
+	return m, nil
+}
+
+// movablePages is the pages of c, for a move. A page tree that lists one page
+// object at two places is refused: a move gives each page the attributes of
+// its place, and one object cannot hold the attributes of two places.
+func movablePages(ctx context.Context, c *model.Context) ([]pageEntry, error) {
+	pages, err := collectPages(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	at := make(map[int]int, len(pages))
+	for i, p := range pages {
+		n := p.ref.ObjectNumber.Value()
+		if first, ok := at[n]; ok {
+			return nil, fmt.Errorf("the page tree lists page object %d more than once (pages %d and %d)", n, first+1, i+1)
+		}
+		at[n] = i
+	}
+	return pages, nil
 }
 
 func planMove(c *model.Context, sel string, after int) (Move, error) {
@@ -265,20 +384,17 @@ func movePages(ctx context.Context, inFile, outFile, sel string, after int, allo
 	if err != nil {
 		return Move{}, err
 	}
-	if m.Signed && !allowSigned {
-		return Move{}, ErrSigned
-	}
-	pages, err := collectPages(ctx, c)
+	pages, err := movablePages(ctx, c)
 	if err != nil {
 		return Move{}, err
+	}
+	if m.Signed && !allowSigned {
+		return Move{}, ErrSigned
 	}
 	if err := reorderPages(c, pages, m.order); err != nil {
 		return Move{}, err
 	}
-	if err := ensureParent(outFile); err != nil {
-		return Move{}, err
-	}
-	if err := api.WriteContextFile(ctx, c, outFile); err != nil {
+	if err := stage(outFile, func(tmp string) error { return writeContextFile(ctx, c, tmp) }); err != nil {
 		return Move{}, err
 	}
 	return m, nil

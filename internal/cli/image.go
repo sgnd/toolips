@@ -347,6 +347,9 @@ formats are refused: convert them to JPG or PNG first.`,
 	return cmd
 }
 
+// fromImage builds the PDF of image merge; tests replace it.
+var fromImage = pdfx.FromImage
+
 func imageMerge() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Put the images into one PDF, one image on each page, in the order given.
@@ -366,7 +369,10 @@ To split a PDF again, use "toolips document pdf split".`,
 			if g.dryRun {
 				return done(cmd, newFilesOut([]string{outPath}, ""))
 			}
-			if err := pdfx.FromImage(cmd.Context(), args, outPath); err != nil {
+			if err := fromImage(cmd.Context(), args, outPath); err != nil {
+				if errors.Is(err, pdfx.ErrStructure) {
+					return out.E(out.CodeCommandFailed, "check that the images open elsewhere; if they do, report it as a bug in toolips", "the PDF library failed while it put the images into a PDF")
+				}
 				return out.E(out.CodeImageInvalid, "check the input images", "%v", err)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))

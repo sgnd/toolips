@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -48,8 +49,11 @@ var Limits = struct {
 	Pages:       10_000,
 }
 
-// errStructure is what a function answers when pdfcpu panics on a file.
-var errStructure = errors.New("the PDF has a structure that toolips cannot read")
+// writeContextFile writes a PDF document to a file; tests replace it.
+var writeContextFile = api.WriteContextFile
+
+// ErrStructure is what a function answers when pdfcpu panics on a file.
+var ErrStructure = errors.New("the PDF has a structure that toolips cannot read")
 
 // recoverPDF turns a panic inside the PDF library into an error. A damaged or
 // hostile PDF can make pdfcpu fail with a panic (an index out of range in the
@@ -59,7 +63,7 @@ var errStructure = errors.New("the PDF has a structure that toolips cannot read"
 // said is dropped: it describes the library, not the file.
 func recoverPDF(err *error) {
 	if recover() != nil {
-		*err = errStructure
+		*err = ErrStructure
 	}
 }
 
@@ -69,18 +73,21 @@ func Merge(ctx context.Context, inFiles []string, outFile string) (err error) {
 	if len(inFiles) < 2 {
 		return fmt.Errorf("need at least two PDF files to merge")
 	}
-	if err := ensureParent(outFile); err != nil {
-		return err
-	}
-	return api.MergeCreateFile(ctx, inFiles, outFile, false, conf())
+	return stage(outFile, func(tmp string) error {
+		return api.MergeCreateFile(ctx, inFiles, tmp, false, conf())
+	})
 }
 
 // Split writes one PDF per span pages into outDir. span 1 means one page
-// per file.
+// per file. A PDF locked with a password is refused: the pages would be
+// written without the lock.
 func Split(ctx context.Context, inFile, outDir string, span int) (err error) {
 	defer recoverPDF(&err)
 	if span < 1 {
 		span = 1
+	}
+	if err := refuseLocked(ctx, inFile); err != nil {
+		return err
 	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err
@@ -91,10 +98,9 @@ func Split(ctx context.Context, inFile, outDir string, span int) (err error) {
 // Compress optimizes inFile into outFile (pdfcpu Optimize).
 func Compress(ctx context.Context, inFile, outFile string) (err error) {
 	defer recoverPDF(&err)
-	if err := ensureParent(outFile); err != nil {
-		return err
-	}
-	return api.OptimizeFile(ctx, inFile, outFile, conf(), nil)
+	return stage(outFile, func(tmp string) error {
+		return api.OptimizeFile(ctx, inFile, tmp, conf(), nil)
+	})
 }
 
 // Rotate rotates selected pages clockwise by degrees (90/180/270).
@@ -107,10 +113,9 @@ func Rotate(ctx context.Context, inFile, outFile string, degrees int, pages []st
 	if outFile == "" {
 		outFile = inFile
 	}
-	if err := ensureParent(outFile); err != nil {
-		return err
-	}
-	return api.RotateFile(ctx, inFile, outFile, degrees, pages, conf())
+	return stage(outFile, func(tmp string) error {
+		return api.RotateFile(ctx, inFile, tmp, degrees, pages, conf())
+	})
 }
 
 // Watermark adds a text watermark to inFile, writing outFile.
@@ -125,15 +130,14 @@ func Watermark(ctx context.Context, inFile, outFile, text, desc string, pages []
 	if outFile == "" {
 		outFile = inFile
 	}
-	if err := ensureParent(outFile); err != nil {
-		return err
-	}
 	c := conf()
 	wm, err := api.TextWatermark(ctx, text, desc, true, false, types.POINTS, c)
 	if err != nil {
 		return err
 	}
-	return api.AddWatermarksFile(ctx, inFile, outFile, pages, wm, c)
+	return stage(outFile, func(tmp string) error {
+		return api.AddWatermarksFile(ctx, inFile, tmp, pages, wm, c)
+	})
 }
 
 // ToImage extracts embedded images from inFile into outDir.
@@ -153,10 +157,9 @@ func FromImage(ctx context.Context, imgFiles []string, outFile string) (err erro
 	if len(imgFiles) == 0 {
 		return fmt.Errorf("need at least one image")
 	}
-	if err := ensureParent(outFile); err != nil {
-		return err
-	}
-	return api.ImportImagesFile(ctx, imgFiles, outFile, nil, conf())
+	return stage(outFile, func(tmp string) error {
+		return api.ImportImagesFile(ctx, imgFiles, tmp, nil, conf())
+	})
 }
 
 // ListDirFiles returns non-directory files under dir (non-recursive).
@@ -181,6 +184,32 @@ func ensureParent(path string) error {
 		return nil
 	}
 	return os.MkdirAll(dir, 0o755)
+}
+
+// stage writes outFile through write, which writes the whole file to the path
+// it is given: a file in a new private folder beside outFile. Only when write
+// returns without an error is that file renamed to outFile, so a write that
+// fails or panics part of the way leaves no output. The folder is removed in
+// every case, also while a panic passes through. An error on a path inside
+// the folder names outFile, the file that was meant.
+func stage(outFile string, write func(tmp string) error) error {
+	if err := ensureParent(outFile); err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp(filepath.Dir(outFile), ".toolips-")
+	if err != nil {
+		return &fs.PathError{Op: "write", Path: outFile, Err: errors.Unwrap(err)}
+	}
+	defer os.RemoveAll(dir)
+	tmp := filepath.Join(dir, filepath.Base(outFile))
+	if err := write(tmp); err != nil {
+		var pe *fs.PathError
+		if errors.As(err, &pe) && strings.HasPrefix(pe.Path, dir) {
+			return &fs.PathError{Op: pe.Op, Path: outFile, Err: pe.Err}
+		}
+		return err
+	}
+	return os.Rename(tmp, outFile)
 }
 
 // DefaultOut beside inPath with suffix before the extension.
@@ -261,7 +290,34 @@ func readForPages(ctx context.Context, inFile string, cmd model.CommandMode) (*m
 	if c.PageCount > Limits.Pages {
 		return nil, &PageLimitError{Pages: c.PageCount, Limit: Limits.Pages}
 	}
+	if c.Encrypt != nil {
+		return nil, errOwnerLocked
+	}
 	return c, nil
+}
+
+// errOwnerLocked refuses a PDF that opens without a password but is locked
+// with one (an owner password that limits what may be done with it), in the
+// commands that would write its pages without that lock. IsLocked is true
+// for it.
+var errOwnerLocked = fmt.Errorf("the PDF is locked with a password that limits what may be done with it: %w", pdfcpu.ErrEncrypted)
+
+// refuseLocked is errOwnerLocked for inFile when it is locked with a
+// password, read without validating the whole file.
+func refuseLocked(ctx context.Context, inFile string) error {
+	f, err := os.Open(inFile)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	c, err := api.ReadContext(ctx, f, conf())
+	if err != nil {
+		return err
+	}
+	if c.Encrypt != nil {
+		return errOwnerLocked
+	}
+	return nil
 }
 
 // writePages writes the pages nrs of c, in that order, to outFile.
@@ -270,10 +326,7 @@ func writePages(ctx context.Context, c *model.Context, nrs []int, outFile string
 	if err != nil {
 		return err
 	}
-	if err := ensureParent(outFile); err != nil {
-		return err
-	}
-	return api.WriteContextFile(ctx, dest, outFile)
+	return stage(outFile, func(tmp string) error { return writeContextFile(ctx, dest, tmp) })
 }
 
 func pageList(sel string) ([]string, error) {
@@ -306,15 +359,14 @@ func NumberPages(ctx context.Context, inFile, outFile, text, pos string, pages [
 		offY = -20
 	}
 	desc := fmt.Sprintf("font:Helvetica, points:10, scale:1 abs, pos:%s, off:0 %d, rot:0, op:1", pos, offY)
-	if err := ensureParent(outFile); err != nil {
-		return err
-	}
 	c := conf()
 	wm, err := api.TextWatermark(ctx, text, desc, true, false, types.POINTS, c)
 	if err != nil {
 		return err
 	}
-	return api.AddWatermarksFile(ctx, inFile, outFile, pages, wm, c)
+	return stage(outFile, func(tmp string) error {
+		return api.AddWatermarksFile(ctx, inFile, tmp, pages, wm, c)
+	})
 }
 
 // IsTooLarge reports whether err comes from Limits: a file or a stream
@@ -352,7 +404,9 @@ func NUp(ctx context.Context, inFile, outFile string, perSheet int, paper string
 	if err != nil {
 		return err
 	}
-	return api.NUpFile(ctx, []string{inFile}, outFile, nil, n, c)
+	return stage(outFile, func(tmp string) error {
+		return api.NUpFile(ctx, []string{inFile}, tmp, nil, n, c)
+	})
 }
 
 // Booklet arranges inFile for printing and folding into a booklet, with
@@ -364,5 +418,7 @@ func Booklet(ctx context.Context, inFile, outFile string, perSheet int, paper st
 	if err != nil {
 		return err
 	}
-	return api.BookletFile(ctx, []string{inFile}, outFile, nil, n, c)
+	return stage(outFile, func(tmp string) error {
+		return api.BookletFile(ctx, []string{inFile}, tmp, nil, n, c)
+	})
 }
