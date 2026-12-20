@@ -1,4 +1,4 @@
-// Command toolips is a CLI for everyday PDF, image and security checks,
+// Command toolips is a CLI for everyday PDF, image, file and network jobs,
 // for people and AI agents.
 package main
 

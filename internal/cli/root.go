@@ -81,13 +81,14 @@ func isRelease(v string) bool {
 func newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "toolips",
-		Short: "One local command line for PDFs, images, secret scans and TLS checks",
-		Long: `One local command line for your PDFs, images, secret scans and TLS
-checks. For you and your AI agent.
+		Short: "One local command line for PDFs, images, QR codes and TLS checks",
+		Long: `One local command line for your PDFs, images, QR codes and TLS checks.
+For you and your AI agent.
 
 Private: document, image, file and security commands work on local files
-only and never use the network. Only network commands connect, and only to
-the target you name.`,
+only and never use the network. Network commands connect to the host you
+name; "network http show" follows redirects to other hosts, the DNS commands
+ask your DNS resolver, and "network domain list" asks crt.sh.`,
 		Example:       "Start: toolips list",
 		SilenceErrors: true,
 		SilenceUsage:  true,

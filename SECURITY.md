@@ -1,8 +1,9 @@
 # Security
 
-toolips edits local files (PDFs and images) and makes outbound HTTPS
-requests for TLS, header and certificate-transparency checks. A security
-bug can leak secrets from a scan or trust a bad TLS answer.
+toolips edits local files (PDFs and images) and makes outbound requests
+for its `network` commands: TLS, HTTP (which follows redirects), DNS and the
+crt.sh certificate log. A security bug can overwrite a file, leak a password
+or token given on a file or stdin, or trust a bad TLS answer.
 
 ## Report a problem
 
@@ -17,8 +18,8 @@ says what changed.
 
 ## What counts
 
-- A way to make `security secret check` miss a clear credential pattern that the
-  documented rules should catch, or to crash it on crafted input.
+- A way to make `network http show` fetch a scheme other than http or https,
+  or follow more than 4 redirects.
 - Path traversal or unexpected overwrite from `--to` / `--to-dir`.
 - Accepting a TLS connection that Go's verifier would reject, without an
   explicit insecure flag (toolips has none on purpose).
@@ -31,9 +32,8 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
 
 - Pure Go (`CGO_ENABLED=0`); no account, billing or feature gates in the CLI.
 - Write commands support `--dry-run`.
-- Output for agents is one JSON envelope (`-o json`); findings from
-  `security secret check` are reported as snippets so you can fix them, not forwarded
-  anywhere.
+- Output for agents is one JSON envelope (`-o json`), and nothing is
+  forwarded anywhere.
 - If toolips later stores secrets on disk, they must be encrypted at rest
   and never printed in agent output (same spirit as komando’s vault).
 - Release archives ship with `checksums.txt`. Prefer installing via

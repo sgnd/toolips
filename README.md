@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/sgnd/toolips/actions/workflows/ci.yml/badge.svg)](https://github.com/sgnd/toolips/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
-[![efolusi.com](https://img.shields.io/badge/web-efolusi.com-0a7ea4)](https://efolusi.com)
+[![toolips.efolusi.com](https://img.shields.io/badge/web-toolips.efolusi.com-0a7ea4)](https://toolips.efolusi.com)
 
-**One local command line for your PDFs, images, QR codes, secret scans and TLS checks. For you and your AI agent.**
+**One local command line for your PDFs, images, QR codes and TLS checks. For you and your AI agent.**
 
 To merge two PDFs, shrink a photo or check a certificate, most people
 upload the file to a website. toolips does the same jobs on your own
@@ -12,15 +12,18 @@ machine, with one command that you and an AI agent (Claude Code, Codex,
 Cursor, Gemini CLI, your own bot) can both use:
 
 - **Your files stay on your machine.** `document`, `image`, `file` and
-  `security` commands never use the network. Only `network` commands connect,
-  and only to the host you name.
+  `security` commands never use the network. `network` commands connect to
+  the host you name: `network http show` follows redirects to other hosts,
+  `network dns show` and `network email check` ask your DNS resolver (or
+  `--server`), and `network domain list` asks crt.sh, a public certificate
+  log service.
 - **Nothing is replaced by accident.** `--dry-run` shows what a command
   would write, and an existing file is kept unless you add `--overwrite`.
 - **Readable text for you, JSON for an agent**, with an exit code and a
   hint on every error.
 - **One file to install**, with no account and no sign-up.
 
-Web: [efolusi.com](https://efolusi.com).
+Web: [toolips.efolusi.com](https://toolips.efolusi.com).
 
 ## Install
 
@@ -86,11 +89,10 @@ use [AGENTS.md](AGENTS.md).
 | `image merge` | Put images into one PDF |
 | `image qr create` | A QR code PNG from a text or URL (pure Go; `--level`, `--scale`; image at most 8192 pixels a side) |
 | `network tls check` | Expiry, chain, protocol |
-| `network http check` | Security header grade |
+| `network http show` | Status, redirects and response headers of a URL (follows up to 4 redirects, also to other hosts) |
 | `network domain list` | Certificate transparency (crt.sh) |
 | `network dns show` | A, AAAA, MX, SPF and DMARC records |
 | `network email check` | MX, SPF and DMARC records, with mail problems flagged |
-| `security secret check` | Local patterns for keys and tokens |
 | `security jwt show` | A token's header and claims, with readable times; the token is read from a file or stdin |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`) |

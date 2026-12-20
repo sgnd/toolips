@@ -54,7 +54,7 @@ Then restart the agent.
 It adds the toolips skill (toolips/SKILL.md) to the folders AI agents read
 skills from: ~/.claude/skills (Claude Code) and ~/.agents/skills (Codex,
 Cursor, Gemini CLI and others). The agent then uses toolips by itself when a
-task needs a PDF, image, checksum, QR code, JWT, TLS, header or DNS check.
+task needs a PDF, image, checksum, QR code, JWT, TLS, HTTP or DNS lookup.
 
 It writes only those two files and sends nothing anywhere. It adds no guard
 hook, because toolips holds no secrets to guard. Safe to run again, for

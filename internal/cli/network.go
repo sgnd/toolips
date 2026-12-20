@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -34,19 +35,33 @@ func tlsCheck() *cobra.Command {
 	return cmd
 }
 
-func httpCheck() *cobra.Command {
+func httpShow() *cobra.Command {
 	return &cobra.Command{
-		Long: "Grade the security headers a URL sends. It connects to the URL you name.",
+		Long: `Show the status and the response headers of a URL, and each redirect on the
+way. It connects to the URL you name and follows up to 4 redirects, also to
+other hosts. A URL without a scheme gets https://; only http and https are
+fetched. The whole request has 15 seconds; at most 64 KiB of the body is
+read, then dropped.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			res := secx.CheckHeaders(args[0], nil)
-			if res.Error != "" {
-				return softFail(cmd, res, out.E(out.CodeHostUnreachable, "check the URL and the network", "%s", res.Error))
+			res, err := secx.ShowHTTP(args[0], nil)
+			if errors.Is(err, secx.ErrURL) {
+				return out.Usage("%v", err)
+			}
+			if err != nil {
+				return softFail(cmd, httpFailOut{URL: res.URL}, out.E(out.CodeHostUnreachable, "check the URL and the network", "%s", err))
 			}
 			return done(cmd, res)
 		},
 	}
 }
+
+// httpFailOut is what `network http show` returns on a failure: the URL only.
+type httpFailOut struct {
+	URL string `json:"url"`
+}
+
+func (h httpFailOut) Text() string { return "" }
 
 func domainList() *cobra.Command {
 	var baseURL string

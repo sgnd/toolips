@@ -7,7 +7,7 @@ import (
 )
 
 // SafeText escapes terminal-control characters in untrusted strings (file
-// names, header values, CT fields, scanned lines) before they reach a
+// names, header values, CT fields, DNS records) before they reach a
 // terminal. Only tab and newline pass through: a carriage return could
 // overwrite a line already printed. A byte that is not UTF-8 is written as its
 // value too (\x9b), because a terminal in 8-bit mode acts on a raw 0x9b as it
