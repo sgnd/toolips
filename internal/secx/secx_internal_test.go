@@ -481,6 +481,15 @@ func TestRedirectGuardChecksTheRedirectTarget(t *testing.T) {
 	if err := g.redirectTo(&url.URL{Scheme: "http", Host: "[::1]"}); !errors.Is(err, errRedirectInside) {
 		t.Errorf("redirect to ::1 from a public start: %v, want errRedirectInside", err)
 	}
+	for _, loc := range []string{"http://user:pw@127.0.0.1/", "https://127.0.0.1./", "http://[FE80::1%25en0]:8080/", "http://[::ffff:7f00:1]/", "HTTP://0X7F.1/"} {
+		u, err := url.Parse(loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := g.redirectTo(u); !errors.Is(err, errRedirectInside) {
+			t.Errorf("redirect to %s from a public start: %v, want errRedirectInside", loc, err)
+		}
+	}
 	if err := g.redirectTo(&url.URL{Scheme: "https", Host: "example.com"}); err != nil || !g.redirected {
 		t.Errorf("redirect to a name: %v, redirected %v; want it followed and marked", err, g.redirected)
 	}
