@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -59,10 +60,14 @@ func (h HTTPResponse) Text() string {
 	return b.String()
 }
 
+// leadingScheme matches a scheme at the start of a URL (RFC 3986, 3.1).
+var leadingScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+
 // HTTPURL is the URL ShowHTTP fetches for raw: https:// is added when raw
-// has no scheme. It answers ErrURL for another scheme or no host.
+// does not start with a scheme. It answers ErrURL for another scheme or no
+// host.
 func HTTPURL(raw string) (string, error) {
-	if !strings.Contains(raw, "://") {
+	if !leadingScheme.MatchString(raw) {
 		raw = "https://" + raw
 	}
 	u, err := url.Parse(raw)

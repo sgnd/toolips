@@ -152,6 +152,12 @@ func TestHTTPURLAddsHTTPS(t *testing.T) {
 		"example.com":            "https://example.com",
 		"example.com:8443/a?b=c": "https://example.com:8443/a?b=c",
 		"http://example.com":     "http://example.com",
+		"HTTP://example.com":     "HTTP://example.com",
+		// A scheme counts only at the start: "://" later in the text is
+		// part of the path or the query.
+		"example.com/?u=http://x":   "https://example.com/?u=http://x",
+		"example.com/a/http://b/c":  "https://example.com/a/http://b/c",
+		"example.com#ftp://example": "https://example.com#ftp://example",
 	}
 	for in, want := range cases {
 		if got, err := secx.HTTPURL(in); err != nil || got != want {
