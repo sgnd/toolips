@@ -69,7 +69,7 @@ func TestShowHTTP(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	res, err := secx.ShowHTTP(srv.URL+"/a", srv.Client())
+	res, err := secx.ShowHTTP(srv.URL+"/a", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestShowHTTP(t *testing.T) {
 
 func TestShowHTTPFollowsRedirects(t *testing.T) {
 	srv := redirector(t)
-	res, err := secx.ShowHTTP(srv.URL+"/r/4", srv.Client())
+	res, err := secx.ShowHTTP(srv.URL+"/r/4", 0)
 	if err != nil {
 		t.Fatalf("4 redirects: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestShowHTTPFollowsRedirects(t *testing.T) {
 			t.Errorf("redirect %d = %+v, want 302 to %s", i, hop, want)
 		}
 	}
-	if _, err := secx.ShowHTTP(srv.URL+"/r/5", srv.Client()); err == nil || !strings.Contains(err.Error(), "redirects") {
+	if _, err := secx.ShowHTTP(srv.URL+"/r/5", 0); err == nil || !strings.Contains(err.Error(), "redirects") {
 		t.Errorf("5 redirects: err %v, want the redirect limit", err)
 	}
 }
@@ -122,7 +122,7 @@ func TestShowHTTPFollowsARedirectToAnotherHost(t *testing.T) {
 		http.Redirect(w, r, other.URL+"/r/0", http.StatusMovedPermanently)
 	}))
 	defer srv.Close()
-	res, err := secx.ShowHTTP(srv.URL, srv.Client())
+	res, err := secx.ShowHTTP(srv.URL, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestShowHTTPFollowsARedirectToAnotherHost(t *testing.T) {
 
 func TestShowHTTPRefusesOtherSchemes(t *testing.T) {
 	for _, raw := range []string{"ftp://example.com/", "file:///etc/hosts", "http://", "https:///path"} {
-		if _, err := secx.ShowHTTP(raw, nil); !errors.Is(err, secx.ErrURL) {
+		if _, err := secx.ShowHTTP(raw, 0); !errors.Is(err, secx.ErrURL) {
 			t.Errorf("%q: err %v, want ErrURL", raw, err)
 		}
 	}
@@ -141,7 +141,7 @@ func TestShowHTTPRefusesOtherSchemes(t *testing.T) {
 		http.Redirect(w, r, "ftp://example.com/", http.StatusFound)
 	}))
 	defer srv.Close()
-	_, err := secx.ShowHTTP(srv.URL, srv.Client())
+	_, err := secx.ShowHTTP(srv.URL, 0)
 	if err == nil || errors.Is(err, secx.ErrURL) {
 		t.Errorf("redirect to ftp: err %v, want a fetch error", err)
 	}
@@ -176,9 +176,7 @@ func TestShowHTTPHonoursTheTimeout(t *testing.T) {
 	}))
 	defer srv.Close()
 	defer close(release)
-	client := srv.Client()
-	client.Timeout = 100 * time.Millisecond
-	if _, err := secx.ShowHTTP(srv.URL, client); err == nil {
+	if _, err := secx.ShowHTTP(srv.URL, 100*time.Millisecond); err == nil {
 		t.Error("a server that never answers gave no error")
 	}
 }
@@ -195,10 +193,8 @@ func TestShowHTTPReadsALimitedBody(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	client := srv.Client()
-	client.Timeout = 10 * time.Second
 	start := time.Now()
-	res, err := secx.ShowHTTP(srv.URL, client)
+	res, err := secx.ShowHTTP(srv.URL, 10*time.Second)
 	if err != nil || res.Status != 200 {
 		t.Fatalf("status %d, err %v", res.Status, err)
 	}

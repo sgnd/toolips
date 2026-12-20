@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -80,25 +81,40 @@ func HTTPURL(raw string) (string, error) {
 	return raw, nil
 }
 
-func httpClient(c *http.Client) *http.Client {
-	if c == nil {
-		return &http.Client{Timeout: httpTimeout}
+// httpTransport is the transport of ShowHTTP: the proxy from the
+// environment, as the default transport has.
+func httpTransport() *http.Transport {
+	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	return &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           d.DialContext,
+		ForceAttemptHTTP2:     true,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: time.Second,
 	}
-	cp := *c
-	return &cp
+}
+
+// httpClient is the client of ShowHTTP; a timeout of 0 means httpTimeout.
+func httpClient(timeout time.Duration, tr *http.Transport) *http.Client {
+	if timeout <= 0 {
+		timeout = httpTimeout
+	}
+	return &http.Client{Timeout: timeout, Transport: tr}
 }
 
 // ShowHTTP fetches rawURL with a GET and follows up to maxRedirects
-// redirects, also to other hosts. client gives the transport and the
-// timeout; nil means the default 15 seconds. The URL in the result is the
-// one fetched, also when the request fails.
-func ShowHTTP(rawURL string, client *http.Client) (HTTPResponse, error) {
+// redirects, also to other hosts. timeout bounds the whole request; 0 means
+// httpTimeout. The URL in the result is the one fetched, also when the
+// request fails.
+func ShowHTTP(rawURL string, timeout time.Duration) (HTTPResponse, error) {
 	u, err := HTTPURL(rawURL)
 	res := HTTPResponse{URL: u, Redirects: []HTTPRedirect{}, Headers: []HTTPHeader{}}
 	if err != nil {
 		return res, err
 	}
-	c := httpClient(client)
+	tr := httpTransport()
+	defer tr.CloseIdleConnections()
+	c := httpClient(timeout, tr)
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) > maxRedirects {
 			return fmt.Errorf("stopped after %d redirects", maxRedirects)

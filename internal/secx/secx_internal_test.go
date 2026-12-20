@@ -21,7 +21,7 @@ func TestTLSVersionNames(t *testing.T) {
 
 // Without a client of its own, ShowHTTP gives the whole request 15 seconds.
 func TestShowHTTPDefaultTimeout(t *testing.T) {
-	if c := httpClient(nil); c.Timeout != 15*time.Second {
+	if c := httpClient(0, nil); c.Timeout != 15*time.Second {
 		t.Errorf("default timeout %v, want 15s", c.Timeout)
 	}
 }
