@@ -81,8 +81,4 @@ other commit author. When the pull request is merged, the maintainer adds a
 `CLA-Signed-By: <login> (#<number>, <date>)` line to the merge commit for
 each signer, so the record stays in git.
 
-Signatures given before 2026-11-23, by a comment to the old bot, are kept
-on the `cla-signatures` branch. That branch is never deleted: it is the only
-record of those signatures.
-
 Signing for a company? Email **sugandaletters@gmail.com** first.
