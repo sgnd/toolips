@@ -251,8 +251,8 @@ func TestInstallScriptWithoutAReleaseKey(t *testing.T) {
 		if ok || installed != "" {
 			t.Fatalf("installed without a release key:\n%s", out)
 		}
-		if !strings.Contains(out, "has no release key") || !strings.Contains(out, "nothing was installed") {
-			t.Errorf("the refusal does not say that install.sh has no release key:\n%s", out)
+		if !strings.Contains(out, "release key is not set yet") || !strings.Contains(out, "nothing was installed") {
+			t.Errorf("the refusal does not say that the release key is not set yet:\n%s", out)
 		}
 	}
 }

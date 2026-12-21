@@ -21,7 +21,9 @@ set -eu
 REPO="sgnd/toolips"
 # The toolips project's release keys: Ed25519 public keys in base64, with a
 # space between two. The release workflow signs with the private key and
-# checks the signature with this line before it publishes anything.
+# checks the signature with this line before it publishes anything. Until
+# the maintainer puts the key here, a signed release is refused, and the
+# release workflow stops before it publishes one.
 KEYS="RELEASE-PUBLIC-KEY-GOES-HERE"
 
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
@@ -244,8 +246,8 @@ check_signature() {
     if printf '%s\n' "$key" | grep -Eq '^[A-Za-z0-9+/]{43}=$'; then keys="$keys $key"; fi
   done
   if [ -z "$keys" ]; then
-    echo "This install.sh has no release key, so it cannot check a release from v0.5.0 on; nothing was installed." >&2
-    echo "Install v0.4.0 or older with TOOLIPS_VERSION=v0.4.0, or take install.sh from a later commit of https://github.com/$REPO" >&2
+    echo "The release key is not set yet in this install.sh, so it cannot check a signed release (v0.5.0 and later); nothing was installed." >&2
+    echo "Install $newest_unsigned with TOOLIPS_VERSION=$newest_unsigned, or take install.sh from a later commit of https://github.com/$REPO" >&2
     exit 1
   fi
   rc=0

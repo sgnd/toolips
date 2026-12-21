@@ -53,9 +53,13 @@ func TestNewSignAndCheck(t *testing.T) {
 		t.Errorf("no key: %v", err)
 	}
 	t.Setenv("RELEASE_SIGNING_KEY", string(priv))
-	for name, keys := range map[string]string{"the placeholder": placeholderKey, "another key": otherKey(t)} {
-		if err := run([]string{"sign", sums, "v0.5.0", installWith(t, dir, keys)}); err == nil || !strings.Contains(err.Error(), "install.sh would refuse this release") {
-			t.Errorf("install.sh with %s: %v", name, err)
+	for name, c := range map[string]struct{ keys, say string }{
+		"the placeholder": {placeholderKey, "the release key is not set yet"},
+		"no key":          {"", "the release key is not set yet"},
+		"another key":     {otherKey(t), "install.sh would refuse this release"},
+	} {
+		if err := run([]string{"sign", sums, "v0.5.0", installWith(t, dir, c.keys)}); err == nil || !strings.Contains(err.Error(), c.say) {
+			t.Errorf("install.sh with %s: %v, want %q", name, err, c.say)
 		}
 		if _, err := os.Stat(sums + ".sig"); err == nil {
 			t.Fatalf("install.sh with %s: wrote a signature install.sh refuses", name)

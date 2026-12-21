@@ -117,6 +117,9 @@ func sign(checksums, tag, installSh string) error {
 	if !ok {
 		return fmt.Errorf(`%s has no KEYS="..." line`, installSh)
 	}
+	if len(publicKeys(public)) == 0 {
+		return fmt.Errorf(`the release key is not set yet: the KEYS="..." line of %s holds no public key, so install.sh would refuse every signed release; put the public key of RELEASE_SIGNING_KEY there (CONTRIBUTING.md, "The release signing key")`, installSh)
+	}
 	var sig strings.Builder
 	for _, k := range keys {
 		line, err := signLine(k, sums)
@@ -164,9 +167,9 @@ var (
 	errBadSignature = errors.New("no signature matches a public key")
 )
 
-// verify checks that one line of sig is a signature of sums by one of keys.
-// A key that is not a base64 Ed25519 key (the placeholder) checks nothing.
-func verify(sums, sig []byte, keys []string) error {
+// publicKeys are the base64 Ed25519 public keys among keys; anything else
+// (the placeholder) is left out.
+func publicKeys(keys []string) []ed25519.PublicKey {
 	var pubs []ed25519.PublicKey
 	for _, k := range keys {
 		b, err := base64.StdEncoding.DecodeString(k)
@@ -174,6 +177,13 @@ func verify(sums, sig []byte, keys []string) error {
 			pubs = append(pubs, ed25519.PublicKey(b))
 		}
 	}
+	return pubs
+}
+
+// verify checks that one line of sig is a signature of sums by one of keys.
+// A key that is not a base64 Ed25519 key (the placeholder) checks nothing.
+func verify(sums, sig []byte, keys []string) error {
+	pubs := publicKeys(keys)
 	if len(pubs) == 0 {
 		return errNoKeys
 	}
