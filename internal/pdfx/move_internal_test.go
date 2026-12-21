@@ -548,3 +548,45 @@ func TestAPanicWhileWritingLeavesNoOutput(t *testing.T) {
 		}
 	}
 }
+
+// signedFieldsIn reads the PDF in which the widget 9, a kid of the signature
+// field 8, holds the signature, and lists the fields of its form as fields
+// gives them.
+func signedFieldsIn(t *testing.T, fields func(c *model.Context) types.Array) *model.Context {
+	t.Helper()
+	c, err := readPDF(context.Background(), signedPDF(t, "signature on a kid"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	form, err := c.DereferenceDict(c.RootDict["AcroForm"])
+	if err != nil || form == nil {
+		t.Fatalf("form: %v", err)
+	}
+	form.Update("Fields", fields(c))
+	return c
+}
+
+// The walk of the form finds the signature of a widget whatever order the
+// form lists its fields in, and also when another field reaches the widget
+// first.
+func TestHasSignedFieldWhateverTheOrderOfTheFields(t *testing.T) {
+	ref := func(n int) types.IndirectRef { return *types.NewIndirectRef(n, 0) }
+	for _, c := range []struct {
+		name   string
+		fields func(c *model.Context) types.Array
+	}{
+		{"field first", func(*model.Context) types.Array { return types.Array{ref(8), ref(9)} }},
+		{"widget first", func(*model.Context) types.Array { return types.Array{ref(9), ref(8)} }},
+		{"widget first under a text field", func(c *model.Context) types.Array {
+			tx, err := c.IndRefForNewObject(types.Dict{"FT": types.Name("Tx"), "T": types.StringLiteral("name"), "Kids": types.Array{ref(9)}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return types.Array{*tx, ref(8)}
+		}},
+	} {
+		if !hasSignedField(signedFieldsIn(t, c.fields)) {
+			t.Errorf("%s: the signed widget is not found", c.name)
+		}
+	}
+}

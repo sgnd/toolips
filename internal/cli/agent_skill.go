@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/sgnd/toolips/internal/filex"
 	"github.com/sgnd/toolips/internal/out"
 	"github.com/sgnd/toolips/skills"
 )
@@ -142,31 +144,19 @@ func backupName(path string, now time.Time) string {
 	return name
 }
 
-// writeAtomic writes b next to path and renames it into place. With
-// replace false it refuses a name that exists by then.
+// writeAtomic writes b next to path and renames it into place, with mode
+// less the user's umask. With replace false it refuses a name that exists
+// by then.
 func writeAtomic(path string, b []byte, mode os.FileMode, replace bool) error {
 	if !replace {
 		if _, err := os.Lstat(path); err == nil {
 			return fmt.Errorf("%s appeared while toolips wrote it; nothing was changed, run it again", path)
 		}
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
+	return filex.Write(path, mode, func(w io.Writer) error {
+		_, err := w.Write(b)
 		return err
-	}
-	defer os.Remove(tmp.Name()) // no-op after a successful rename
-	if err := tmp.Chmod(mode); err != nil {
-		tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(b); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	})
 }
 
 // noLinksUnder refuses a link on the way from base to any of paths. A

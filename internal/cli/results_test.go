@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -183,6 +184,97 @@ func TestBatchRefusesTwoInputsWithOneOutput(t *testing.T) {
 	}
 }
 
+func mkdirs(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	for _, n := range names {
+		if err := os.MkdirAll(filepath.Join(dir, n), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func pngWidth(t *testing.T, path string) int {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	c, err := png.DecodeConfig(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.Width
+}
+
+// refusedAsOneOutput runs args and wants the batch refused with USAGE
+// before any write: two of its inputs would write one file.
+func refusedAsOneOutput(t *testing.T, args []string, notWritten ...string) {
+	t.Helper()
+	code, env := runFailure(t, append(args, "-o", "json"))
+	if code != out.ExitInvalid || errOf(env)["code"] != "USAGE" {
+		t.Errorf("%v: exit %d, error %v; want 2, USAGE", args, code, errOf(env))
+	}
+	for _, p := range notWritten {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s was written although the batch was refused", p)
+		}
+	}
+}
+
+// Two outputs whose names differ only in case are one file where the file
+// system ignores case (macOS and Windows by default), and two files
+// elsewhere.
+func TestBatchOutputsThatDifferOnlyInCase(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "one", "Photo.png"), filepath.Join(dir, "two", "photo.png")
+	mkdirs(t, dir, "one", "two")
+	writePNG(t, a, 8, 8)
+	writePNG(t, b, 8, 8)
+	to := filepath.Join(dir, "out")
+	args := []string{"image", "rotate", a, b, "--to-dir", to}
+	if !foldsCase {
+		if code := runCaptured(t, append(args, "-o", "json")); code != 0 {
+			t.Errorf("two names on a system that keeps case apart: exit %d", code)
+		}
+		return
+	}
+	refusedAsOneOutput(t, args, filepath.Join(to, "Photo.rotated.png"), filepath.Join(to, "photo.rotated.png"))
+}
+
+// Two outputs in one folder named two ways (a folder and a symbolic link to
+// it) are one file.
+func TestBatchOutputsThroughALinkedFolder(t *testing.T) {
+	dir := t.TempDir()
+	real, alias := filepath.Join(dir, "real"), filepath.Join(dir, "alias")
+	a := filepath.Join(real, "a.png")
+	mkdirs(t, dir, "real")
+	writePNG(t, a, 8, 8)
+	if err := os.Symlink(real, alias); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	refusedAsOneOutput(t, []string{"image", "rotate", a, filepath.Join(alias, "a.png")}, filepath.Join(real, "a.rotated.png"))
+}
+
+// Two outputs that exist and are one file under two names (a hard link) are
+// one file, also with --overwrite.
+func TestBatchOutputsThatAreOneExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "one", "a.png"), filepath.Join(dir, "two", "a.png")
+	mkdirs(t, dir, "one", "two")
+	writePNG(t, a, 8, 8)
+	writePNG(t, b, 8, 8)
+	first := filepath.Join(dir, "one", "a.rotated.png")
+	writePNG(t, first, 4, 4)
+	if err := os.Link(first, filepath.Join(dir, "two", "a.rotated.png")); err != nil {
+		t.Skip("no hard links here:", err)
+	}
+	refusedAsOneOutput(t, []string{"image", "rotate", a, b, "--overwrite"})
+	if w := pngWidth(t, first); w != 4 {
+		t.Errorf("%s was replaced although the batch was refused", first)
+	}
+}
+
 // Text output has one line per input: its state, the input and what was
 // written or what went wrong.
 func TestBatchTextHasOneLinePerInput(t *testing.T) {
@@ -282,5 +374,19 @@ func TestEveryCommandWithSeveralInputsAnswersResults(t *testing.T) {
 		if err != nil || !strings.Contains(leaf.Long, "its own result") {
 			t.Errorf("%s: the help does not say each input gets its own result: %q", path, leaf.Long)
 		}
+	}
+}
+
+// The text of pdf show follows input order: a failed input stands where it
+// was given, between the PDFs that were read.
+func TestPDFShowTextFollowsInputOrder(t *testing.T) {
+	dir := t.TempDir()
+	a, missing, b := filepath.Join(dir, "a.pdf"), filepath.Join(dir, "missing.pdf"), filepath.Join(dir, "b.pdf")
+	pdfOf(t, a, 30)
+	pdfOf(t, b, 30)
+	_, text := runText(t, []string{"document", "pdf", "show", a, missing, b})
+	ia, im, ib := strings.Index(text, a+"  PDF"), strings.Index(text, missing+"  failed"), strings.Index(text, b+"  PDF")
+	if ia < 0 || im < 0 || ib < 0 || !(ia < im && im < ib) {
+		t.Errorf("want a.pdf, then missing.pdf, then b.pdf:\n%s", text)
 	}
 }

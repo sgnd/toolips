@@ -525,7 +525,13 @@ func FuzzListPages(f *testing.F) {
 		if err := os.WriteFile(p, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		withinTime(t, func() { _, _ = ListPages(context.Background(), p, sel) })
+		withinTime(t, func() {
+			// a panic that recoverPDF turned into an error is a finding: the
+			// fuzzer would not see it otherwise
+			if _, err := ListPages(context.Background(), p, sel); errors.Is(err, ErrStructure) {
+				t.Errorf("a panic while listing %q: %v", sel, err)
+			}
+		})
 	})
 }
 

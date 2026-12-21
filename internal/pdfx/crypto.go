@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
+
+	"github.com/sgnd/toolips/internal/filex"
 )
 
 // Protect encrypts inFile with AES-256. The password is needed to open the
@@ -18,7 +20,7 @@ func Protect(ctx context.Context, inFile, outFile, password string) (err error) 
 	c.UserPW, c.OwnerPW = password, password
 	c.EncryptUsingAES = true
 	c.EncryptKeyLength = 256
-	return stage(outFile, func(tmp string) error { return api.EncryptFile(ctx, inFile, tmp, c) })
+	return filex.Stage(outFile, func(tmp string) error { return api.EncryptFile(ctx, inFile, tmp, c) })
 }
 
 // Unlock removes the password from inFile.
@@ -26,5 +28,5 @@ func Unlock(ctx context.Context, inFile, outFile, password string) (err error) {
 	defer recoverPDF(&err)
 	c := conf()
 	c.UserPW, c.OwnerPW = password, password
-	return stage(outFile, func(tmp string) error { return api.DecryptFile(ctx, inFile, tmp, c) })
+	return filex.Stage(outFile, func(tmp string) error { return api.DecryptFile(ctx, inFile, tmp, c) })
 }

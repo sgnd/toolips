@@ -142,3 +142,39 @@ func TestQRCreateCapsImageSide(t *testing.T) {
 		t.Errorf("scale %d (%d px) not refused: exit %d %v", under+1, (under+1)*modules, code, e)
 	}
 }
+
+// replacedAsAWhole runs a write onto out, an existing file with a second
+// name (a hard link), and wants out replaced by a new file: the second name
+// keeps the old content. A write into the old file would change both.
+func replacedAsAWhole(t *testing.T, out string, args []string) {
+	t.Helper()
+	old := []byte("old content")
+	if err := os.WriteFile(out, old, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	second := out + ".second"
+	if err := os.Link(out, second); err != nil {
+		t.Skip("no hard links here:", err)
+	}
+	if code := runCaptured(t, append(args, "--overwrite", "-o", "json")); code != 0 {
+		t.Fatalf("%v: exit %d", args, code)
+	}
+	if b, _ := os.ReadFile(second); string(b) != string(old) {
+		t.Errorf("%v wrote into the existing file; want a new file renamed into place", args)
+	}
+	if b, _ := os.ReadFile(out); string(b) == string(old) {
+		t.Errorf("%v did not replace %s", args, out)
+	}
+}
+
+func TestQRCreateWritesANewFile(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "q.png")
+	replacedAsAWhole(t, out, []string{"image", "qr", "create", "x", "--to", out})
+}
+
+func TestImageStripWritesANewFile(t *testing.T) {
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "in.png"), filepath.Join(dir, "out.png")
+	writePNG(t, in, 4, 4)
+	replacedAsAWhole(t, out, []string{"image", "strip", in, "--to", out})
+}

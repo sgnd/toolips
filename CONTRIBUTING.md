@@ -78,3 +78,42 @@ the merge commit, so git keeps the CLA record:
 ```
 CLA-Signed-By: <login> (#<number>, <YYYY-MM-DD>)
 ```
+
+## The release signing key
+
+For maintainers. [`install.sh`](install.sh) installs a release from v0.5.0
+on only when its `checksums.txt` is signed with a key whose public half is
+on the `KEYS="..."` line of `install.sh`. The private half is the secret
+`RELEASE_SIGNING_KEY` of the GitHub environment `release`, which only `v*`
+tags may use. The [release workflow](.github/workflows/release.yml) signs
+with it and writes `checksums.txt.sig`; it stops before it publishes
+anything when the secret is missing or its public key is not on the `KEYS`
+line.
+
+Set it up once, in a terminal in this repository (Go and `gh` installed,
+`gh auth login` done):
+
+1. Make the key. The private key goes into the file you name, never on the
+   screen:
+
+   ```bash
+   go run ./scripts/releasesig new ~/toolips-release.key
+   ```
+
+   It prints the public key (44 characters ending in `=`). Put it on the
+   `KEYS="..."` line of `install.sh` with a pull request, merged before the
+   tag.
+2. Make the environment `release`, usable only by `v*` tags:
+
+   ```bash
+   gh api -X PUT repos/sgnd/toolips/environments/release -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+   gh api -X POST repos/sgnd/toolips/environments/release/deployment-branch-policies -f name='v*' -f type=tag
+   ```
+3. Store the private key as the environment's secret:
+
+   ```bash
+   gh secret set RELEASE_SIGNING_KEY --env release --repo sgnd/toolips < ~/toolips-release.key
+   ```
+4. Keep a copy of the key file in a password manager, then delete the file.
+   GitHub never shows the secret again. Without the key, no later release
+   can be signed with the key that `install.sh` holds.

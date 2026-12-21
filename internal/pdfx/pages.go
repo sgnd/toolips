@@ -13,6 +13,8 @@ import (
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
+
+	"github.com/sgnd/toolips/internal/filex"
 )
 
 // ErrPageArg marks a mistake in what the caller asked for (a page selection
@@ -211,7 +213,7 @@ func hasSignedField(c *model.Context) bool {
 	if err != nil {
 		return true
 	}
-	seen := map[int]bool{}
+	seen := map[fieldVisit]bool{}
 	for _, f := range fields {
 		if signedField(c, f, nil, nil, 0, seen) {
 			return true
@@ -223,22 +225,33 @@ func hasSignedField(c *model.Context) bool {
 // maxFieldDepth is the deepest field tree that signedField reads.
 const maxFieldDepth = 32
 
+// fieldVisit is a field object with what it inherits, as far as it matters
+// to signedField: whether the inherited type is /Sig and whether an inherited
+// value is set. A field met again with the same is read once.
+type fieldVisit struct {
+	obj      int
+	sigType  bool
+	valueSet bool
+}
+
 // signedField says whether the field o, or a field or widget under it, holds
 // a signature: its field type is /Sig and its value is set, each taken from
 // the nearest level of the tree that sets it (both are inherited, so the type
 // may sit on a field and the value on its kid). ft and v are what o inherits.
 // A field tree that is too deep or cannot be read counts as signed: the check
-// does not pass what it could not read. A field met twice is read once.
-func signedField(c *model.Context, o types.Object, ft, v types.Object, depth int, seen map[int]bool) bool {
+// does not pass what it could not read. A field met twice is read again when
+// it inherits something else the second time, so the order of /Fields and a
+// widget under two fields do not change the answer.
+func signedField(c *model.Context, o types.Object, ft, v types.Object, depth int, seen map[fieldVisit]bool) bool {
 	if depth > maxFieldDepth {
 		return true
 	}
 	if ref, ok := o.(types.IndirectRef); ok {
-		n := ref.ObjectNumber.Value()
-		if seen[n] {
+		visit := fieldVisit{obj: ref.ObjectNumber.Value(), sigType: isSigType(c, ft), valueSet: valueSet(c, v)}
+		if seen[visit] {
 			return false
 		}
-		seen[n] = true
+		seen[visit] = true
 	}
 	d, err := c.DereferenceDict(o)
 	if err != nil {
@@ -253,10 +266,8 @@ func signedField(c *model.Context, o types.Object, ft, v types.Object, depth int
 	if x, ok := d.Find("V"); ok {
 		v = x
 	}
-	if isSigType(c, ft) && v != nil {
-		if val, err := c.Dereference(v); err != nil || val != nil {
-			return true
-		}
+	if isSigType(c, ft) && valueSet(c, v) {
+		return true
 	}
 	ko, ok := d.Find("Kids")
 	if !ok || ko == nil {
@@ -272,6 +283,16 @@ func signedField(c *model.Context, o types.Object, ft, v types.Object, depth int
 		}
 	}
 	return false
+}
+
+// valueSet says whether the field value v is set: present, not null, or
+// unreadable (the check does not pass what it could not read).
+func valueSet(c *model.Context, v types.Object) bool {
+	if v == nil {
+		return false
+	}
+	val, err := c.Dereference(v)
+	return err != nil || val != nil
 }
 
 func isSigType(c *model.Context, o types.Object) bool {
@@ -394,7 +415,7 @@ func movePages(ctx context.Context, inFile, outFile, sel string, after int, allo
 	if err := reorderPages(c, pages, m.order); err != nil {
 		return Move{}, err
 	}
-	if err := stage(outFile, func(tmp string) error { return writeContextFile(ctx, c, tmp) }); err != nil {
+	if err := filex.Stage(outFile, func(tmp string) error { return writeContextFile(ctx, c, tmp) }); err != nil {
 		return Move{}, err
 	}
 	return m, nil

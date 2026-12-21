@@ -59,6 +59,16 @@
   person. A test fails when a command has none. An agent gets
   `NEEDS_PERSON` (exit 6) at a person step, and `CONFIRM_REQUIRED` (exit 6)
   where `--yes` is needed.
+- The caller is an agent when an agent variable is set (`CLAUDECODE`,
+  `CODEX_SANDBOX` and the others in `internal/procx`), when standard input
+  is not a terminal, or when a process above toolips is an agent's: it holds
+  an agent variable, or its name or command line names an agent harness
+  (`claude`, `codex`, `node .../claude-code/cli.js`). The process walk runs
+  on Linux, macOS and Windows (Windows reads names and command lines, not
+  the variables of other processes); elsewhere the first two checks decide.
+  More than 64 processes above toolips count as an agent. A process that
+  left the tree (it forked, and its parent exited) has nothing of its
+  starter above it, so the walk cannot see that starter.
 
 ## Output contract
 
@@ -68,12 +78,16 @@
   `meta.contract` stays 2.
 - The input of a command is in `data.<type>`, a list (`data.document`).
 - A command that takes several inputs (a list, a folder or a glob) answers
-  one result per input in `data.results`, in input order. Each result has
+  one result per input in `data.results`, in input order. Input order is
+  the order of the arguments; the files of a glob or a folder come in
+  sorted order (byte order of their paths), at the place of that argument,
+  and a file named twice counts once. Each result has
   the input under the type word (`"image": "a.png"`), its own `ok`, the
   file it wrote (`output`) or its `error` (`code`, `message`, `hint`). One
   failed input does not stop the others. The envelope's `ok` is true only
   when every input went well; otherwise its `error` and its exit code are
-  those of the first input that failed, in input order. `schema` marks
+  those of the first input that failed, in that input order (so the same
+  folder or glob gives the same exit code on every run). `schema` marks
   these commands with `"results": true`. A command with one input, and a
   merge, which makes one file from all its inputs, keep their shape. Text
   output has one line per input.

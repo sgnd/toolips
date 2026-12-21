@@ -8,6 +8,10 @@ This release fixes behaviour before v1.0.0, when it becomes a promise. The
 JSON of the commands that take several inputs gains `data.results`; no field
 is renamed or removed, and `meta.contract` stays 2.
 
+### Added
+
+- Releases are signed; install.sh checks the signature. The release workflow signs `checksums.txt` (`checksums.txt.sig`, Ed25519), whose first line names the version and which lists `install.sh` too, and adds build provenance to every archive (`gh attestation verify FILE --repo sgnd/toolips`). `install.sh` installs a release from v0.5.0 on only when the signature matches the key written in it and the version is the one asked for; it needs OpenSSL 3 or perl. Releases up to v0.4.0 install only with the `checksums.txt` each was released with; without `TOOLIPS_VERSION` the newest release must not be older than v0.4.0.
+
 ### Changed
 
 - Commands that take several inputs answer one result per input in `data.results`, in input order: `image compress`, `resize`, `convert`, `crop`, `rotate`, `edit` and `strip`, `document pdf show` and `file hash`. Each result holds the input under the type word (`"image": "a.png"`), its own `ok`, the file it wrote (`output`) or its `error` (`code`, `message`, `hint`). One input that fails (a missing file, a glob or a folder with no match, a file that cannot be read) no longer stops the others. The run is `ok` only when every input went well; otherwise `error` and the exit code are those of the first input that failed. `data.files` lists what was written or read, as before. Text output has one line per input. `toolips schema` marks these commands with `"results": true`.
@@ -19,13 +23,16 @@ is renamed or removed, and `meta.contract` stays 2.
 - `document pdf show`: `signatures` is true only for a signed PDF, by the same rule that makes `page move` ask for `--yes`; an empty signature field no longer counts. `page_size` is the first page as a reader shows it (the crop box, times the user unit, after the page's rotation), as `page list` gives it; it was the media box.
 - `document pdf page extract`, `page delete` and `split` stop on a PDF locked with an owner password, one that opens without a password: `PDF_PASSWORD_WRONG` (exit 4), and the hint names `document pdf decrypt`. `page move` keeps the lock and its permissions.
 - `image merge` answers a failure inside the PDF library with `COMMAND_FAILED` (exit 1), where it said `IMAGE_INVALID`.
+- toolips detects an AI agent also by its parent process: a process above toolips that holds an agent variable, or whose name or command line names an agent harness, makes the caller an agent, also when toolips itself runs at a terminal with no agent variable. Linux, macOS and Windows.
 
 ### Fixed
 
 - Security fixes in the PDF page commands.
 - A PDF or image command that fails part of the way through writing leaves no partial output file.
+- `document pdf split` and `document pdf image extract` write their files into a new folder beside the output folder, and move them in only when every file is written: one that fails part of the way leaves the output folder as it was. With `--overwrite`, the new files replace the files of the same name and the other files stay; a move that fails puts the replaced files back, and a file whose name is a folder there stops the write with `WRITE_FAILED` before anything moves.
 - Two inputs of an image batch that would write the same file (`a.png` and `a.jpg` converted to png) are refused with `USAGE` before any write; the second replaced the first.
 - The v0.3.0 note on unsigned signature fields now says that a form whose `/SigFlags` says signatures exist makes a PDF signed.
+- Security: stricter checks in the PDF and network commands.
 
 ## v0.4.0 - 2026-12-20
 

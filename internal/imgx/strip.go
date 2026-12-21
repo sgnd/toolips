@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/sgnd/toolips/internal/filex"
 )
 
 // StripResult says what Strip removed from one file.
@@ -41,10 +44,10 @@ func Strip(in, out string) (StripResult, error) {
 	if res.Removed == nil {
 		res.Removed = []string{}
 	}
-	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
-		return res, err
-	}
-	return res, os.WriteFile(out, clean, 0o644)
+	return res, filex.Write(out, filex.Mode, func(w io.Writer) error {
+		_, err := w.Write(clean)
+		return err
+	})
 }
 
 var pngMagic = []byte("\x89PNG\r\n\x1a\n")

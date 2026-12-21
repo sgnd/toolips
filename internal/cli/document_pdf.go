@@ -274,14 +274,21 @@ type infoOut struct {
 	Results []inputResult `json:"results"`
 }
 
+// Text has the PDFs and the failures in input order. Files holds the PDFs
+// that were read, in the order of the results that are ok.
 func (r infoOut) Text() string {
 	var b strings.Builder
+	next := 0
 	for _, res := range r.Results {
 		if res.Error != nil {
 			fmt.Fprintf(&b, "%s  failed: %s: %s\n", out.SafeText(res.Input), res.Error.Code, out.SafeText(res.Error.Message))
+			continue
 		}
-	}
-	for _, i := range r.Files {
+		if next >= len(r.Files) {
+			continue
+		}
+		i := r.Files[next]
+		next++
 		fmt.Fprintf(&b, "%s  PDF %s, %d pages, %s, %d bytes\n", out.SafeText(i.File), i.Version, i.Pages, i.PageSize, i.SizeBytes)
 		for _, kv := range [][2]string{{"title", i.Title}, {"author", i.Author}, {"creator", i.Creator}, {"producer", i.Producer}, {"created", i.Created}, {"modified", i.Modified}} {
 			if kv[1] != "" {
