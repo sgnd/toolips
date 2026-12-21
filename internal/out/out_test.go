@@ -123,6 +123,19 @@ func TestSafeText(t *testing.T) {
 		"\xe6\x97":      `\xe6\x97`,
 		"it\ufffdis":    "it\ufffdis",
 		"c1\u009bx\x9b": `c1\x9bx\x9b`,
+		// Bidirectional embedding, override and isolate characters change the
+		// order a terminal shows text in.
+		"a\u202ab": `a\u202ab`,
+		"a\u202bb": `a\u202bb`,
+		"a\u202cb": `a\u202cb`,
+		"a\u202db": `a\u202db`,
+		"a\u202eb": `a\u202eb`,
+		"a\u2066b": `a\u2066b`,
+		"a\u2067b": `a\u2067b`,
+		"a\u2068b": `a\u2068b`,
+		"a\u2069b": `a\u2069b`,
+		"a\u2029b": "a\u2029b",
+		"a\u206ab": "a\u206ab",
 	}
 	for in, want := range cases {
 		if got := SafeText(in); got != want {

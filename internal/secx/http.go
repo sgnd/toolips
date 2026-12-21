@@ -152,22 +152,59 @@ func hideUserinfo(err error) error {
 
 // errRedirectInside stops a redirect to an internal address when the first
 // request was not answered from one.
-var errRedirectInside = errors.New("not following a redirect to a loopback, private, link-local, unique local or CGNAT address, because the first request was not answered from one")
+var errRedirectInside = errors.New("not following a redirect to an internal address (loopback, private, link-local, unique local, CGNAT or 0.0.0.0/8, also inside an IPv6 address), because the first request was not answered from one")
 
 // errRedirectToProxy stops a redirect to the host and port of a proxy in use
 // when the first request was not answered from an internal address.
-var errRedirectToProxy = errors.New("not following a redirect to the host and port of a proxy in use, because the first request was not answered from a loopback, private, link-local, unique local or CGNAT address")
+var errRedirectToProxy = errors.New("not following a redirect to the host and port of a proxy in use, because the first request was not answered from an internal address")
 
-// cgnat is the shared address space of carrier-grade NAT (RFC 6598).
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+var (
+	// cgnat is the shared address space of carrier-grade NAT (RFC 6598).
+	cgnat = netip.MustParsePrefix("100.64.0.0/10")
+	// thisNetwork is "this network" (RFC 1122), 0.0.0.0 and the rest.
+	thisNetwork = netip.MustParsePrefix("0.0.0.0/8")
+	// nat64 is the well-known NAT64 prefix (RFC 6052): the last four bytes
+	// are an IPv4 address.
+	nat64 = netip.MustParsePrefix("64:ff9b::/96")
+	// nat64Local is the NAT64 prefix for local use (RFC 8215).
+	nat64Local = netip.MustParsePrefix("64:ff9b:1::/48")
+	// sixToFour is 6to4 (RFC 3056): bytes 2 to 5 are an IPv4 address.
+	sixToFour = netip.MustParsePrefix("2002::/16")
+	// v4Compatible is the IPv4-compatible form (RFC 4291, deprecated): the
+	// last four bytes are an IPv4 address.
+	v4Compatible = netip.MustParsePrefix("::/96")
+)
 
 // internalAddr reports whether a is a loopback, private (RFC 1918), unique
-// local (fc00::/7), link-local, unspecified or CGNAT address, also in its
-// IPv4-mapped IPv6 form.
+// local (fc00::/7), link-local, unspecified, "this network" (0.0.0.0/8) or
+// CGNAT address, or a local-use NAT64 address. An IPv6 address that carries
+// an IPv4 address (IPv4-mapped, NAT64, 6to4, IPv4-compatible) is internal
+// when the IPv4 address it carries is.
 func internalAddr(a netip.Addr) bool {
-	a = a.Unmap()
+	a = a.Unmap().WithZone("")
+	if v4, ok := carriedIPv4(a); ok {
+		return internalAddr(v4)
+	}
 	return a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() ||
-		a.IsLinkLocalMulticast() || a.IsUnspecified() || cgnat.Contains(a)
+		a.IsLinkLocalMulticast() || a.IsUnspecified() || cgnat.Contains(a) ||
+		thisNetwork.Contains(a) || nat64Local.Contains(a)
+}
+
+// carriedIPv4 is the IPv4 address that the IPv6 address a carries in the
+// NAT64, 6to4 or IPv4-compatible form. :: and ::1 are not IPv4-compatible
+// addresses: they are the unspecified and the loopback address.
+func carriedIPv4(a netip.Addr) (netip.Addr, bool) {
+	if !a.Is6() || a.IsUnspecified() || a.IsLoopback() {
+		return netip.Addr{}, false
+	}
+	b := a.As16()
+	switch {
+	case nat64.Contains(a), v4Compatible.Contains(a):
+		return netip.AddrFrom4([4]byte(b[12:16])), true
+	case sixToFour.Contains(a):
+		return netip.AddrFrom4([4]byte(b[2:6])), true
+	}
+	return netip.Addr{}, false
 }
 
 // connInternal reports whether the far end of a connection is an internal
