@@ -16,6 +16,9 @@ jobs:
     name: Release
     needs: test
     runs-on: ubuntu-latest
+    # holds the secret RELEASE_SIGNING_KEY; only v* tags may use it
+    # (CONTRIBUTING.md, "The release signing key")
+    environment: release
     permissions:
       contents: write     # create the release
       id-token: write     # sign the build provenance (Sigstore)

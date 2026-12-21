@@ -92,7 +92,7 @@ func newKeyFile(file string) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	fmt.Printf("private key: %s (keep it secret; it goes into the repository secret RELEASE_SIGNING_KEY)\n", file)
+	fmt.Printf("private key: %s (keep it secret; it goes into the secret RELEASE_SIGNING_KEY of the environment release)\n", file)
 	fmt.Printf("public key:  %s (it goes on the KEYS line of install.sh)\n", pub)
 	return nil
 }
@@ -100,7 +100,7 @@ func newKeyFile(file string) error {
 func sign(checksums, tag, installSh string) error {
 	keys := strings.Fields(os.Getenv("RELEASE_SIGNING_KEY"))
 	if len(keys) == 0 {
-		return errors.New("RELEASE_SIGNING_KEY is empty: add the private key as the repository secret RELEASE_SIGNING_KEY")
+		return errors.New("RELEASE_SIGNING_KEY is empty: add the private key as the secret RELEASE_SIGNING_KEY of the environment release")
 	}
 	sums, err := os.ReadFile(checksums)
 	if err != nil {
@@ -197,7 +197,7 @@ func verify(sums, sig []byte, keys []string) error {
 }
 
 // newKey makes a key pair: the public key (for install.sh) and the private
-// key (for the repository secret), both base64.
+// key (for the environment secret), both base64.
 func newKey() (public, private string, err error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

@@ -49,7 +49,7 @@ func TestNewSignAndCheck(t *testing.T) {
 	}
 
 	t.Setenv("RELEASE_SIGNING_KEY", "")
-	if err := run([]string{"sign", sums, "v0.5.0", installWith(t, dir, pub)}); err == nil || !strings.Contains(err.Error(), "RELEASE_SIGNING_KEY is empty") {
+	if err := run([]string{"sign", sums, "v0.5.0", installWith(t, dir, pub)}); err == nil || !strings.Contains(err.Error(), "secret RELEASE_SIGNING_KEY of the environment release") {
 		t.Errorf("no key: %v", err)
 	}
 	t.Setenv("RELEASE_SIGNING_KEY", string(priv))
@@ -146,5 +146,61 @@ func TestInstallScriptKeysLine(t *testing.T) {
 	}
 	if got := versionLine("v0.5.0", "2026-12-21"); got != "toolips-release v0.5.0 2026-12-21\n" {
 		t.Errorf("version line %q", got)
+	}
+}
+
+// releaseJob is the lines of the job release of the release workflow.
+func releaseJob(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var job []string
+	in := false
+	for _, line := range strings.Split(string(b), "\n") {
+		if len(line) > 2 && line[:2] == "  " && line[2] != ' ' {
+			in = line == "  release:"
+		}
+		if in {
+			job = append(job, line)
+		}
+	}
+	if len(job) == 0 {
+		t.Fatal("release.yml has no job release")
+	}
+	return job
+}
+
+// lineOf is the index of the first line of job that holds s, or -1.
+func lineOf(job []string, s string) int {
+	for i, line := range job {
+		if strings.Contains(line, s) {
+			return i
+		}
+	}
+	return -1
+}
+
+// The release workflow cannot run on a branch here, so its shape is held
+// by a test: the signing key is a secret of the environment release (which
+// only v* tags may use), and the job signs before it attests or publishes,
+// so a signing step that stops publishes nothing.
+func TestReleaseWorkflowSignsBeforePublishing(t *testing.T) {
+	job := releaseJob(t)
+	if lineOf(job, "    environment: release") < 0 {
+		t.Error("the job release does not run in the environment release")
+	}
+	sign := lineOf(job, "go run ./scripts/releasesig sign")
+	attest := lineOf(job, "actions/attest-build-provenance@")
+	publish := lineOf(job, "gh release create")
+	if sign < 0 || attest < 0 || publish < 0 {
+		t.Fatalf("a step is missing: sign %d, attest %d, publish %d", sign, attest, publish)
+	}
+	if sign > attest || sign > publish {
+		t.Errorf("the job attests (line %d) or publishes (line %d) before it signs (line %d)", attest, publish, sign)
+	}
+	if key := lineOf(job, "secrets.RELEASE_SIGNING_KEY"); key < 0 || key > sign {
+		t.Errorf("the key is read at line %d, not in the signing step (line %d)", key, sign)
 	}
 }
