@@ -69,18 +69,30 @@ func Write(outFile string, perm fs.FileMode, write func(w io.Writer) error) erro
 }
 
 // StageDir writes the files of outDir through write, which writes them into
-// the folder it is given: a new folder beside outDir. Only when write returns
-// without an error do the files reach outDir: the new folder is renamed to
-// outDir when outDir does not exist, or its files replace the files of the
-// same name in outDir when it does (a run with --overwrite; see
-// replaceFiles). A write or a move that fails or panics part of the way
-// leaves outDir as it was. The staging folder is made with the mode of a
-// folder that os.MkdirAll would make, less the user's umask.
+// the folder it is given. Only when write returns without an error do the
+// files reach outDir. When outDir does not exist, write gets a new folder
+// beside it, which is then renamed to outDir. When it exists (a run with
+// --overwrite, or a link to a folder elsewhere), write gets a new hidden
+// folder inside it, and its files replace the files of the same name in
+// outDir (see replaceFiles): every move stays inside outDir, so its parent
+// need not be writable and no move crosses a volume. A write or a move that
+// fails or panics part of the way leaves outDir as it was, without the
+// staging folder. The staging folder is made with the mode of a folder that
+// os.MkdirAll would make, less the user's umask.
 func StageDir(outDir string, write func(dir string) error) error {
 	if err := ensureParent(outDir); err != nil {
 		return err
 	}
-	dir, err := mkdirBeside(outDir)
+	_, err := os.Lstat(outDir)
+	fresh := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !fresh {
+		return err
+	}
+	where := outDir
+	if fresh {
+		where = filepath.Dir(outDir)
+	}
+	dir, err := mkdirIn(where, outDir)
 	if err != nil {
 		return err
 	}
@@ -92,7 +104,7 @@ func StageDir(outDir string, write func(dir string) error) error {
 		}
 		return err
 	}
-	if _, err := os.Lstat(outDir); errors.Is(err, fs.ErrNotExist) {
+	if fresh {
 		return os.Rename(dir, outDir)
 	}
 	return replaceFiles(dir, outDir)
@@ -104,7 +116,7 @@ var errFolderInTheWay = errors.New("a folder has this name")
 
 // replaceFiles moves the files of dir into outDir. Before the first move it
 // checks that no file would replace a folder. A file of outDir with the same
-// name as a new one is moved aside into a new folder beside outDir first,
+// name as a new one is moved aside into a new hidden folder in outDir first,
 // and removed once every new file is in place; the other files of outDir
 // stay. When a move fails, the new files are taken out and the files moved
 // aside are put back, also while a panic passes through. Should putting one
@@ -124,7 +136,7 @@ func replaceFiles(dir, outDir string) (err error) {
 			return err
 		}
 	}
-	aside, err := mkdirBeside(outDir)
+	aside, err := mkdirIn(outDir, outDir)
 	if err != nil {
 		return err
 	}
@@ -171,21 +183,22 @@ func replaceFiles(dir, outDir string) (err error) {
 // rename is os.Rename; tests replace it to make a move fail.
 var rename = os.Rename
 
-// mkdirBeside makes a new, empty folder with a random name beside path.
-func mkdirBeside(path string) (string, error) {
+// mkdirIn makes a new, empty folder with a random hidden name in parent. An
+// error names meant, the output the folder is for.
+func mkdirIn(parent, meant string) (string, error) {
 	for range 10 {
 		b := make([]byte, 8)
 		if _, err := rand.Read(b); err != nil {
 			return "", err
 		}
-		dir := filepath.Join(filepath.Dir(path), ".toolips-"+hex.EncodeToString(b))
+		dir := filepath.Join(parent, ".toolips-"+hex.EncodeToString(b))
 		err := os.Mkdir(dir, 0o755)
 		if err == nil {
 			return dir, nil
 		}
 		if !errors.Is(err, fs.ErrExist) {
-			return "", &fs.PathError{Op: "write", Path: path, Err: errors.Unwrap(err)}
+			return "", &fs.PathError{Op: "write", Path: meant, Err: errors.Unwrap(err)}
 		}
 	}
-	return "", &fs.PathError{Op: "write", Path: path, Err: fs.ErrExist}
+	return "", &fs.PathError{Op: "write", Path: meant, Err: fs.ErrExist}
 }
