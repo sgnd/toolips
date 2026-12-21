@@ -3,6 +3,8 @@
 package filex
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
@@ -63,4 +65,61 @@ func Write(outFile string, perm fs.FileMode, write func(w io.Writer) error) erro
 		}
 		return err
 	})
+}
+
+// StageDir writes the files of outDir through write, which writes them into
+// the folder it is given: a new folder beside outDir. Only when write returns
+// without an error do the files reach outDir: the new folder is renamed to
+// outDir when outDir does not exist, or each file is moved into outDir when
+// it does (a run with --overwrite). A write that fails or panics part of the
+// way leaves outDir as it was. The staging folder is made with the mode of a
+// folder that os.MkdirAll would make, less the user's umask.
+func StageDir(outDir string, write func(dir string) error) error {
+	if err := ensureParent(outDir); err != nil {
+		return err
+	}
+	dir, err := mkdirBeside(outDir)
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	if err := write(dir); err != nil {
+		var pe *fs.PathError
+		if errors.As(err, &pe) && strings.HasPrefix(pe.Path, dir) {
+			return &fs.PathError{Op: pe.Op, Path: outDir, Err: pe.Err}
+		}
+		return err
+	}
+	if _, err := os.Lstat(outDir); errors.Is(err, fs.ErrNotExist) {
+		return os.Rename(dir, outDir)
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range ents {
+		if err := os.Rename(filepath.Join(dir, e.Name()), filepath.Join(outDir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// mkdirBeside makes a new, empty folder with a random name beside path.
+func mkdirBeside(path string) (string, error) {
+	for range 10 {
+		b := make([]byte, 8)
+		if _, err := rand.Read(b); err != nil {
+			return "", err
+		}
+		dir := filepath.Join(filepath.Dir(path), ".toolips-"+hex.EncodeToString(b))
+		err := os.Mkdir(dir, 0o755)
+		if err == nil {
+			return dir, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return "", &fs.PathError{Op: "write", Path: path, Err: errors.Unwrap(err)}
+		}
+	}
+	return "", &fs.PathError{Op: "write", Path: path, Err: fs.ErrExist}
 }

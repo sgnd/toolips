@@ -25,6 +25,7 @@ is renamed or removed, and `meta.contract` stays 2.
 
 - Security fixes in the PDF page commands.
 - A PDF or image command that fails part of the way through writing leaves no partial output file.
+- `document pdf split` and `document pdf image extract` write their files into a new folder beside the output folder, and move them in only when every file is written: one that fails part of the way leaves the output folder as it was.
 - Two inputs of an image batch that would write the same file (`a.png` and `a.jpg` converted to png) are refused with `USAGE` before any write; the second replaced the first.
 - The v0.3.0 note on unsigned signature fields now says that a form whose `/SigFlags` says signatures exist makes a PDF signed.
 - Security: stricter checks in the PDF and network commands.

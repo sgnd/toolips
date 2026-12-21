@@ -53,6 +53,13 @@ var Limits = struct {
 // writeContextFile writes a PDF document to a file; tests replace it.
 var writeContextFile = api.WriteContextFile
 
+// splitFile and extractImagesFile write files into a folder; tests replace
+// them.
+var (
+	splitFile         = api.SplitFile
+	extractImagesFile = api.ExtractImagesFile
+)
+
 // ErrStructure is what a function answers when pdfcpu panics on a file.
 var ErrStructure = errors.New("the PDF has a structure that toolips cannot read")
 
@@ -83,7 +90,8 @@ func Merge(ctx context.Context, inFiles []string, outFile string) (err error) {
 
 // Split writes one PDF per span pages into outDir. span 1 means one page
 // per file. A PDF locked with a password is refused: the pages would be
-// written without the lock.
+// written without the lock. The files reach outDir only when every one is
+// written (filex.StageDir).
 func Split(ctx context.Context, inFile, outDir string, span int) (err error) {
 	defer recoverPDF(&err)
 	if span < 1 {
@@ -92,10 +100,9 @@ func Split(ctx context.Context, inFile, outDir string, span int) (err error) {
 	if err := refuseLocked(ctx, inFile); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return err
-	}
-	return api.SplitFile(ctx, inFile, outDir, span, conf())
+	return filex.StageDir(outDir, func(dir string) error {
+		return splitFile(ctx, inFile, dir, span, conf())
+	})
 }
 
 // Compress optimizes inFile into outFile (pdfcpu Optimize).
@@ -143,15 +150,15 @@ func Watermark(ctx context.Context, inFile, outFile, text, desc string, pages []
 	})
 }
 
-// ToImage extracts embedded images from inFile into outDir.
+// ToImage extracts embedded images from inFile into outDir. The files reach
+// outDir only when every one is written (filex.StageDir).
 // This is not page rasterization (that would need CGO); it only pulls
 // images already embedded in the PDF.
 func ToImage(ctx context.Context, inFile, outDir string, pages []string) (err error) {
 	defer recoverPDF(&err)
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return err
-	}
-	return api.ExtractImagesFile(ctx, inFile, outDir, pages, conf())
+	return filex.StageDir(outDir, func(dir string) error {
+		return extractImagesFile(ctx, inFile, dir, pages, conf())
+	})
 }
 
 // FromImage builds a PDF from image files (pdfcpu ImportImages).

@@ -452,3 +452,69 @@ func TestMoveFuzzBodyFailsOnARecoveredPanic(t *testing.T) {
 		}
 	}
 }
+
+// A split or an image extract that fails part of the way leaves the output
+// folder as it was: missing when it was missing, with only its own files when
+// it existed. The files appear only when every one is written.
+func TestFolderWritesThatFailLeaveNothing(t *testing.T) {
+	oldSplit, oldImages := splitFile, extractImagesFile
+	t.Cleanup(func() { splitFile, extractImagesFile = oldSplit, oldImages })
+	half := func(dir string) error {
+		if err := os.WriteFile(filepath.Join(dir, "part_1.pdf"), []byte("%PDF-1.7\n"), 0o600); err != nil {
+			return err
+		}
+		return errors.New("the writer broke")
+	}
+	splitFile = func(_ context.Context, _, dir string, _ int, _ *model.Configuration) error { return half(dir) }
+	extractImagesFile = func(_ context.Context, _, dir string, _ []string, _ *model.Configuration) error { return half(dir) }
+	ctx := context.Background()
+	for name, run := range map[string]func(string) error{
+		"split":   func(dir string) error { return Split(ctx, five(t), dir, 1) },
+		"extract": func(dir string) error { return ToImage(ctx, five(t), dir, nil) },
+	} {
+		parent := t.TempDir()
+		missing := filepath.Join(parent, "out")
+		if err := run(missing); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if ents, _ := os.ReadDir(parent); len(ents) != 0 {
+			t.Errorf("%s into a new folder: left %v", name, ents)
+		}
+		existing := filepath.Join(parent, "existing")
+		if err := os.Mkdir(existing, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(existing, "keep.txt"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := run(existing); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if ents, _ := os.ReadDir(existing); len(ents) != 1 || ents[0].Name() != "keep.txt" {
+			t.Errorf("%s into a folder with a file: it holds %v", name, ents)
+		}
+		if ents, _ := os.ReadDir(parent); len(ents) != 1 {
+			t.Errorf("%s: left %v beside the folder", name, ents)
+		}
+	}
+}
+
+// A split that works writes its files into the folder, new or existing.
+func TestSplitWritesIntoNewAndExistingFolders(t *testing.T) {
+	parent := t.TempDir()
+	for _, dir := range []string{filepath.Join(parent, "new", "pages"), parent} {
+		if err := Split(context.Background(), five(t), dir, 2); err != nil {
+			t.Fatal(err)
+		}
+		files, _ := ListDirFiles(dir)
+		pdfs := 0
+		for _, f := range files {
+			if strings.HasSuffix(f, ".pdf") {
+				pdfs++
+			}
+		}
+		if pdfs != 3 {
+			t.Errorf("%s holds %v; want 3 PDFs", dir, files)
+		}
+	}
+}
