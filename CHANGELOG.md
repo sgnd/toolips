@@ -10,7 +10,7 @@ is renamed or removed, and `meta.contract` stays 2.
 
 ### Added
 
-- Releases are signed; install.sh checks the signature. The release workflow signs `checksums.txt` (`checksums.txt.sig`, Ed25519), whose first line names the version and which lists `install.sh` too, and adds build provenance to every archive (`gh attestation verify FILE --repo sgnd/toolips`). `install.sh` installs a release from v0.5.0 on only when the signature matches the key written in it and the version is the one asked for; it needs OpenSSL 3 or perl. Releases up to v0.4.0 install, asked for by version, only with the `checksums.txt` each was released with.
+- Releases are signed; install.sh checks the signature. The release workflow signs `checksums.txt` (`checksums.txt.sig`, Ed25519), whose first line names the version and which lists `install.sh` too, and adds build provenance to every archive (`gh attestation verify FILE --repo sgnd/toolips`). `install.sh` installs a release from v0.5.0 on only when the signature matches the key written in it and the version is the one asked for; it needs OpenSSL 3 or perl. Releases up to v0.4.0 install only with the `checksums.txt` each was released with; without `TOOLIPS_VERSION` the newest release must not be older than v0.4.0.
 
 ### Changed
 

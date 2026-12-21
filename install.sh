@@ -11,9 +11,10 @@
 # toolips project's key (checksums.txt.sig), names the version asked for,
 # and the archive matches it. The check needs OpenSSL 3 or perl; a computer
 # with neither installs nothing. A release up to v0.4.0 (they have no
-# signature) installs, asked for by version, only with the checksums.txt it
-# was released with, which this script knows. To check as well that an
-# archive was built by the toolips release workflow, download it and run
+# signature) installs only with the checksums.txt it was released with,
+# which this script knows; without TOOLIPS_VERSION, the newest release must
+# not be older than v0.4.0. To check as well that an archive was built by
+# the toolips release workflow, download it and run
 # `gh attestation verify FILE --repo sgnd/toolips` (see SECURITY.md).
 set -eu
 
@@ -102,18 +103,44 @@ sha256_of() {
   fi
 }
 
+# The releases made before releases were signed (up to v0.4.0), oldest
+# first, each with the sha256 of the checksums.txt it was released with. One
+# of them installs only with exactly that file, so nobody can put other files
+# in its place. Any other version needs a signature.
+UNSIGNED="
+v0.0.1 56c72b67f985d4da727e1443106802101dedd11dd7328be1069fc4093c9ef32a
+v0.1.0 f4c17e2d79781e18dc41c7a4e8d896684b422760c98862c37f8643290bf76205
+v0.2.0 813899f93c6ac151ae3581d31fa1a53cb2d6913d8d2d6f77c4fb452071536c28
+v0.3.0 19500fe4f826ca524721769679a65c581555e4bb37b4d7388399aed87fbfec8e
+v0.4.0 c06d0c58a2ef5625107888d56f69117b69811b60d4f50501c511400198ee0de3
+"
+
 # old_release VERSION: the sha256 of the checksums.txt that VERSION was
-# released with, for the releases made before releases were signed (up to
-# v0.4.0). One of them installs only with exactly that file, so nobody can
-# put other files in its place. Any other version needs a signature.
+# released with, or nothing for a version that needs a signature
 old_release() {
-  case "$1" in
-    v0.0.1) echo 56c72b67f985d4da727e1443106802101dedd11dd7328be1069fc4093c9ef32a ;;
-    v0.1.0) echo f4c17e2d79781e18dc41c7a4e8d896684b422760c98862c37f8643290bf76205 ;;
-    v0.2.0) echo 813899f93c6ac151ae3581d31fa1a53cb2d6913d8d2d6f77c4fb452071536c28 ;;
-    v0.3.0) echo 19500fe4f826ca524721769679a65c581555e4bb37b4d7388399aed87fbfec8e ;;
-    v0.4.0) echo c06d0c58a2ef5625107888d56f69117b69811b60d4f50501c511400198ee0de3 ;;
-  esac
+  printf '%s\n' "$UNSIGNED" | awk -v v="$1" '$1 == v { print $2 }'
+}
+
+# old_version SHA256: the unsigned release whose checksums.txt has this
+# sha256, or nothing
+old_version() {
+  printf '%s\n' "$UNSIGNED" | awk -v s="$1" '$2 == s { print $1 }'
+}
+
+# newest_unsigned: the last release made before releases were signed
+newest_unsigned=$(printf '%s\n' "$UNSIGNED" | awk 'NF { v = $1 } END { print v }')
+
+# older A B: version A (vX.Y.Z) comes before version B
+older() {
+  printf '%s %s\n' "$1" "$2" | awk '{
+    n = split(substr($1, 2), a, "."); m = split(substr($2, 2), b, ".")
+    if (n != 3 || m != 3) exit 0
+    for (i = 1; i <= 3; i++) {
+      if (a[i] + 0 < b[i] + 0) exit 0
+      if (a[i] + 0 > b[i] + 0) exit 1
+    }
+    exit 1
+  }'
 }
 
 # checked_by PROGRAM KEY SIGNATURE: PROGRAM finds that SIGNATURE (base64) is
@@ -271,6 +298,10 @@ check_version() {
     echo "The release under $v holds toolips $2; $refused" >&2
     exit 1
   fi
+  if [ -z "$v" ] && older "$2" "$newest_unsigned"; then
+    echo "The newest release holds toolips $2, older than $newest_unsigned; $refused" >&2
+    exit 1
+  fi
   echo "Installing toolips $2 (released $3)"
 }
 
@@ -278,12 +309,26 @@ echo "Downloading $file ..."
 get "$base/$file" "$tmp/$file"
 get "$base/checksums.txt" "$tmp/checksums.txt"
 
-old=
-[ -z "$v" ] || old=$(old_release "$v")
-if [ -n "$old" ]; then
-  echo "Note: toolips $v has no signature (releases up to v0.4.0 have none); its files are checked against the checksums it was released with."
-  if [ "$(sha256_of "$tmp/checksums.txt")" != "$old" ]; then
-    echo "This is not the checksums.txt toolips $v was released with; $refused" >&2
+# A release up to v0.4.0 has no signature and installs through the
+# checksums.txt it was released with: asked for by version, that version's;
+# as the newest release, any of them that is not older than the newest
+# unsigned release (until the first signed release, the newest is v0.4.0).
+sum=$(sha256_of "$tmp/checksums.txt")
+if [ -n "$v" ]; then
+  old=$v
+  pin=$(old_release "$v")
+else
+  old=$(old_version "$sum")
+  pin=$sum
+fi
+if [ -n "$pin" ] && [ -n "$old" ]; then
+  echo "Note: toolips $old has no signature (releases up to $newest_unsigned have none); its files are checked against the checksums it was released with."
+  if [ "$sum" != "$pin" ]; then
+    echo "This is not the checksums.txt toolips $old was released with; $refused" >&2
+    exit 1
+  fi
+  if [ -z "$v" ] && older "$old" "$newest_unsigned"; then
+    echo "The newest release holds toolips $old, older than $newest_unsigned; $refused" >&2
     exit 1
   fi
 else

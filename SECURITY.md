@@ -43,7 +43,8 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
   match the public key written in it, or that names another version, and
   then checks the archive against `checksums.txt`. Releases up to v0.4.0
   have no signature; `install.sh` installs one only with the exact
-  `checksums.txt` it was released with.
+  `checksums.txt` it was released with, and, when no version is asked
+  for, refuses a newest release older than v0.4.0.
 - Every archive has build provenance from the release workflow. Check a
   download with
   `gh attestation verify toolips_linux_amd64.tar.gz --repo sgnd/toolips`
