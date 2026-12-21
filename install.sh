@@ -24,7 +24,7 @@ REPO="sgnd/toolips"
 # checks the signature with this line before it publishes anything. Until
 # the maintainer puts the key here, a signed release is refused, and the
 # release workflow stops before it publishes one.
-KEYS="RELEASE-PUBLIC-KEY-GOES-HERE"
+KEYS="U6yIX+7CBBtS77b66S9sMAZAElB+6erjeMo/Y3aumVU="
 
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 case "$os" in
