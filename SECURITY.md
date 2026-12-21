@@ -34,6 +34,13 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
 - Write commands support `--dry-run`.
 - Output for agents is one JSON envelope (`-o json`), and nothing is
   forwarded anywhere.
+- Steps that need a person stop an AI agent. toolips counts its caller as
+  an agent when an agent variable is set, when standard input is not a
+  terminal, or when a process above it is an agent's (more than 64
+  processes above count as an agent too). One limit stays: a program that
+  starts toolips from a process that left the tree (it forked, and its
+  parent exited) is not above toolips any more, so the walk cannot see it;
+  the other two checks still apply.
 - If toolips later stores secrets on disk, they must be encrypted at rest
   and never printed in agent output (same spirit as komando’s vault).
 - Releases are signed. The release workflow signs `checksums.txt` with the

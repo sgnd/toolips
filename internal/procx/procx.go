@@ -43,8 +43,13 @@ type Table interface {
 	Proc(pid int) (Proc, bool)
 }
 
-// maxAncestors bounds the walk up the process tree.
+// maxAncestors bounds the walk up the process tree. A longer chain counts
+// as an agent (see AncestorAgent).
 const maxAncestors = 64
+
+// deepChain is what AncestorAgent names when the chain above is longer than
+// it reads.
+var deepChain = "unknown (more than " + strconv.Itoa(maxAncestors) + " processes above)"
 
 // maxArgScan bounds how many entries after the program are read.
 const maxArgScan = 8
@@ -132,12 +137,18 @@ func programAgent(p Proc) string {
 
 // AncestorAgent names the AI agent among pid and the processes above it,
 // or is "". It is the agent variable a process holds, or the harness its
-// name or command line shows. A program that clears its own variables does
-// not change the processes above it; only a process that leaves the tree
-// (it forks and its parent exits) is out of reach.
+// name or command line shows. A chain of more than maxAncestors processes
+// counts as an agent, because what lies above the last one read is not
+// known. A program that clears its own variables does not change the
+// processes above it. What the walk cannot see: a process that left the
+// tree (it forked, and its parent exited) has init as its parent, so
+// whatever started it is no longer above it.
 func AncestorAgent(t Table, pid int) string {
 	seen := map[int]bool{}
-	for i := 0; i < maxAncestors && pid > 1 && !seen[pid]; i++ {
+	for i := 0; pid > 1 && !seen[pid]; i++ {
+		if i == maxAncestors {
+			return deepChain
+		}
 		seen[pid] = true
 		p, ok := t.Proc(pid)
 		if !ok {

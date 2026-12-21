@@ -66,6 +66,9 @@
   (`claude`, `codex`, `node .../claude-code/cli.js`). The process walk runs
   on Linux, macOS and Windows (Windows reads names and command lines, not
   the variables of other processes); elsewhere the first two checks decide.
+  More than 64 processes above toolips count as an agent. A process that
+  left the tree (it forked, and its parent exited) has nothing of its
+  starter above it, so the walk cannot see that starter.
 
 ## Output contract
 

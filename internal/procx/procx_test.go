@@ -58,14 +58,25 @@ func TestAncestorAgent(t *testing.T) {
 	}
 }
 
-func TestAncestorAgentDepthCap(t *testing.T) {
+// shellChain is a table of n shells above pid 10, the last one a child of
+// init (pid 1).
+func shellChain(n int) fakeTable {
 	table := fakeTable{}
-	for i := 10; i < 10+2*maxAncestors; i++ {
+	for i := 10; i < 10+n; i++ {
 		table[i] = Proc{PPID: i + 1, Name: "sh"}
 	}
-	table[10+2*maxAncestors] = Proc{Name: "claude"}
-	if got := AncestorAgent(table, 10); got != "" {
-		t.Errorf("a chain longer than the cap: %q", got)
+	table[10+n-1] = Proc{PPID: 1, Name: "sh"}
+	return table
+}
+
+// A chain longer than the walk reads counts as an agent: what lies above
+// the last process read is unknown.
+func TestAncestorAgentLongChainCountsAsAgent(t *testing.T) {
+	if got := AncestorAgent(shellChain(maxAncestors), 10); got != "" {
+		t.Errorf("a chain of %d shells under init: %q, want a person", maxAncestors, got)
+	}
+	if got := AncestorAgent(shellChain(maxAncestors+1), 10); got == "" {
+		t.Errorf("a chain of %d shells: a person, want an agent", maxAncestors+1)
 	}
 }
 
