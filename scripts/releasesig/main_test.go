@@ -1,0 +1,150 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// installScript is the install.sh of this repository.
+const installScript = "../../install.sh"
+
+// installWith writes an install.sh into dir whose KEYS line is keys.
+func installWith(t *testing.T, dir, keys string) string {
+	t.Helper()
+	p := filepath.Join(dir, "install.sh")
+	if err := os.WriteFile(p, []byte("#!/bin/sh\nKEYS=\""+keys+"\"\necho hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestNewSignAndCheck(t *testing.T) {
+	dir := t.TempDir()
+	keyFile := filepath.Join(dir, "release.key")
+	if err := run([]string{"new", keyFile}); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		t.Errorf("key file mode %v, want 0600", fi.Mode().Perm())
+	}
+	if err := run([]string{"new", keyFile}); err == nil {
+		t.Error("new wrote over an existing key")
+	}
+	priv, _ := os.ReadFile(keyFile)
+	pub, err := publicOf(string(priv))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sums := filepath.Join(dir, "checksums.txt")
+	if err := os.WriteFile(sums, []byte(versionLine("v0.5.0", "2026-12-21")+"abc  toolips_linux_amd64.tar.gz\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("RELEASE_SIGNING_KEY", "")
+	if err := run([]string{"sign", sums, "v0.5.0", installWith(t, dir, pub)}); err == nil || !strings.Contains(err.Error(), "RELEASE_SIGNING_KEY is empty") {
+		t.Errorf("no key: %v", err)
+	}
+	t.Setenv("RELEASE_SIGNING_KEY", string(priv))
+	for name, keys := range map[string]string{"the placeholder": placeholderKey, "another key": otherKey(t)} {
+		if err := run([]string{"sign", sums, "v0.5.0", installWith(t, dir, keys)}); err == nil || !strings.Contains(err.Error(), "install.sh would refuse this release") {
+			t.Errorf("install.sh with %s: %v", name, err)
+		}
+		if _, err := os.Stat(sums + ".sig"); err == nil {
+			t.Fatalf("install.sh with %s: wrote a signature install.sh refuses", name)
+		}
+	}
+	install := installWith(t, dir, pub)
+	if err := run([]string{"sign", sums, "v0.5.0", install}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(sums)
+	sig, _ := os.ReadFile(sums + ".sig")
+	if err := verify(b, sig, []string{pub}); err != nil {
+		t.Errorf("the written signature: %v", err)
+	}
+	if err := run([]string{"sign", sums, "v0.6.0", install}); err == nil || !strings.Contains(err.Error(), "must name v0.6.0") {
+		t.Errorf("signed under another tag: %v", err)
+	}
+	if err := run([]string{"sign", sums}); err == nil {
+		t.Error("sign without a tag worked")
+	}
+	if err := run([]string{"public", keyFile}); err != nil {
+		t.Error(err)
+	}
+	if err := run([]string{"what", keyFile}); err == nil {
+		t.Error("an unknown command worked")
+	}
+}
+
+func otherKey(t *testing.T) string {
+	t.Helper()
+	pub, _, err := newKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pub
+}
+
+// Two keys while the key is changed: both sign, and install.sh needs one.
+func TestSignWithTwoKeys(t *testing.T) {
+	dir := t.TempDir()
+	pub1, priv1, _ := newKey()
+	_, priv2, _ := newKey()
+	sums := filepath.Join(dir, "checksums.txt")
+	body := versionLine("v0.5.0", "2026-12-21")
+	if err := os.WriteFile(sums, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RELEASE_SIGNING_KEY", priv2+"\n"+priv1+"\n")
+	if err := run([]string{"sign", sums, "v0.5.0", installWith(t, dir, pub1)}); err != nil {
+		t.Fatal(err)
+	}
+	sig, _ := os.ReadFile(sums + ".sig")
+	if n := strings.Count(string(sig), "\n"); n != 2 {
+		t.Errorf("%d signature lines, want 2", n)
+	}
+}
+
+func TestVerifyRefuses(t *testing.T) {
+	pub, priv, _ := newKey()
+	sums := []byte(versionLine("v0.5.0", "2026-12-21"))
+	line, err := signLine(priv, sums)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := verify(sums, []byte(line), []string{pub}); err != nil {
+		t.Errorf("a good signature: %v", err)
+	}
+	if err := verify(append(sums, 'x'), []byte(line), []string{pub}); err == nil {
+		t.Error("a changed checksums.txt passed")
+	}
+	if err := verify(sums, []byte("hello\n"), []string{pub}); err == nil {
+		t.Error("a file without a signature passed")
+	}
+	if err := verify(sums, []byte(line), nil); err == nil {
+		t.Error("no key passed")
+	}
+}
+
+// The install.sh of this repository holds a KEYS line that the script reads,
+// and the version line has the form the installer reads.
+func TestInstallScriptKeysLine(t *testing.T) {
+	b, err := os.ReadFile(installScript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := keysOf(string(b)); !ok {
+		t.Fatal(`install.sh has no KEYS="..." line`)
+	}
+	if got := versionLine("v0.5.0", "2026-12-21"); got != "toolips-release v0.5.0 2026-12-21\n" {
+		t.Errorf("version line %q", got)
+	}
+}

@@ -36,8 +36,18 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
   forwarded anywhere.
 - If toolips later stores secrets on disk, they must be encrypted at rest
   and never printed in agent output (same spirit as komando’s vault).
-- Release archives ship with `checksums.txt`. Prefer installing via
-  [`install.sh`](install.sh), which verifies the checksum.
+- Releases are signed. The release workflow signs `checksums.txt` with the
+  project's Ed25519 key (`checksums.txt.sig`); `checksums.txt` lists every
+  archive and `install.sh`, and its first line names the version.
+  [`install.sh`](install.sh) refuses a release whose signature does not
+  match the public key written in it, or that names another version, and
+  then checks the archive against `checksums.txt`. Releases up to v0.4.0
+  have no signature; `install.sh` installs one only with the exact
+  `checksums.txt` it was released with.
+- Every archive has build provenance from the release workflow. Check a
+  download with
+  `gh attestation verify toolips_linux_amd64.tar.gz --repo sgnd/toolips`
+  (any archive name of the release).
 
 ## Supported versions
 

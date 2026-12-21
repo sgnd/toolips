@@ -38,6 +38,19 @@ Web: [toolips.efolusi.com](https://toolips.efolusi.com).
 curl -fsSL https://raw.githubusercontent.com/sgnd/toolips/main/install.sh | sh
 ```
 
+`install.sh` installs a release only when its `checksums.txt` is signed with
+the toolips release key and names the version asked for, and the archive
+matches it. It needs OpenSSL 3 or perl for that check. Releases up to v0.4.0
+have no signature: ask for one by version (`TOOLIPS_VERSION=v0.4.0`) and it
+installs only with the `checksums.txt` it was released with.
+
+To check a download yourself, use the build provenance of the release
+workflow:
+
+```sh
+gh attestation verify toolips_linux_amd64.tar.gz --repo sgnd/toolips
+```
+
 Or build from source (the Go version in `go.mod`):
 
 ```sh

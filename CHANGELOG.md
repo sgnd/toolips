@@ -8,6 +8,10 @@ This release fixes behaviour before v1.0.0, when it becomes a promise. The
 JSON of the commands that take several inputs gains `data.results`; no field
 is renamed or removed, and `meta.contract` stays 2.
 
+### Added
+
+- Releases are signed; install.sh checks the signature. The release workflow signs `checksums.txt` (`checksums.txt.sig`, Ed25519), whose first line names the version and which lists `install.sh` too, and adds build provenance to every archive (`gh attestation verify FILE --repo sgnd/toolips`). `install.sh` installs a release from v0.5.0 on only when the signature matches the key written in it and the version is the one asked for; it needs OpenSSL 3 or perl. Releases up to v0.4.0 install, asked for by version, only with the `checksums.txt` each was released with.
+
 ### Changed
 
 - Commands that take several inputs answer one result per input in `data.results`, in input order: `image compress`, `resize`, `convert`, `crop`, `rotate`, `edit` and `strip`, `document pdf show` and `file hash`. Each result holds the input under the type word (`"image": "a.png"`), its own `ok`, the file it wrote (`output`) or its `error` (`code`, `message`, `hint`). One input that fails (a missing file, a glob or a folder with no match, a file that cannot be read) no longer stops the others. The run is `ok` only when every input went well; otherwise `error` and the exit code are those of the first input that failed. `data.files` lists what was written or read, as before. Text output has one line per input. `toolips schema` marks these commands with `"results": true`.

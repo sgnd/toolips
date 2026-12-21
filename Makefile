@@ -59,7 +59,7 @@ dist: ## Build release archives + checksums into ./dist
 	@expected=$$(set -- $(PLATFORMS); echo $$#); \
 	got=$$(ls dist/*.tar.gz dist/*.zip 2>/dev/null | wc -l | tr -d ' '); \
 	[ "$$got" = "$$expected" ] || { echo "dist: expected $$expected archives, got $$got"; ls -la dist; exit 1; }
-	cd dist && (sha256sum *.tar.gz *.zip 2>/dev/null || shasum -a 256 *.tar.gz *.zip) > checksums.txt
+	cd dist && { echo "toolips-release $(VERSION) $$(date -u +%Y-%m-%d)"; sha256sum *.tar.gz *.zip 2>/dev/null || shasum -a 256 *.tar.gz *.zip; } > checksums.txt
 
 clean: ## Remove build output
 	rm -rf bin bins dist .cache .staticcheck-cache
