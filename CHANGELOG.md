@@ -27,6 +27,7 @@ is renamed or removed, and `meta.contract` stays 2.
 - A PDF or image command that fails part of the way through writing leaves no partial output file.
 - Two inputs of an image batch that would write the same file (`a.png` and `a.jpg` converted to png) are refused with `USAGE` before any write; the second replaced the first.
 - The v0.3.0 note on unsigned signature fields now says that a form whose `/SigFlags` says signatures exist makes a PDF signed.
+- Security: stricter checks in the PDF and network commands.
 
 ## v0.4.0 - 2026-12-20
 

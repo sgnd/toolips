@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -220,6 +221,65 @@ func imageErr(in string, err error) *out.Error {
 	return out.E(out.CodeImageInvalid, "check the input image and the flags", "%s: %v", in, err)
 }
 
+// foldsCase says whether the file systems of this system ignore the case of
+// names by default (macOS and Windows): there Photo.png and photo.png are
+// one file.
+var foldsCase = runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+
+// outputSet is the files the inputs of a batch will write, to find two
+// inputs that would write one file under two names.
+type outputSet struct {
+	byKey    map[string]string // outputKey -> the input that writes it
+	existing []existingOutput
+}
+
+type existingOutput struct {
+	info os.FileInfo
+	in   string
+}
+
+// claim records that in writes dest. When an earlier input writes the same
+// file it returns that input and false: the same path once its folder's
+// links are resolved (and its case folded where foldsCase), or, for an
+// output that exists, the same file by os.SameFile (a hard link).
+func (s *outputSet) claim(dest, in string) (string, bool) {
+	if s.byKey == nil {
+		s.byKey = map[string]string{}
+	}
+	key := outputKey(dest)
+	if other, ok := s.byKey[key]; ok {
+		return other, false
+	}
+	if info, err := os.Stat(dest); err == nil {
+		for _, e := range s.existing {
+			if os.SameFile(e.info, info) {
+				return e.in, false
+			}
+		}
+		s.existing = append(s.existing, existingOutput{info, in})
+	}
+	s.byKey[key] = in
+	return "", true
+}
+
+// outputKey is the file that the path p names, as far as the path tells:
+// absolute and clean, with the links of its folder resolved, and in lower
+// case where foldsCase.
+func outputKey(p string) string {
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	dir, base := filepath.Split(p)
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	key := filepath.Join(dir, base)
+	if foldsCase {
+		key = strings.ToLower(key)
+	}
+	return key
+}
+
 // runImageBatch runs fn on every input, one result each: an input that
 // fails does not stop the others. What can stop the whole run is decided
 // before anything is written: --to with several inputs, an output that
@@ -234,7 +294,7 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, forceFmt im
 	}
 	rs := newResults(cmd, paths(ins))
 	dests := make([]string, len(ins))
-	writer := map[string]string{}
+	var outs outputSet
 	replaced := 0
 	for i, in := range ins {
 		if in.err != nil {
@@ -246,11 +306,10 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, forceFmt im
 			rs[i].Error = imageErr(in.path, err)
 			continue
 		}
-		if other, ok := writer[dest]; ok {
+		if other, ok := outs.claim(dest, in.path); !ok {
 			return out.Usage("%s and %s would both write %s", other, in.path, dest).
 				WithHint("give them separate runs with --to-dir")
 		}
-		writer[dest] = in.path
 		if err := refuseOverwrite(cmd, dest); err != nil {
 			return err
 		}

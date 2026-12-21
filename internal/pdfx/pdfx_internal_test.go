@@ -370,9 +370,11 @@ func TestOwnerPasswordLimitsAreKeptOrRefused(t *testing.T) {
 		t.Errorf("move: encrypted %v, permissions %d; want the input's lock and permissions %d", got.Encrypted, got.Permissions, in.Permissions)
 	}
 	for name, run := range map[string]func(string) error{
-		"extract": func(o string) error { return KeepPages(ctx, src, o, "2") },
-		"delete":  func(o string) error { return RemovePages(ctx, src, o, "2") },
-		"split":   func(o string) error { return Split(ctx, src, o, 1) },
+		"extract":              func(o string) error { return KeepPages(ctx, src, o, "2") },
+		"delete":               func(o string) error { return RemovePages(ctx, src, o, "2") },
+		"split":                func(o string) error { return Split(ctx, src, o, 1) },
+		"merge, locked first":  func(o string) error { return Merge(ctx, []string{src, five(t)}, o) },
+		"merge, locked second": func(o string) error { return Merge(ctx, []string{five(t), src}, o) },
 	} {
 		o := filepath.Join(d, name)
 		if err := run(o); !IsLocked(err) {

@@ -75,12 +75,16 @@
   `meta.contract` stays 2.
 - The input of a command is in `data.<type>`, a list (`data.document`).
 - A command that takes several inputs (a list, a folder or a glob) answers
-  one result per input in `data.results`, in input order. Each result has
+  one result per input in `data.results`, in input order. Input order is
+  the order of the arguments; the files of a glob or a folder come in
+  sorted order (byte order of their paths), at the place of that argument,
+  and a file named twice counts once. Each result has
   the input under the type word (`"image": "a.png"`), its own `ok`, the
   file it wrote (`output`) or its `error` (`code`, `message`, `hint`). One
   failed input does not stop the others. The envelope's `ok` is true only
   when every input went well; otherwise its `error` and its exit code are
-  those of the first input that failed, in input order. `schema` marks
+  those of the first input that failed, in that input order (so the same
+  folder or glob gives the same exit code on every run). `schema` marks
   these commands with `"results": true`. A command with one input, and a
   merge, which makes one file from all its inputs, keep their shape. Text
   output has one line per input.

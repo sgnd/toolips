@@ -5,12 +5,13 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"os"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"rsc.io/qr"
 
+	"github.com/sgnd/toolips/internal/filex"
 	"github.com/sgnd/toolips/internal/out"
 )
 
@@ -74,7 +75,10 @@ unless --overwrite is set. Everything is made on this machine.`,
 			if g.dryRun {
 				return done(cmd, newFilesOut([]string{outPath}, "would write "+outPath))
 			}
-			if err := os.WriteFile(outPath, renderQR(code, scale), 0o644); err != nil {
+			if err := filex.Write(outPath, filex.Mode, func(w io.Writer) error {
+				_, err := w.Write(renderQR(code, scale))
+				return err
+			}); err != nil {
 				return out.E(out.CodeWriteFailed, "check that you may write to this folder", "write %s: %v", outPath, err)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))
