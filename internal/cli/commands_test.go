@@ -22,6 +22,7 @@ import (
 	"github.com/sgnd/toolips/internal/imgx"
 	"github.com/sgnd/toolips/internal/out"
 	"github.com/sgnd/toolips/internal/pdfx"
+	"github.com/sgnd/toolips/internal/procx"
 	"github.com/sgnd/toolips/internal/secx"
 )
 
@@ -205,8 +206,41 @@ func TestSplitAndExtractStopOnAFilledFolder(t *testing.T) {
 	}
 }
 
+// noMarkers clears the agent variables and sets what the terminal check
+// and the process walk answer, for the length of a test.
+func noMarkers(t *testing.T, terminal bool, parent string) {
+	t.Helper()
+	for _, k := range procx.AgentEnv {
+		t.Setenv(k, "")
+	}
+	oldTerm, oldParent := stdinIsTerminal, parentAgent
+	stdinIsTerminal = func() bool { return terminal }
+	parentAgent = func() string { return parent }
+	t.Cleanup(func() { stdinIsTerminal, parentAgent = oldTerm, oldParent })
+}
+
+// An agent that clears its variables and runs toolips with a terminal is
+// still found by the process above it; a person at a terminal is not.
+func TestAgentDetectionByParent(t *testing.T) {
+	noMarkers(t, true, "")
+	if callerIsAgent() {
+		t.Error("a person at a terminal with no agent above counts as an agent")
+	}
+	noMarkers(t, true, "Claude Code")
+	if !callerIsAgent() {
+		t.Error("an agent above, no variables, a terminal: not seen as an agent")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	code, env := runFailure(t, []string{"agent", "skill", "install", "-o", "json"})
+	if e, _ := env["error"].(map[string]any); code != out.ExitRequired || e["code"] != "NEEDS_PERSON" {
+		t.Errorf("skill install under an agent above: exit %d, error %v", code, e)
+	}
+}
+
 func TestAgentDetection(t *testing.T) {
-	for _, k := range agentEnv {
+	for _, k := range procx.AgentEnv {
 		t.Setenv(k, "")
 	}
 	t.Setenv("CLAUDECODE", "1")

@@ -59,6 +59,13 @@
   person. A test fails when a command has none. An agent gets
   `NEEDS_PERSON` (exit 6) at a person step, and `CONFIRM_REQUIRED` (exit 6)
   where `--yes` is needed.
+- The caller is an agent when an agent variable is set (`CLAUDECODE`,
+  `CODEX_SANDBOX` and the others in `internal/procx`), when standard input
+  is not a terminal, or when a process above toolips is an agent's: it holds
+  an agent variable, or its name or command line names an agent harness
+  (`claude`, `codex`, `node .../claude-code/cli.js`). The process walk runs
+  on Linux, macOS and Windows (Windows reads names and command lines, not
+  the variables of other processes); elsewhere the first two checks decide.
 
 ## Output contract
 

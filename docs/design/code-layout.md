@@ -8,6 +8,7 @@
 | `internal/pdfx` | pdfcpu wrappers |
 | `internal/imgx` | stdlib + `x/image` transforms |
 | `internal/secx` | TLS, HTTP, DNS, JWT, CT |
+| `internal/procx` | Whether an AI agent started toolips: agent variables and the processes above it |
 
 Rules:
 

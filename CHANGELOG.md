@@ -19,6 +19,7 @@ is renamed or removed, and `meta.contract` stays 2.
 - `document pdf show`: `signatures` is true only for a signed PDF, by the same rule that makes `page move` ask for `--yes`; an empty signature field no longer counts. `page_size` is the first page as a reader shows it (the crop box, times the user unit, after the page's rotation), as `page list` gives it; it was the media box.
 - `document pdf page extract`, `page delete` and `split` stop on a PDF locked with an owner password, one that opens without a password: `PDF_PASSWORD_WRONG` (exit 4), and the hint names `document pdf decrypt`. `page move` keeps the lock and its permissions.
 - `image merge` answers a failure inside the PDF library with `COMMAND_FAILED` (exit 1), where it said `IMAGE_INVALID`.
+- toolips detects an AI agent also by its parent process: a process above toolips that holds an agent variable, or whose name or command line names an agent harness, makes the caller an agent, also when toolips itself runs at a terminal with no agent variable. Linux, macOS and Windows.
 
 ### Fixed
 

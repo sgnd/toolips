@@ -11,22 +11,26 @@ import (
 	"golang.org/x/term"
 
 	"github.com/sgnd/toolips/internal/out"
+	"github.com/sgnd/toolips/internal/procx"
 )
 
-// agentEnv are variables that the hosts of AI agents set in the programs
-// they start. One of them set means an agent called toolips.
-var agentEnv = []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "GEMINI_CLI", "CURSOR_AGENT", "CI"}
+// stdinIsTerminal says whether standard input is a terminal. Tests replace it.
+var stdinIsTerminal = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
+
+// parentAgent names the AI agent among the processes above toolips, or is
+// "". Tests replace it.
+var parentAgent = procx.ParentAgent
 
 // callerIsAgent says whether an AI agent, or a run with nobody at a
-// terminal, called toolips. Tests replace it. A caller that is not a person
-// at a terminal gets the stops that need a person.
+// terminal, called toolips: an agent variable is set, standard input is no
+// terminal, or a process above toolips is an agent's. Tests replace it. A
+// caller that is not a person at a terminal gets the stops that need a
+// person.
 var callerIsAgent = func() bool {
-	for _, k := range agentEnv {
-		if os.Getenv(k) != "" {
-			return true
-		}
+	if procx.EnvAgent(os.Getenv) != "" || !stdinIsTerminal() {
+		return true
 	}
-	return !term.IsTerminal(int(os.Stdin.Fd()))
+	return parentAgent() != ""
 }
 
 // guardTier is the stop that the tier table gives a command, run before the
