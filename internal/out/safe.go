@@ -8,10 +8,11 @@ import (
 
 // SafeText escapes terminal-control characters in untrusted strings (file
 // names, header values, CT fields, DNS records) before they reach a
-// terminal; a bidirectional control is written as \u202e. Only tab and newline pass through: a carriage return could
-// overwrite a line already printed. A byte that is not UTF-8 is written as its
-// value too (\x9b), because a terminal in 8-bit mode acts on a raw 0x9b as it
-// acts on the escape sequence that starts with ESC [.
+// terminal; a bidirectional control is written as \u202e. Only tab and
+// newline pass through: a carriage return could overwrite a line already
+// printed. A byte that is not UTF-8 is written as its value too (\x9b),
+// because a terminal in 8-bit mode acts on a raw 0x9b as it acts on the
+// escape sequence that starts with ESC [.
 func SafeText(s string) string {
 	if !needsSafe(s) {
 		return s
