@@ -13,7 +13,7 @@ export STATICCHECK_CACHE
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 export PLATFORMS
 
-.PHONY: help build install test lint dist bins clean
+.PHONY: help build install test e2e lint dist bins clean
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -26,6 +26,9 @@ install: ## Install toolips into $GOPATH/bin
 
 test: ## Unit tests
 	CGO_ENABLED=0 go test ./...
+
+e2e: ## Build the binary and run every command on fixtures (no network)
+	sh scripts/e2e.sh
 
 lint: ## gofmt + go vet + staticcheck
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
