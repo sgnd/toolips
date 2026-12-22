@@ -94,9 +94,10 @@
 ## Output contract
 
 - Field names are only added, never renamed or removed, within contract 2.
-  The rule protects the fields of a command that stays. Before 1.0, a MINOR
-  release may remove or replace a whole command, and its fields go with it;
-  `meta.contract` stays 2.
+  From v1.0.0 no command is removed or renamed before v2.0.0 (README,
+  "Stability"). A command added after v1.0.0 is experimental in its first
+  MINOR release and may still change in the next one; the README section
+  "Stability" and the changelog say so. `meta.contract` stays 2.
 - The input of a command is in `data.<type>`, a list (`data.document`).
 - An input argument that names a file or folder that exists is that file
   or folder, also when its name holds `*`, `?` or `[` (`scan [1].jpg`).

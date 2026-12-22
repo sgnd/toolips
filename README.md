@@ -168,22 +168,51 @@ the staging folder is an hour old.
 Upgrading from v0.1.0? Every name changed and none is kept as an alias: see
 [CHANGELOG.md](CHANGELOG.md) for the old and the new names.
 
+## Stability
+
+v1.0.0 is the first stable release. From v1.0.0 on, what this section
+lists stays the same in every 1.x release; a change that breaks any of it
+comes only in v2.0.0. Scripts and agents can rely on it.
+
+| Part | What stays |
+|---|---|
+| Commands | Every command that `toolips schema` lists, and `completion`, keeps its name. A command is `toolips TYPE [KIND] [AREA] VERB INPUT [flags]` |
+| Flags | Each flag of those commands keeps its name and meaning, also the global `-o text\|json\|auto`, `--pretty`, `--dry-run` and `--yes` |
+| JSON | With `-o json` every answer is one object: `ok`, `command`, `data`, `error` (`code`, `message`, `hint`) and `meta` (`contract`, `version` and more). `meta.contract` stays 2. A field of `data` is never renamed or removed |
+| Errors | Each error code in the table of [Commands](#commands) keeps its meaning and its exit code, and the exit codes 0 to 8 keep their meaning |
+| Files | An output file that exists is replaced only with `--overwrite`, and an input never; `agent skill install` alone updates its skill file and keeps the old one as `.bak`. `file check` reads `checksums.txt` files as it does now |
+| Agent skill | `agent skill install` writes to the places it names now (see [Connect your AI agent](#connect-your-ai-agent)) |
+| Settings | toolips reads no configuration file |
+
+What a minor release (1.1.0, 1.2.0) may add: a command, a flag, a field of
+`data` or `meta`, an error code at one of the exit codes 0 to 8. What any
+release may change: the text output for people, help text, and the words of
+`error.message` and `error.hint`. A script reads `-o json` and branches on
+`error.code` or the exit code, not on text.
+
+A command added after v1.0.0 is experimental in its first minor release:
+this section and the changelog say so, and that command may still change in
+the next minor release. Then it joins this promise. No command is
+experimental in v1.0.0.
+
 ## Size and memory
 
-Measured on 2026-12-22 on a Mac with Apple silicon, release build
-(`make build`, `-s -w`), `/usr/bin/time -l`:
+Measured on 2026-12-22 on a Mac with Apple silicon, with
+[`scripts/measure.sh`](scripts/measure.sh): the size of the release binary
+that `make bins` builds (`-trimpath -s -w`), and the peak memory that
+`/usr/bin/time -l` reports:
 
 | What | Result |
 |---|---|
 | Binary (darwin/arm64) | 15.4 MiB |
-| `document pdf merge` of five PDFs, 50 MiB in all | 70 MiB peak memory, 0.10 s |
-| `document pdf compress` of that 50 MiB PDF | 70 MiB peak memory, 0.12 s |
+| `document pdf merge` of five PDFs, 50 MiB in all | 70 MiB peak memory, 0.1 s |
+| `document pdf compress` of that 50 MiB PDF | 69 MiB peak memory, 0.1 s |
 
 The test PDFs hold random image data, so compress cannot shrink them.
 Your files will differ. Every CI run checks the size of the six release
 binaries and the peak memory of these two runs on Linux against the budgets
-in [CONTRIBUTING.md](CONTRIBUTING.md#size-and-memory-budgets), with
-[`scripts/measure.sh`](scripts/measure.sh), and fails when one is over.
+in [CONTRIBUTING.md](CONTRIBUTING.md#size-and-memory-budgets), with the same
+script, and fails when one is over.
 
 ## Uninstall
 
