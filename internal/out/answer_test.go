@@ -37,7 +37,9 @@ func TestInterruptAfterTheAnswerAddsNothing(t *testing.T) {
 	if n := countJSON(t, buf.Bytes()); n != 1 {
 		t.Errorf("%d answers, want 1: %s", n, buf.String())
 	}
-	p.answer.Lock() // Interrupt let go of the lock
+	if !p.answer.TryLock() {
+		t.Fatal("Interrupt kept the lock after the run had answered")
+	}
 	p.answer.Unlock()
 }
 
