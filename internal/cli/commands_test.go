@@ -429,8 +429,8 @@ func TestEmailCheckCLIFailsLikeDNSShow(t *testing.T) {
 	pc.Close()
 	code, env := runFailure(t, []string{"network", "email", "check", "example.test", "--server", addr, "--timeout", "2s", "-o", "json"})
 	e, _ := env["error"].(map[string]any)
-	if code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
-		t.Errorf("exit %d error %v", code, e)
+	if wantExit, wantCode := deadDNSAnswer(); code != wantExit || e["code"] != wantCode {
+		t.Errorf("exit %d error %v, want exit %d %s", code, e, wantExit, wantCode)
 	}
 }
 
