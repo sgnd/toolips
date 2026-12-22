@@ -238,7 +238,7 @@ func TargetSize(ow, oh, width, height int) (int, int, error) {
 	if width > MaxPixels || height > MaxPixels {
 		return 0, 0, tooLarge(int64(width), int64(height))
 	}
-	// Each value is at most MaxPixels here, so no product overflows.
+	// Each value and side here is at most MaxPixels, so ow*h and oh*w fit.
 	w, h := int64(width), int64(height)
 	if w <= 0 {
 		w = int64(ow) * h / int64(oh)
@@ -247,7 +247,9 @@ func TargetSize(ow, oh, width, height int) (int, int, error) {
 		h = int64(oh) * w / int64(ow)
 	}
 	w, h = max(w, 1), max(h, 1)
-	if w*h > MaxPixels {
+	// A side that the shape works out can be far over the limit; check
+	// each side before their product, which could overflow.
+	if w > MaxPixels || h > MaxPixels || w*h > MaxPixels {
 		return 0, 0, tooLarge(w, h)
 	}
 	return int(w), int(h), nil

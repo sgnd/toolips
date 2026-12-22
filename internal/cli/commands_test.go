@@ -513,6 +513,22 @@ func TestResizeRefusesASizeOverTheLimit(t *testing.T) {
 	}
 }
 
+// One side at the limit and a shape that makes the other side huge: the
+// product of the two would overflow, so each side is refused on its own.
+func TestResizeRefusesASideOverTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	wide := filepath.Join(dir, "wide.png")
+	writePNG(t, wide, 1000, 1)
+	to := filepath.Join(dir, "out.png")
+	code, env := runFailure(t, []string{"image", "resize", wide, "--height", "100000000", "--to", to, "-o", "json"})
+	if e, _ := env["error"].(map[string]any); code != out.ExitInvalid || e["code"] != "USAGE" {
+		t.Errorf("exit %d, error %v; want USAGE, exit 2", code, e)
+	}
+	if _, err := os.Stat(to); err == nil {
+		t.Errorf("wrote %s", to)
+	}
+}
+
 // A side that the shape makes smaller than one pixel is one pixel.
 func TestResizeKeepsAtLeastOnePixel(t *testing.T) {
 	dir := t.TempDir()

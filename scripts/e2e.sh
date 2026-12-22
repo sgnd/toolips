@@ -146,6 +146,7 @@ kill "$silent_pid" 2>/dev/null || true
 run 2 false USAGE image resize photo.png
 run 2 false USAGE image resize photo.png --width 4000000000 --height 4000000000
 run 2 false USAGE image resize photo.png --width 60000 --to huge.png
+run 2 false USAGE image resize photo.png --height 100000000 --to tall.png
 run 2 false USAGE image convert photo.png --format webp
 run 2 false USAGE document pdf page extract four.pdf --pages 2-3-4
 run 2 false USAGE document pdf page extract four.pdf --pages 9 --to beyond.pdf

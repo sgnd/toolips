@@ -292,6 +292,8 @@ func TestTargetSize(t *testing.T) {
 		{1, 1, 4000000000, 4000000000},
 		{1, 1, 0, 9000000000000000000},
 		{100000000, 1, 0, 2},
+		{1000, 1, 0, 100000000}, // the other side is 10^11: its product with 10^8 overflows
+		{1, 1000, 100000000, 0},
 	}
 	for _, c := range tooLarge {
 		if _, _, err := imgx.TargetSize(c.ow, c.oh, c.w, c.h); !errors.Is(err, imgx.ErrTooLarge) {
