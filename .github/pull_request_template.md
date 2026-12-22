@@ -12,4 +12,4 @@ sentence in a comment on this pull request. The sentence is in CLA.md under
 - [ ] I typed the CLA sentence in this description
 - [ ] `make lint` and `make test` pass
 - [ ] Docs and `AGENTS.md` match the change when behaviour or flags change
-- [ ] `CHANGELOG.md` has a line under `[Unreleased]` (if users will notice the change)
+- [ ] `CHANGELOG.md` has a line under `## Unreleased` (if users will notice the change)
