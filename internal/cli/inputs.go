@@ -24,7 +24,10 @@ type input struct {
 // of inputs, in the order of the arguments; a glob and a folder give their
 // files sorted, and folders are read one level deep. Agents often pass a
 // literal "*.jpg"; shells may already expand it, so plain files are kept as
-// they are. An argument that gives no file (a missing path, a glob or a
+// they are. An argument that names a file or folder that exists is that file
+// or folder, also when its name holds *, ? or [ (as "scan [1].jpg" does);
+// only an argument that names nothing is read as a glob. An argument that
+// gives no file (a missing path, a glob or a
 // folder with no file that keep accepts) is one input with an
 // INPUT_NOT_FOUND error, so the other inputs still run. kind names the files
 // in errors ("images", "files"); hint is the next step for a missing input.
@@ -44,7 +47,8 @@ func expandInputs(args []string, keep func(string) bool, kind, hint string) []in
 		ins = append(ins, input{path: arg, err: out.E(out.CodeInputNotFound, hint, format, a...)})
 	}
 	for _, arg := range args {
-		if strings.ContainsAny(arg, "*?[") {
+		_, statErr := os.Lstat(arg)
+		if statErr != nil && strings.ContainsAny(arg, "*?[") {
 			matches, err := filepath.Glob(arg)
 			if err != nil {
 				ins = append(ins, input{path: arg, err: out.Usage("%s: %v", arg, err)})

@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -69,6 +70,48 @@ func TestImageBatchGlobAndDir(t *testing.T) {
 	ents, err = os.ReadDir(outDir2)
 	if err != nil || len(ents) != 2 {
 		t.Fatalf("dir outdir=%v err=%v", ents, err)
+	}
+}
+
+// An argument that names a file that exists is that file, also when its
+// name holds [, * or ?; only an argument that names no file is read as a
+// glob. A file whose name the glob would also match stays out.
+func TestAFileNameWithGlobCharactersIsThatFile(t *testing.T) {
+	names := [][2]string{{"photo [1].png", "photo 1.png"}, {"a*b.png", "axb.png"}, {"a?.png", "a1.png"}}
+	if runtime.GOOS == "windows" {
+		names = names[:1] // Windows takes no * or ? in a file name
+	}
+	for _, n := range names {
+		for _, beside := range []bool{false, true} {
+			t.Run(n[0]+" beside="+strconv.FormatBool(beside), func(t *testing.T) {
+				dir := t.TempDir()
+				name := filepath.Join(dir, n[0])
+				writePNG(t, name, 8, 8)
+				if beside {
+					writePNG(t, filepath.Join(dir, n[1]), 6, 6)
+				}
+				code, env := runFailure(t, []string{"file", "hash", name, "-o", "json"})
+				if code != 0 {
+					t.Fatalf("file hash: exit %d, error %v", code, errOf(env))
+				}
+				files, _ := dataOf(env)["files"].([]any)
+				if len(files) != 1 || files[0].(map[string]any)["file"] != name {
+					t.Errorf("file hash read %v, want only %s", files, name)
+				}
+				if code := runCaptured(t, []string{"image", "resize", name, "--width", "4", "-o", "json"}); code != 0 {
+					t.Fatalf("image resize: exit %d", code)
+				}
+				stem := strings.TrimSuffix(n[0], ".png")
+				if w := pngWidth(t, filepath.Join(dir, stem+".resized.png")); w != 4 {
+					t.Errorf("%s.resized.png is %d wide, want 4", stem, w)
+				}
+				if beside {
+					if _, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(n[1], ".png")+".resized.png")); err == nil {
+						t.Errorf("%s was read too", n[1])
+					}
+				}
+			})
+		}
 	}
 }
 

@@ -8,6 +8,10 @@ All notable changes to toolips are listed here.
 
 - CI runs the unit tests and a new end to end check (`make e2e`, `scripts/e2e.sh`) on Linux, macOS and Windows. The check builds the binary and runs every command on fixtures, with refusals, and needs no network.
 
+### Changed
+
+- An argument of an image command or `file hash` that names a file or folder that exists is that file or folder, also when its name holds `*`, `?` or `[` (`scan [1].jpg`); only an argument that names nothing is read as a glob.
+
 ### Fixed
 
 - Security: a fix in `image strip`.

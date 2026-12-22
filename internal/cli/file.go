@@ -16,8 +16,9 @@ func fileHash() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Print the checksum of files (SHA-256 by default).
 
-Takes several files, a folder (one level deep) or a quoted glob. Text output
-is in the sha256sum format, so it can be saved and checked later with
+Takes several files, a folder (one level deep) or a quoted glob; a file
+that exists is taken as named, also when its name holds *, ? or [. Text
+output is in the sha256sum format, so it can be saved and checked later with
 "toolips file check --sum-file FILE". sha1 and md5 are for checking old sums
 only; they are not safe for security use.`,
 		Args: cobra.MinimumNArgs(1),

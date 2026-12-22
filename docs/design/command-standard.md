@@ -79,6 +79,9 @@
   release may remove or replace a whole command, and its fields go with it;
   `meta.contract` stays 2.
 - The input of a command is in `data.<type>`, a list (`data.document`).
+- An input argument that names a file or folder that exists is that file
+  or folder, also when its name holds `*`, `?` or `[` (`scan [1].jpg`).
+  Only an argument that names nothing is read as a glob.
 - A command that takes several inputs (a list, a folder or a glob) answers
   one result per input in `data.results`, in input order. Input order is
   the order of the arguments; the files of a glob or a folder come in

@@ -123,7 +123,9 @@ use [AGENTS.md](AGENTS.md).
 Global flags: `-o text\|json\|auto`, `--pretty`, `--dry-run` (writes), `--yes`
 (a person's yes; an agent adds it only after you agreed).
 File output: `--to` (one file, its extension names the format) and
-`--to-dir` (many results); `-` is not taken for either. An existing output
+`--to-dir` (many results); `-` is not taken for either. An argument that
+names a file or folder that exists is that file or folder, also when its
+name holds `*`, `?` or `[`; only one that names nothing is read as a glob. An existing output
 stops with exit 8 unless you add `--overwrite`; an input is never replaced,
 also with `--overwrite`. A command that takes several
 files gives one result per file (`data.results`): one file that fails does
