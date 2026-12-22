@@ -4,6 +4,8 @@
 package imgx
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -117,7 +119,7 @@ func encode(w io.Writer, img image.Image, format Format, quality int) error {
 		if quality <= 0 {
 			quality = 85
 		}
-		return jpeg.Encode(w, img, &jpeg.Options{Quality: quality})
+		return jpeg.Encode(w, onWhite(img), &jpeg.Options{Quality: quality})
 	case FormatPNG:
 		return png.Encode(w, img)
 	case FormatGIF:
@@ -127,25 +129,158 @@ func encode(w io.Writer, img image.Image, format Format, quality int) error {
 	}
 }
 
-// Compress re-encodes with lower quality (JPEG) or as PNG.
-func Compress(img image.Image, quality int) image.Image { return img }
+// opaque says whether every pixel of img is opaque. A picture that cannot
+// say counts as not opaque.
+func opaque(img image.Image) bool {
+	o, ok := img.(interface{ Opaque() bool })
+	return ok && o.Opaque()
+}
 
-// Resize scales to width/height. A zero side keeps aspect ratio.
-func Resize(img image.Image, width, height int) image.Image {
-	b := img.Bounds()
-	ow, oh := b.Dx(), b.Dy()
-	if width <= 0 && height <= 0 {
+// onWhite is img with its transparent pixels put on white, for JPEG, which
+// has no transparency: the encoder would make them black.
+func onWhite(img image.Image) image.Image {
+	if opaque(img) {
 		return img
 	}
-	if width <= 0 {
-		width = ow * height / oh
-	}
-	if height <= 0 {
-		height = oh * width / ow
-	}
-	dst := image.NewRGBA(image.Rect(0, 0, width, height))
-	xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, xdraw.Over, nil)
+	b := img.Bounds()
+	dst := image.NewRGBA(b)
+	draw.Draw(dst, b, image.White, image.Point{}, draw.Src)
+	draw.Draw(dst, b, img, b.Min, draw.Over)
 	return dst
+}
+
+// HasTransparency says whether the picture at path has a pixel that is not
+// opaque. A picture whose colour model cannot hold transparency (gray,
+// YCbCr, CMYK) is not decoded.
+func HasTransparency(path string) (bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	cfg, _, err := image.DecodeConfig(f)
+	f.Close()
+	if err != nil {
+		return false, err
+	}
+	switch cfg.ColorModel {
+	case color.GrayModel, color.Gray16Model, color.YCbCrModel, color.CMYKModel:
+		return false, nil
+	}
+	img, _, err := Open(path)
+	if err != nil {
+		return false, err
+	}
+	return !opaque(img), nil
+}
+
+// CompressResult says what Compress wrote.
+type CompressResult struct {
+	// Kept: the result was not smaller than the input, so the input is kept:
+	// out is a copy of it (Copied), or nothing was written.
+	Kept, Copied bool
+	// Larger: the result is written although it is larger than the input
+	// (the format out names is not the input's, so the input cannot be it).
+	Larger bool
+}
+
+// Compress writes the picture of in to out in format, as small as that
+// format makes it: JPEG at quality, PNG at its best compression, GIF as
+// Save writes it. A result that is not smaller than the input is never
+// written in its place. When named is false (the caller chose out's name),
+// nothing is written then (Kept). When named is true (the person named
+// out), out gets the smaller of the two: a copy of in when format is in's
+// own (Kept, Copied); else the result, which is the format out names
+// (Larger when it is larger).
+func Compress(in, out string, format Format, quality int, named bool) (CompressResult, error) {
+	img, inFormat, err := Open(in)
+	if err != nil {
+		return CompressResult{}, err
+	}
+	var b bytes.Buffer
+	if format == FormatPNG {
+		err = (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&b, img)
+	} else {
+		err = encode(&b, img, format, quality)
+	}
+	if err != nil {
+		return CompressResult{}, err
+	}
+	st, err := os.Stat(in)
+	if err != nil {
+		return CompressResult{}, err
+	}
+	if int64(b.Len()) >= st.Size() {
+		switch {
+		case !named:
+			return CompressResult{Kept: true}, nil
+		case format == inFormat:
+			return CompressResult{Kept: true, Copied: true}, copyFile(in, out)
+		}
+	}
+	res := CompressResult{Larger: int64(b.Len()) > st.Size()}
+	return res, filex.Write(out, filex.Mode, func(w io.Writer) error {
+		_, err := w.Write(b.Bytes())
+		return err
+	})
+}
+
+// copyFile writes the bytes of in to out.
+func copyFile(in, out string) error {
+	f, err := os.Open(in)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return filex.Write(out, filex.Mode, func(w io.Writer) error {
+		_, err := io.Copy(w, f)
+		return err
+	})
+}
+
+// ErrTooLarge is a result picture over MaxPixels.
+var ErrTooLarge = errors.New("the picture would be too large")
+
+// TargetSize is the size Resize makes of an ow x oh picture: width and
+// height, where a side of 0 follows the shape (and is at least 1 pixel).
+// A size over MaxPixels is ErrTooLarge, found before any pixel is made.
+func TargetSize(ow, oh, width, height int) (int, int, error) {
+	if width > MaxPixels || height > MaxPixels {
+		return 0, 0, tooLarge(int64(width), int64(height))
+	}
+	// Each value and side here is at most MaxPixels, so ow*h and oh*w fit.
+	w, h := int64(width), int64(height)
+	if w <= 0 {
+		w = int64(ow) * h / int64(oh)
+	}
+	if h <= 0 {
+		h = int64(oh) * w / int64(ow)
+	}
+	w, h = max(w, 1), max(h, 1)
+	// A side that the shape works out can be far over the limit; check
+	// each side before their product, which could overflow.
+	if w > MaxPixels || h > MaxPixels || w*h > MaxPixels {
+		return 0, 0, tooLarge(w, h)
+	}
+	return int(w), int(h), nil
+}
+
+func tooLarge(w, h int64) error {
+	return fmt.Errorf("%w: %dx%d is over the limit of %d megapixels", ErrTooLarge, w, h, MaxPixels/1_000_000)
+}
+
+// Resize scales to width/height (see TargetSize).
+func Resize(img image.Image, width, height int) (image.Image, error) {
+	b := img.Bounds()
+	if width <= 0 && height <= 0 {
+		return img, nil
+	}
+	w, h, err := TargetSize(b.Dx(), b.Dy(), width, height)
+	if err != nil {
+		return nil, err
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, xdraw.Over, nil)
+	return dst, nil
 }
 
 // Crop returns the rectangle (x,y,w,h) of img.
@@ -165,7 +300,7 @@ func Crop(img image.Image, x, y, w, h int) (image.Image, error) {
 	return dst, nil
 }
 
-// Rotate turns the image clockwise by 90, 180 or 270 degrees.
+// Rotate turns the image clockwise by a multiple of 90 degrees.
 func Rotate(img image.Image, degrees int) (image.Image, error) {
 	degrees = ((degrees % 360) + 360) % 360
 	switch degrees {
@@ -178,7 +313,7 @@ func Rotate(img image.Image, degrees int) (image.Image, error) {
 	case 270:
 		return rotate270(img), nil
 	default:
-		return nil, fmt.Errorf("rotation must be 90, 180 or 270 (got %d)", degrees)
+		return nil, fmt.Errorf("rotation must be a multiple of 90 (got %d)", degrees)
 	}
 }
 

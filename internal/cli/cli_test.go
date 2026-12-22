@@ -720,6 +720,16 @@ func TestPDFEditSheets(t *testing.T) {
 	}
 }
 
+// deadDNSAnswer is what a lookup at a closed local UDP port answers: a
+// refusal where the system reports one, and a timeout on Windows, which does
+// not report a closed UDP port to the socket.
+func deadDNSAnswer() (int, string) {
+	if runtime.GOOS == "windows" {
+		return out.ExitTimeout, "HOST_TIMEOUT"
+	}
+	return out.ExitUnreachable, "HOST_UNREACHABLE"
+}
+
 // TestDNSShowCLI covers the command's wiring and its error mapping. What the
 // records mean is tested in secx (TestCheckDNS) with a fake resolver.
 func TestDNSShowCLI(t *testing.T) {
@@ -732,8 +742,8 @@ func TestDNSShowCLI(t *testing.T) {
 
 	code, env := runFailure(t, []string{"network", "dns", "show", "example.test", "--server", addr, "--timeout", "2s", "-o", "json"})
 	e, _ := env["error"].(map[string]any)
-	if code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
-		t.Errorf("dead server: exit %d error %v", code, e)
+	if wantExit, wantCode := deadDNSAnswer(); code != wantExit || e["code"] != wantCode {
+		t.Errorf("dead server: exit %d error %v, want exit %d %s", code, e, wantExit, wantCode)
 	}
 	data, _ := env["data"].(map[string]any)
 	if data["domain"] != "example.test" {

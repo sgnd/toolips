@@ -13,6 +13,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 exe=$(go env GOEXE)
+# A lookup at a closed local UDP port is refused where the system reports a
+# closed port, and times out on Windows, which does not.
+if [ "$(go env GOOS)" = windows ]; then dead_dns="7 false HOST_TIMEOUT"; else dead_dns="4 false HOST_UNREACHABLE"; fi
 bin=$work/toolips$exe
 check=$work/e2e$exe
 (cd "$root" && CGO_ENABLED=0 go build -o "$bin" ./cmd/toolips && go build -o "$check" ./scripts/e2e)
@@ -112,6 +115,7 @@ exists compressed.pdf locked.pdf unlocked.pdf numbered.pdf merged.pdf deleted.pd
 printf '1b19ec79df2b71199d741c10f7dff672599348a29a076ccf10450e8ebc925253  photo.png\n' >sums.txt
 run 0 true - file hash photo.png
 run 0 true - file check --sum-file sums.txt
+run 0 true - file check photo.png --sum-file sums.txt
 run 0 true - security jwt show token.jwt
 
 # Agent skill, into this folder only.
@@ -121,15 +125,41 @@ exists .claude/skills/toolips/SKILL.md .agents/skills/toolips/SKILL.md
 # Network commands: a refused URL, or a closed port on this computer.
 run 2 false USAGE network http show ftp://127.0.0.1/
 run 4 false HOST_UNREACHABLE network tls check 127.0.0.1 --port 1 --timeout 5s
-run 4 false HOST_UNREACHABLE network dns show example.invalid --server 127.0.0.1:1 --timeout 5s
-run 4 false HOST_UNREACHABLE network email check example.invalid --server 127.0.0.1:1 --timeout 5s
+# shellcheck disable=SC2086 # three words on purpose
+run $dead_dns network dns show example.invalid --server 127.0.0.1:1 --timeout 5s
+# shellcheck disable=SC2086 # three words on purpose
+run $dead_dns network email check example.invalid --server 127.0.0.1:1 --timeout 5s
 run 4 false HOST_UNREACHABLE network domain list example.invalid --api http://127.0.0.1:1/
+
+# A host that takes the connection or the question and never answers:
+# HOST_TIMEOUT (exit 7). The helper holds its two addresses for 60 seconds.
+"$check" silent 60 >"$work/silent" &
+silent_pid=$!
+tries=0
+while [ ! -s "$work/silent" ] && [ "$tries" -lt 20 ]; do
+	sleep 1
+	tries=$((tries + 1))
+done
+read -r silent_tcp silent_udp <"$work/silent" || { echo "e2e: FAIL: the silent host did not start" >&2; exit 1; }
+run 7 false HOST_TIMEOUT network tls check 127.0.0.1 --port "${silent_tcp##*:}" --timeout 2s
+run 7 false HOST_TIMEOUT network dns show example.invalid --server "$silent_udp" --timeout 2s
+run 7 false HOST_TIMEOUT network email check example.invalid --server "$silent_udp" --timeout 2s
+kill "$silent_pid" 2>/dev/null || true
 
 # Refusals: a bad argument, a missing file, an approval not given, and the
 # other stops.
 run 2 false USAGE image resize photo.png
+run 2 false USAGE image resize photo.png --width 4000000000 --height 4000000000
+run 2 false USAGE image resize photo.png --width 60000 --to huge.png
+run 2 false USAGE image resize photo.png --height 100000000 --to tall.png
 run 2 false USAGE image convert photo.png --format webp
 run 2 false USAGE document pdf page extract four.pdf --pages 2-3-4
+run 2 false USAGE document pdf page extract four.pdf --pages 9 --to beyond.pdf
+run 2 false USAGE document pdf page delete four.pdf --pages 1-4 --to none.pdf
+run 2 false USAGE document pdf rotate four.pdf --degrees 45 --to tilted.pdf
+run 2 false USAGE image rotate photo.png --degrees 45 --to tilted.png
+run 2 false USAGE network tls check ""
+run 2 false USAGE network dns show ""
 run 3 false INPUT_NOT_FOUND document pdf show missing.pdf
 run 3 false INPUT_NOT_FOUND security jwt show missing.jwt
 run 6 false CONFIRM_REQUIRED document pdf split four.pdf --to-dir parts --overwrite
@@ -138,8 +168,14 @@ run 6 false NEEDS_PERSON agent skill install
 run 8 false OUTPUT_EXISTS image resize photo.png --width 48 --to resized.png
 run 4 false PDF_PASSWORD_WRONG document pdf decrypt locked.pdf --password-file wrong.txt --to again.pdf
 run 4 false PDF_PASSWORD_WRONG document pdf show locked.pdf
+printf 'toolips-release v1.0.0 2027-01-05\n%s  photo.png\n0000000000000000000000000000000000000000000000000000000000000000  other.tar.gz\n' 1b19ec79df2b71199d741c10f7dff672599348a29a076ccf10450e8ebc925253 >release-sums.txt
+run 0 true - file check photo.png --sum-file release-sums.txt
+run 1 false HASH_MISMATCH file check --sum-file release-sums.txt
+run 1 false HASH_MISMATCH file check token.jwt --sum-file release-sums.txt
 printf '0000000000000000000000000000000000000000000000000000000000000000  photo.png\n' >bad-sums.txt
 run 1 false HASH_MISMATCH file check --sum-file bad-sums.txt
+: >empty-sums.txt
+run 2 false SUM_FILE_INVALID file check --sum-file empty-sums.txt
 [ ! -e "$work/home/.claude" ] && [ ! -e "$work/home/.agents" ] || { echo "e2e: FAIL: a refused install wrote to the home folder" >&2; exit 1; }
 
 # Every command of the schema ran.

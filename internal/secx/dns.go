@@ -31,6 +31,8 @@ type DNSCheck struct {
 	Problems []string `json:"problems"`
 	NotFound bool     `json:"not_found,omitempty"`
 	Error    string   `json:"error,omitempty"`
+	// Err is the lookup error behind Error, for the caller to class it.
+	Err error `json:"-"`
 }
 
 // MXHost is one mail server and its preference (lower is tried first).
@@ -128,7 +130,7 @@ func CheckDNS(domain string, r Resolver, timeout time.Duration) DNSCheck {
 			res.SPF = append(res.SPF, t)
 		}
 	}
-	dtxt, _ := r.LookupTXT(ctx, "_dmarc."+domain)
+	dtxt, dmarcErr := r.LookupTXT(ctx, "_dmarc."+domain)
 	for _, t := range dtxt {
 		if strings.HasPrefix(strings.ToLower(t), "v=dmarc1") {
 			res.DMARC = t
@@ -137,10 +139,12 @@ func CheckDNS(domain string, r Resolver, timeout time.Duration) DNSCheck {
 	}
 
 	// A lookup failure that is not "no such record" means the network or
-	// resolver failed; report that instead of a list of missing records.
-	for _, err := range []error{ipErr, mxErr, txtErr} {
+	// resolver failed; report that instead of a list of missing records,
+	// which would state as a fact what was not learned.
+	for _, err := range []error{ipErr, mxErr, txtErr, dmarcErr} {
 		if err != nil && !isNotFound(err) {
 			res.Error = err.Error()
+			res.Err = err
 			return res
 		}
 	}

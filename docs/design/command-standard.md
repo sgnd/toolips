@@ -54,6 +54,13 @@
   exit code) and a hint with the next step.
 - Usage mistakes are exit 2 (`USAGE`); the hint points to the help of the
   command that was run (`toolips image resize --help`).
+- The kinds of error every command meets have one code each, set in one
+  place (`classify` in `internal/cli/errors.go`): a file the run reads and
+  cannot read is `READ_FAILED` (not there: `INPUT_NOT_FOUND`), a file it
+  cannot write is `WRITE_FAILED`, and a host or DNS server that does not
+  answer in time is `HOST_TIMEOUT` (exit 7). The command's own mapping
+  gives the codes of its domain. The README table lists every code by exit
+  code; a test holds it to the catalogue.
 
 ## Safety
 
@@ -103,7 +110,9 @@
   sorted order (byte order of their paths), at the place of that argument,
   and a file named twice counts once. Each result has
   the input under the type word (`"image": "a.png"`), its own `ok`, the
-  file it wrote (`output`) or its `error` (`code`, `message`, `hint`). One
+  file it wrote (`output`) or its `error` (`code`, `message`, `hint`), and
+  a `note` where the way it was written needs one (`image compress` that
+  kept the original, and then wrote no file without `--to`). One
   failed input does not stop the others. The envelope's `ok` is true only
   when every input went well; otherwise its `error` and its exit code are
   those of the first input that failed, in that input order (so the same

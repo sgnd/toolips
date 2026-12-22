@@ -87,7 +87,7 @@ func init() {
 		{Type: "security", Kind: "jwt", Verb: "show", Use: "[FILE]", Short: "Show the header and claims of a JWT", Batch: 1, Make: jwtShow},
 
 		{Type: "file", Verb: "hash", Use: "FILE [FILE...]", Short: "Print the checksum of files", Batch: 1, Results: true, Make: fileHash},
-		{Type: "file", Verb: "check", Use: "--sum-file FILE", Short: "Compare files with a list of checksums", Batch: 1, Make: fileCheck},
+		{Type: "file", Verb: "check", Use: "[FILE...] --sum-file FILE", Short: "Compare files with a list of checksums", Batch: 1, Make: fileCheck},
 
 		{Type: "agent", Kind: "skill", Verb: "install", Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use toolips", Batch: 1, Make: skillInstall},
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -126,7 +125,7 @@ func pdfRotate() *cobra.Command {
 				return done(cmd, newFilesOut([]string{outPath}, ""))
 			}
 			if err := pdfx.Rotate(context.Background(), args[0], outPath, degrees, pageSel(pages)); err != nil {
-				return pdfErr("use --degrees 90, 180 or 270", err, args...)
+				return pdfErr("check the input PDF", err, args...)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))
 		},
@@ -193,9 +192,9 @@ func refuseFilledDir(cmd *cobra.Command, dir string) error {
 }
 
 // pdfErr turns an error of a PDF command into the error it answers with, by
-// what went wrong: a PDF that is too large, one that needs a password, a file
-// that cannot be read or written (inputs are the files the command reads; any
-// other file is one it writes), or else a PDF that is not valid. For that it
+// what went wrong: a PDF that is too large, one that needs a password, what
+// classify knows (a file that cannot be read or written: inputs are the
+// files the command reads), or else a PDF that is not valid. For that it
 // keeps only the root cause of a pdfcpu error chain
 // ("optimize: prepare PDF context: read context: xref table: X" becomes "X")
 // so the message says what is wrong, not where pdfcpu was. A folder given as
@@ -218,31 +217,14 @@ func pdfErr(hint string, err error, inputs ...string) *out.Error {
 		return out.E(out.CodePDFPassword, "unlock it first: run `toolips document pdf decrypt "+in+" --password-file PASSWORD_FILE`",
 			"the PDF is locked with a password, and this command does not take one")
 	}
-	if path, cause, ok := fileError(err); ok {
-		if slices.Contains(inputs, path) {
-			return out.E(out.CodeReadFailed, "check that the file can be read", "cannot read %s: %s", path, cause)
-		}
-		return out.E(out.CodeWriteFailed, "check that the folder exists, can be written and has room", "cannot write %s: %s", path, cause)
+	if e, ok := classify(err, inputs...); ok {
+		return e
 	}
 	msg := err.Error()
 	if i := strings.LastIndex(msg, ": "); i >= 0 {
 		msg = msg[i+2:]
 	}
 	return out.E(out.CodePDFInvalid, hint, "%s", msg)
-}
-
-// fileError finds the file and the cause in an error of the file system: a
-// path error, or a failed rename (its target is the file that was meant).
-func fileError(err error) (path, cause string, ok bool) {
-	var pe *fs.PathError
-	if errors.As(err, &pe) {
-		return pe.Path, pe.Err.Error(), true
-	}
-	var le *os.LinkError
-	if errors.As(err, &le) {
-		return le.New, le.Err.Error(), true
-	}
-	return "", "", false
 }
 
 func pdfShow() *cobra.Command {
@@ -389,7 +371,7 @@ func pdfPageCmd(suffix, long string, fn func(context.Context, string, string, st
 				return done(cmd, newFilesOut([]string{outPath}, "would write "+outPath))
 			}
 			if err := fn(context.Background(), args[0], outPath, pages); err != nil {
-				return pdfErr("check the page list and the input PDF", err, args...)
+				return pageErr(err, args...)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))
 		},

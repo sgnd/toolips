@@ -105,7 +105,7 @@ use [AGENTS.md](AGENTS.md).
 | `document pdf page move` | Move the chosen pages to just after another page, or to the front; bookmarks, links, form and title stay (`--pages`, `--after`; a signed PDF needs `--yes`; PDFs of up to 10,000 pages) |
 | `document pdf page extract / delete` | Write the chosen pages, in the order given, or everything else (`--pages`; PDFs of up to 10,000 pages) |
 | `document pdf image extract` | Save the **embedded** pictures (not page rasterization) |
-| `image compress / resize / convert / crop / rotate / edit` | Read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF (many files, a folder, or a glob). `edit` adds `--watermark` and `--grayscale` |
+| `image compress / resize / convert / crop / rotate / edit` | Read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF (many files, a folder, or a glob; pictures of up to 100 megapixels, and `resize` makes none larger). `compress` writes a picture with transparent pixels as PNG and any other as JPEG; a result that is not smaller never takes the original's place (without `--to` nothing is written for it, with `--to` the file named gets the smaller of the two in its format), and the result says so. A JPEG of a transparent picture is on white. `edit` adds `--watermark` and `--grayscale` |
 | `image strip` | Remove EXIF, GPS and other metadata from JPG and PNG, without re-encoding; a JPG keeps only its first picture (a second one stored after it, such as the video of a motion photo, is left out) |
 | `image merge` | Put images into one PDF |
 | `image qr create` | A QR code PNG from a text or URL (pure Go; `--level`, `--scale`; image at most 8192 pixels a side) |
@@ -116,7 +116,7 @@ use [AGENTS.md](AGENTS.md).
 | `network email check` | MX, SPF and DMARC records, and which are missing, more than one SPF record, or a DMARC policy of p=none |
 | `security jwt show` | A token's header and claims, with readable times; the token is read from a file or stdin |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files |
-| `file check` | Compare files with a `checksums.txt` (`--sum-file`) |
+| `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
 | `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use toolips |
 | `version` / `list` / `schema` / `completion` | About toolips, the command list, the full command table as JSON, shell completion |
 
@@ -131,9 +131,26 @@ and in a glob the longest leading folder path that exists is that folder
 you add `--overwrite`; an input is never replaced, also with
 `--overwrite`. A command that takes several files gives one result per
 file (`data.results`): one file that fails does not stop the others, and
-the exit code is that of the first that failed. Exit codes: 0 ok, 1 local
-failure, 2 invalid or usage, 3 not found, 4 unreachable or wrong password,
-5 denied, 6 approval needed, 7 timeout, 8 output exists.
+the exit code is that of the first that failed.
+
+Every failure answers with one error code (`error.code` in JSON), and each
+code has one exit code:
+
+| Exit | Meaning | Codes |
+|---|---|---|
+| 0 | ok | none |
+| 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED`, `COMMAND_FAILED` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID` |
+| 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
+| 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
+| 5 | denied | `HTTP_DENIED` |
+| 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
+| 7 | timeout | `HOST_TIMEOUT` (a host or DNS server did not answer in time) |
+| 8 | output exists | `OUTPUT_EXISTS` |
+
+A mistake in the arguments or flags is `USAGE`, before any work. A file
+that cannot be read is `READ_FAILED` and one that cannot be written is
+`WRITE_FAILED`, in every command.
 
 A write goes into a hidden staging folder beside its output
 (`.toolips-stage-*`) and is moved into place only when it is whole. Ctrl-C
