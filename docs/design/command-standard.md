@@ -112,7 +112,7 @@
   the input under the type word (`"image": "a.png"`), its own `ok`, the
   file it wrote (`output`) or its `error` (`code`, `message`, `hint`), and
   a `note` where the way it was written needs one (`image compress` that
-  kept the original). One
+  kept the original, and then wrote no file without `--to`). One
   failed input does not stop the others. The envelope's `ok` is true only
   when every input went well; otherwise its `error` and its exit code are
   those of the first input that failed, in that input order (so the same

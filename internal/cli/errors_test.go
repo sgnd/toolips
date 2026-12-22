@@ -59,7 +59,7 @@ func TestImageFileErrorsAreReadOrWriteFailed(t *testing.T) {
 	skipFileModes(t)
 	dir := t.TempDir()
 	in := filepath.Join(dir, "photo.png")
-	writePNG(t, in, 8, 8)
+	writeNoisePNG(t, in, 32, 32) // compress makes it smaller, so it writes
 	ro := filepath.Join(dir, "ro")
 	if err := os.Mkdir(ro, 0o555); err != nil {
 		t.Fatal(err)

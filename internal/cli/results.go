@@ -107,6 +107,8 @@ func resultsText(rs []inputResult) string {
 			fmt.Fprintf(&b, "ok      %s  %s  (%s)\n", out.SafeText(r.Input), out.SafeText(r.Output), r.Note)
 		case r.Output != "":
 			fmt.Fprintf(&b, "ok      %s  %s\n", out.SafeText(r.Input), out.SafeText(r.Output))
+		case r.Note != "":
+			fmt.Fprintf(&b, "ok      %s  (%s)\n", out.SafeText(r.Input), r.Note)
 		default:
 			fmt.Fprintf(&b, "ok      %s\n", out.SafeText(r.Input))
 		}

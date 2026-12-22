@@ -25,28 +25,33 @@ the best compression PNG has, so it keeps its transparency; any other picture
 is written as JPEG at --quality. --to with a .jpg, .png or .gif name writes
 that format; a JPEG of a transparent picture is on white.
 
-The result is never silently larger: when the output would be in the input's
-own format and not smaller, it is a copy of the input, and the result says
-"kept the original". A result in another format that is larger says so.`,
+A result that is not smaller than its input never takes its place, and the
+result says "kept the original". Without --to, nothing is written for that
+input. With --to, the file named gets the smaller of the two: a copy of the
+input when --to names the input's format; otherwise the result, which says
+it is larger.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runImageBatch(cmd, args, ".compressed", compressFormat, func(in, dest string) (string, error) {
+			to, _ := outTarget(cmd)
+			return runImageBatch(cmd, args, ".compressed", compressFormat, func(in, dest string) (string, bool, error) {
 				format, err := imgx.ExtFormat(dest)
 				if err != nil {
 					if format, err = compressFormat(in); err != nil {
-						return "", err
+						return "", false, err
 					}
 				}
-				res, err := imgx.Compress(in, dest, format, quality)
+				res, err := imgx.Compress(in, dest, format, quality, to != "")
 				switch {
 				case err != nil:
-					return "", err
+					return "", false, err
+				case res.Copied:
+					return "kept the original: compressing did not make it smaller, so the output is a copy of it", true, nil
 				case res.Kept:
-					return "kept the original: compressing did not make it smaller", nil
+					return "kept the original: compressing did not make it smaller, so no file was written", false, nil
 				case res.Larger:
-					return "larger than the input: " + string(format) + " does not make this picture smaller", nil
+					return "larger than the input: " + string(format) + ", the format --to names, does not make this picture smaller", true, nil
 				}
-				return "", nil
+				return "", true, nil
 			})
 		},
 	}
@@ -338,13 +343,13 @@ func outputKey(p string) string {
 	return key
 }
 
-// imageStep writes the output dest of the input in, and returns a note
-// for that input's result ("" for none).
-type imageStep func(in, dest string) (note string, err error)
+// imageStep writes the output dest of the input in. It returns a note for
+// that input's result ("" for none), and whether it wrote dest.
+type imageStep func(in, dest string) (note string, wrote bool, err error)
 
-// plain is an imageStep with no note.
+// plain is an imageStep that always writes dest, with no note.
 func plain(fn func(in, dest string) error) imageStep {
-	return func(in, dest string) (string, error) { return "", fn(in, dest) }
+	return func(in, dest string) (string, bool, error) { return "", true, fn(in, dest) }
 }
 
 // runImageBatch runs fn on every input, one result each: an input that
@@ -404,15 +409,19 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, outFormat f
 		if rs[i].Error != nil {
 			continue
 		}
+		rs[i].OK = true
 		if !g.dryRun {
-			note, err := fn(in.path, dests[i])
+			note, wrote, err := fn(in.path, dests[i])
 			if err != nil {
-				rs[i].Error = imageErr(in.path, err)
+				rs[i].OK, rs[i].Error = false, imageErr(in.path, err)
 				continue
 			}
 			rs[i].Note = note
+			if !wrote {
+				continue
+			}
 		}
-		rs[i].OK, rs[i].Output = true, dests[i]
+		rs[i].Output = dests[i]
 		written = append(written, dests[i])
 	}
 	note := ""

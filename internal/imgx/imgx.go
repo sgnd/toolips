@@ -175,19 +175,23 @@ func HasTransparency(path string) (bool, error) {
 
 // CompressResult says what Compress wrote.
 type CompressResult struct {
-	// Kept: the output is a copy of the input, because compressing did not
-	// make it smaller.
-	Kept bool
-	// Larger: the output, in another format than the input, is larger.
+	// Kept: the result was not smaller than the input, so the input is kept:
+	// out is a copy of it (Copied), or nothing was written.
+	Kept, Copied bool
+	// Larger: the result is written although it is larger than the input
+	// (the format out names is not the input's, so the input cannot be it).
 	Larger bool
 }
 
 // Compress writes the picture of in to out in format, as small as that
 // format makes it: JPEG at quality, PNG at its best compression, GIF as
-// Save writes it. When format is the input's own and the result is not
-// smaller than the input, out is a copy of in (Kept). A result in another
-// format is written also when it is larger (Larger says so).
-func Compress(in, out string, format Format, quality int) (CompressResult, error) {
+// Save writes it. A result that is not smaller than the input is never
+// written in its place. When named is false (the caller chose out's name),
+// nothing is written then (Kept). When named is true (the person named
+// out), out gets the smaller of the two: a copy of in when format is in's
+// own (Kept, Copied); else the result, which is the format out names
+// (Larger when it is larger).
+func Compress(in, out string, format Format, quality int, named bool) (CompressResult, error) {
 	img, inFormat, err := Open(in)
 	if err != nil {
 		return CompressResult{}, err
@@ -205,8 +209,13 @@ func Compress(in, out string, format Format, quality int) (CompressResult, error
 	if err != nil {
 		return CompressResult{}, err
 	}
-	if format == inFormat && int64(b.Len()) >= st.Size() {
-		return CompressResult{Kept: true}, copyFile(in, out)
+	if int64(b.Len()) >= st.Size() {
+		switch {
+		case !named:
+			return CompressResult{Kept: true}, nil
+		case format == inFormat:
+			return CompressResult{Kept: true, Copied: true}, copyFile(in, out)
+		}
 	}
 	res := CompressResult{Larger: int64(b.Len()) > st.Size()}
 	return res, filex.Write(out, filex.Mode, func(w io.Writer) error {

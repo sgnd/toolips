@@ -2,28 +2,31 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/jpeg"
 	"image/png"
 	"math/rand"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// writeClearPNG writes an 8x8 picture of white at alpha 0: fully
-// transparent, 77 bytes or so.
+// writeClearPNG writes a 64x64 picture of white at alpha 0, fully
+// transparent, without compression, so that compress makes it smaller.
 func writeClearPNG(t *testing.T, path string) {
 	t.Helper()
-	img := image.NewNRGBA(image.Rect(0, 0, 8, 8))
+	img := image.NewNRGBA(image.Rect(0, 0, 64, 64))
 	for i := range img.Pix {
 		if i%4 != 3 {
 			img.Pix[i] = 255
 		}
 	}
 	var b bytes.Buffer
-	if err := png.Encode(&b, img); err != nil {
+	if err := (&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&b, img); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
@@ -42,6 +45,25 @@ func writeNoiseJPEG(t *testing.T, path string, q int) {
 	}
 	var b bytes.Buffer
 	if err := jpeg.Encode(&b, img, &jpeg.Options{Quality: q}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writeNoisePNG writes an opaque picture of random pixels as a PNG, which
+// JPEG makes smaller.
+func writeNoisePNG(t *testing.T, path string, w, h int) {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	r := rand.New(rand.NewSource(1))
+	r.Read(img.Pix)
+	for i := 3; i < len(img.Pix); i += 4 {
+		img.Pix[i] = 255
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
@@ -96,7 +118,7 @@ func TestCompressKeepsTransparency(t *testing.T) {
 func TestCompressMakesAnOpaquePictureAJPEG(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "photo.png")
-	writePNG(t, in, 64, 64)
+	writeNoisePNG(t, in, 64, 64)
 	if code := runCaptured(t, []string{"image", "compress", in, "-o", "json"}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
@@ -110,8 +132,8 @@ func TestCompressMakesAnOpaquePictureAJPEG(t *testing.T) {
 	}
 }
 
-// A result that is not smaller than its input, in the input's format, is
-// not written: the output is a copy of the input, and the result says so.
+// With --to, the file named gets the smaller of the result and the input:
+// here the input, byte for byte, and the result says so.
 func TestCompressKeepsTheOriginalWhenItIsSmaller(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "small.jpg")
@@ -161,5 +183,40 @@ func TestCompressMixedFolderDoesNotClash(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, "out", f)); err != nil {
 			t.Errorf("%s not written: %v", f, err)
 		}
+	}
+}
+
+// Without --to, a result that is not smaller than its input is not
+// written, in any format: the original stays the answer, and the result
+// says so. Nothing is written, and data.files lists nothing.
+func TestCompressWithoutToNeverWritesALargerResult(t *testing.T) {
+	dir := t.TempDir()
+	jpg := filepath.Join(dir, "small.jpg")
+	writeNoiseJPEG(t, jpg, 30)
+	gifPath := filepath.Join(dir, "tiny.gif")
+	pal := image.NewPaletted(image.Rect(0, 0, 4, 4), color.Palette{color.Transparent, color.Black})
+	var g bytes.Buffer
+	if err := gif.Encode(&g, pal, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gifPath, g.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	to := filepath.Join(dir, "out")
+	code, env := runFailure(t, []string{"image", "compress", jpg, gifPath, "--quality", "95", "--to-dir", to, "-o", "json"})
+	rs := resultsOf(t, env)
+	if code != 0 || len(rs) != 2 {
+		t.Fatalf("exit %d, results %v", code, rs)
+	}
+	for _, r := range rs {
+		if r["ok"] != true || r["output"] != nil || !strings.Contains(fmt.Sprint(r["note"]), "kept the original") {
+			t.Errorf("result %v: want ok, no output, a note that the original was kept", r)
+		}
+	}
+	if files, _ := dataOf(env)["files"].([]any); len(files) != 0 {
+		t.Errorf("files %v, want none", files)
+	}
+	if ents, _ := os.ReadDir(to); len(ents) != 0 {
+		t.Errorf("%s holds %d files, want none", to, len(ents))
 	}
 }
