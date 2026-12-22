@@ -50,7 +50,8 @@ var running atomic.Value
 
 // stopOnSignal ends the process on the first SIGINT, SIGTERM or SIGHUP:
 // it removes the staging folders of the run (filex.Cancel waits for a move
-// that has begun), prints CANCELLED and exits with its code. A further
+// that has begun), prints CANCELLED and exits with its code. A signal that
+// comes when the run has answered already changes nothing. A further
 // signal while it does so is ignored. A signal that was ignored when
 // toolips started (nohup, a background job of a script) stays ignored. The
 // returned function stops the catching.
@@ -68,12 +69,18 @@ func stopOnSignal() func() {
 	signal.Notify(sig, catch...)
 	go func() {
 		s := <-sig
-		left := filex.Cancel()
 		name, _ := running.Load().(string)
 		if name == "" {
 			name = "toolips"
 		}
-		os.Exit(out.P.Fail(name, cancelledError(s, left)))
+		// One answer only: a run that has answered already ends with its
+		// own answer and exit code, and its writes are done.
+		code, stopped := out.P.Interrupt(name, func() *out.Error {
+			return cancelledError(s, filex.Cancel())
+		})
+		if stopped {
+			os.Exit(code)
+		}
 	}()
 	return func() { signal.Stop(sig) }
 }
