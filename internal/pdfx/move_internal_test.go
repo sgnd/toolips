@@ -635,3 +635,64 @@ func TestHasSignedFieldDepthLimit(t *testing.T) {
 		}
 	}
 }
+
+// widget is what a field needs to be read as a widget on page 1 (object 3).
+const widget = "/Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 3 0 R"
+
+// sigValue is a signature dictionary, the value of a signed field.
+const sigValue = "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 100 200 100] /Contents <00> >>"
+
+// formPDF reads a one-page PDF whose form lists the field object 4, and the
+// given objects as objects 4 and up.
+func formPDF(t *testing.T, objs ...string) *model.Context {
+	t.Helper()
+	c, err := readPDF(context.Background(), rawPDF(t, rawSpec{sizes: [][2]int{{100, 50}}, catalog: "/AcroForm << /Fields [4 0 R] >>", extra: objs}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// The walk of the form takes a field's type and value from the nearest level
+// that sets them, and counts a value as set only when it is there: a
+// reference to a null or a missing object is no signature.
+func TestHasSignedFieldReadsEachLevel(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		objs []string
+		want bool
+	}{
+		{"a kid with its own type takes it over the parent's", []string{
+			"<< /FT /Sig /T (S) /Kids [5 0 R] >>", "<< /Parent 4 0 R /FT /Btn /V 6 0 R " + widget + " >>", sigValue}, false},
+		{"a widget two levels under a signature field", []string{
+			"<< /FT /Sig /T (S) /Kids [5 0 R] >>", "<< /Parent 4 0 R /T (inner) /Kids [6 0 R] /Rect [0 0 0 0] >>", "<< /Parent 5 0 R /V 7 0 R " + widget + " >>", sigValue}, true},
+		{"a value that is not a dictionary is set", []string{
+			"<< /FT /Sig /T (S) /V (text) " + widget + " >>"}, true},
+		{"a value that refers to a null object is not set", []string{
+			"<< /FT /Sig /T (S) /Kids [5 0 R] >>", "<< /Parent 4 0 R /V 6 0 R " + widget + " >>", "null"}, false},
+		{"a value that refers to a missing object is not set", []string{
+			"<< /FT /Sig /T (S) /Kids [5 0 R] >>", "<< /Parent 4 0 R /V 40 0 R " + widget + " >>"}, false},
+	} {
+		if got := hasSignedField(formPDF(t, c.objs...)); got != c.want {
+			t.Errorf("%s: signed %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A type entry that holds null is read as no entry, so the kid keeps the
+// signature type of its parent. The reader of a file drops such entries; a
+// context built or changed in memory can hold them.
+func TestHasSignedFieldReadsANullTypeAsNone(t *testing.T) {
+	c := formPDF(t, "<< /FT /Sig /T (S) /Kids [5 0 R] >>", "<< /Parent 4 0 R /FT /Btn /V 6 0 R "+widget+" >>", sigValue)
+	if hasSignedField(c) {
+		t.Fatal("a button under a signature field is read as signed")
+	}
+	kid, err := c.DereferenceDict(*types.NewIndirectRef(5, 0))
+	if err != nil || kid == nil {
+		t.Fatalf("kid: %v", err)
+	}
+	kid["FT"] = nil
+	if !hasSignedField(c) {
+		t.Error("a kid whose type is null does not take the signature type of its parent")
+	}
+}
