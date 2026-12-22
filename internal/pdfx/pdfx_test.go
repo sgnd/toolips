@@ -61,7 +61,7 @@ func TestMergeSplitCompressRotate(t *testing.T) {
 	}
 
 	imgDir := filepath.Join(dir, "imgs")
-	if err := pdfx.ToImage(ctx, pdf1, imgDir, nil); err != nil {
+	if err := pdfx.ToImage(ctx, pdf1, imgDir); err != nil {
 		t.Fatal(err)
 	}
 }

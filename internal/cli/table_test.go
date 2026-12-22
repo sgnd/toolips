@@ -370,3 +370,14 @@ func TestListReadsTheTree(t *testing.T) {
 		t.Errorf("list shows a help command: %v", got)
 	}
 }
+
+// topNames is the closed list of names at the top level (spec 2.2). A new
+// top name needs the owner's yes.
+var topNames = []string{
+	"list", "config", "update", "version", "schema", "completion",
+	"document", "image", "video", "audio", "archive", "file", "data", "text",
+	"security", "network", "web", "time", "number",
+	"snippet", "engine", "model",
+	"status",
+	"agent", "doctor",
+}

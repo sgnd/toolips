@@ -164,7 +164,7 @@ that needs CGO, and toolips stays CGO_ENABLED=0.`,
 			if g.dryRun {
 				return done(cmd, newFilesOut([]string{outDir}, "would save the pictures of the PDF"))
 			}
-			if err := pdfx.ToImage(context.Background(), args[0], outDir, nil); err != nil {
+			if err := pdfx.ToImage(context.Background(), args[0], outDir); err != nil {
 				return pdfErr("check the input PDF", err, args...)
 			}
 			files, _ := pdfx.ListDirFiles(outDir)

@@ -273,7 +273,7 @@ func TestAPanicInThePDFLibraryIsAnError(t *testing.T) {
 	_ = Compress(ctx, in, o("compress.pdf"))
 	_ = Rotate(ctx, in, o("rotate.pdf"), 90, nil)
 	_ = Watermark(ctx, in, o("watermark.pdf"), "text", "", nil)
-	_ = ToImage(ctx, in, o("images"), nil)
+	_ = ToImage(ctx, in, o("images"))
 	_ = KeepPages(ctx, in, o("keep.pdf"), "1")
 	_ = RemovePages(ctx, in, o("remove.pdf"), "1")
 	_ = NumberPages(ctx, in, o("number.pdf"), "%p", "bc", nil)
@@ -470,7 +470,7 @@ func TestFolderWritesThatFailLeaveNothing(t *testing.T) {
 	ctx := context.Background()
 	for name, run := range map[string]func(string) error{
 		"split":   func(dir string) error { return Split(ctx, five(t), dir, 1) },
-		"extract": func(dir string) error { return ToImage(ctx, five(t), dir, nil) },
+		"extract": func(dir string) error { return ToImage(ctx, five(t), dir) },
 	} {
 		parent := t.TempDir()
 		missing := filepath.Join(parent, "out")
