@@ -146,7 +146,7 @@ func TestOutputExistsHintNamesTheCommand(t *testing.T) {
 	code, env := runFailure(t, []string{"image", "resize", src, "--width", "4", "--to", dst, "--dry-run", "-o", "json"})
 	e, _ := env["error"].(map[string]any)
 	hint, _ := e["hint"].(string)
-	want := "`toolips image resize " + src + " --width 4 --to " + dst + " -o json --overwrite`"
+	want := "`toolips image resize " + shellQuote(src) + " --width 4 --to " + shellQuote(dst) + " -o json --overwrite`"
 	if code != out.ExitExists || !strings.Contains(hint, want) || strings.Contains(hint, "--dry-run") {
 		t.Errorf("exit %d, hint %q, want it to hold %s", code, hint, want)
 	}
