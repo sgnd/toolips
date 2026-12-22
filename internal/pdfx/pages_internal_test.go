@@ -473,6 +473,17 @@ func TestPageCountLimitIsInclusive(t *testing.T) {
 	if _, err := MovePages(context.Background(), six, filepath.Join(t.TempDir(), "o.pdf"), "1", 0); !errors.As(err, &pl) {
 		t.Errorf("move one over the limit: got %v, want a PageLimitError", err)
 	}
+	for name, run := range map[string]func(in, out string) error{
+		"extract": func(in, out string) error { return KeepPages(context.Background(), in, out, "2") },
+		"delete":  func(in, out string) error { return RemovePages(context.Background(), in, out, "2") },
+	} {
+		if err := run(five(t), filepath.Join(t.TempDir(), "o.pdf")); err != nil {
+			t.Errorf("%s at the limit: %v", name, err)
+		}
+		if err := run(six, filepath.Join(t.TempDir(), "o.pdf")); !errors.As(err, &pl) || pl.Pages != 6 || pl.Limit != 5 {
+			t.Errorf("%s one over the limit: got %v, want a PageLimitError for 6 pages and a limit of 5", name, err)
+		}
+	}
 }
 
 // The pages the walk finds are the pages pdfcpu counted. A walk that finds

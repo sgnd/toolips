@@ -590,3 +590,48 @@ func TestHasSignedFieldWhateverTheOrderOfTheFields(t *testing.T) {
 		}
 	}
 }
+
+// fieldChain is a five-page PDF whose form holds one field tree, a chain of
+// fields each the only kid of the one above, with the deepest at depth. The
+// top one is a signature field, which the others inherit; none holds a
+// signature.
+func fieldChain(t testing.TB, depth int) string {
+	s := rawSpec{sizes: [][2]int{{101, 50}, {102, 50}, {103, 50}, {104, 50}, {105, 50}}}
+	s.catalog = "/AcroForm << /Fields [8 0 R] >>"
+	s.pageExtra = map[int]string{1: fmt.Sprintf("/Annots [%d 0 R]", 8+depth)}
+	for i := 0; i <= depth; i++ {
+		field := fmt.Sprintf("<< /T (f%d) /Rect [0 0 0 0]", i)
+		if i == 0 {
+			field += " /FT /Sig"
+		} else {
+			field += fmt.Sprintf(" /Parent %d 0 R", 7+i)
+		}
+		if i < depth {
+			field += fmt.Sprintf(" /Kids [%d 0 R]", 9+i)
+		} else {
+			field += " /Type /Annot /Subtype /Widget /P 3 0 R"
+		}
+		s.extra = append(s.extra, field+" >>")
+	}
+	return rawPDF(t, s)
+}
+
+// A field tree is read down to maxFieldDepth. One that goes deeper counts
+// as signed: the check does not pass what it did not read.
+func TestHasSignedFieldDepthLimit(t *testing.T) {
+	for _, c := range []struct {
+		depth  int
+		signed bool
+	}{
+		{maxFieldDepth, false},
+		{maxFieldDepth + 1, true},
+	} {
+		ctx, err := readPDF(context.Background(), fieldChain(t, c.depth))
+		if err != nil {
+			t.Fatalf("depth %d: %v", c.depth, err)
+		}
+		if got := hasSignedField(ctx); got != c.signed {
+			t.Errorf("a field tree %d deep: signed %v, want %v", c.depth, got, c.signed)
+		}
+	}
+}
