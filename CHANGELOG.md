@@ -21,6 +21,7 @@ All notable changes to toolips are listed here.
 
 - Security: a fix in `image strip`.
 - Security: an image command never replaces a file it reads in the same run, also with `--overwrite`: such a run stops with `USAGE` (exit 2) before any write.
+- `image resize` refuses a size over 100 megapixels with `USAGE` (exit 2) before it makes the picture: from the flags alone (`--width 4000000000 --height 4000000000`), or from one flag and the shape of the input (`--width 60000` on a square picture). A size that large stopped toolips with a Go panic (exit 2, no JSON answer), or asked for gigabytes of memory. A negative `--width` or `--height` is `USAGE` too, where it was read as 0, and a side that the shape makes smaller than one pixel is one pixel.
 - `file check` reads the `checksums.txt` of a toolips release: its first line, `toolips-release TAG DAY`, is skipped, where it answered `SUM_FILE_INVALID` (exit 2). A byte order mark at the start of a list is skipped too.
 - `file check` with a list that holds no checksum (an empty file, or blank lines only) answers `SUM_FILE_INVALID` (exit 2); it answered ok, exit 0, as if every file had matched.
 - Security: a run stopped by Ctrl-C (SIGINT), SIGTERM or SIGHUP removes the files it had not finished and answers `CANCELLED` (exit 1). On Windows a file that is still open cannot be removed: when toolips cannot close it first (a PDF that is being written), the answer names the staging folder that is left, and the next write into that folder removes it once it is an hour old.

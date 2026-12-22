@@ -11,6 +11,7 @@ import (
 
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"github.com/sgnd/toolips/internal/imgx"
 	"golang.org/x/image/bmp"
 	"golang.org/x/image/tiff"
@@ -28,8 +29,8 @@ func TestResizeRotateCropGrayscale(t *testing.T) {
 		t.Fatalf("open: %v %v", err, format)
 	}
 
-	resized := imgx.Resize(img, 20, 0)
-	if resized.Bounds().Dx() != 20 || resized.Bounds().Dy() != 10 {
+	resized, err := imgx.Resize(img, 20, 0)
+	if err != nil || resized.Bounds().Dx() != 20 || resized.Bounds().Dy() != 10 {
 		t.Fatalf("resize got %v", resized.Bounds())
 	}
 
@@ -261,5 +262,37 @@ func TestSaveThatFailsLeavesNoFile(t *testing.T) {
 	}
 	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
 		t.Errorf("a failed save left %v", ents)
+	}
+}
+
+// TargetSize is the size Resize makes, refused before any pixel is made
+// when it is over MaxPixels: a flag value alone could ask for gigabytes.
+// A side left at 0 follows the shape and is at least 1 pixel.
+func TestTargetSize(t *testing.T) {
+	ok := []struct{ ow, oh, w, h, wantW, wantH int }{
+		{40, 20, 20, 0, 20, 10},
+		{40, 20, 0, 5, 10, 5},
+		{1, 1, 10000, 10000, 10000, 10000}, // exactly the cap
+		{1000, 1, 1, 0, 1, 1},              // the other side rounds to 0
+		{1, 1000, 0, 1, 1, 1},
+	}
+	for _, c := range ok {
+		w, h, err := imgx.TargetSize(c.ow, c.oh, c.w, c.h)
+		if err != nil || w != c.wantW || h != c.wantH {
+			t.Errorf("TargetSize(%d, %d, %d, %d) = %d, %d, %v; want %d, %d", c.ow, c.oh, c.w, c.h, w, h, err, c.wantW, c.wantH)
+		}
+	}
+	tooLarge := []struct{ ow, oh, w, h int }{
+		{1, 1, 10001, 10000},
+		{1, 1, 60000, 0},
+		{1, 10000, 20000, 0},
+		{1, 1, 4000000000, 4000000000},
+		{1, 1, 0, 9000000000000000000},
+		{100000000, 1, 0, 2},
+	}
+	for _, c := range tooLarge {
+		if _, _, err := imgx.TargetSize(c.ow, c.oh, c.w, c.h); !errors.Is(err, imgx.ErrTooLarge) {
+			t.Errorf("TargetSize(%d, %d, %d, %d): err %v, want ErrTooLarge", c.ow, c.oh, c.w, c.h, err)
+		}
 	}
 }

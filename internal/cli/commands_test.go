@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image/png"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -481,6 +482,54 @@ func TestFileCheckTheReleaseList(t *testing.T) {
 	e, _ = env["error"].(map[string]any)
 	if code != out.ExitFailed || e["code"] != "HASH_MISMATCH" {
 		t.Errorf("a file the list does not hold: exit %d, error %v; want HASH_MISMATCH, exit 1", code, e)
+	}
+}
+
+// A size over the limit of 100 megapixels is USAGE (exit 2) with one JSON
+// answer, before any picture is made: from the flags alone, or from one
+// flag and the shape of the input. Nothing is written.
+func TestResizeRefusesASizeOverTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	one := filepath.Join(dir, "one.png")
+	writePNG(t, one, 1, 1)
+	for i, size := range [][]string{
+		{"--width", "4000000000", "--height", "4000000000"},
+		{"--height", "9000000000000000000"},
+		{"--width", "60000"},
+		{"--width", "10001", "--height", "10000"},
+		{"--width", "-5"},
+		{"--width", "-5", "--height", "10"},
+	} {
+		to := filepath.Join(dir, fmt.Sprintf("out%d.png", i))
+		args := append(append([]string{"image", "resize", one, "--to", to}, size...), "-o", "json")
+		code, env := runFailure(t, args)
+		e, _ := env["error"].(map[string]any)
+		if code != out.ExitInvalid || e["code"] != "USAGE" {
+			t.Errorf("%v: exit %d, error %v; want USAGE, exit 2", size, code, e)
+		}
+		if _, err := os.Stat(to); err == nil {
+			t.Errorf("%v: wrote %s", size, to)
+		}
+	}
+}
+
+// A side that the shape makes smaller than one pixel is one pixel.
+func TestResizeKeepsAtLeastOnePixel(t *testing.T) {
+	dir := t.TempDir()
+	wide := filepath.Join(dir, "wide.png")
+	writePNG(t, wide, 1000, 1)
+	to := filepath.Join(dir, "out.png")
+	if code := runCaptured(t, []string{"image", "resize", wide, "--width", "1", "--to", to, "-o", "json"}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	f, err := os.Open(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cfg, err := png.DecodeConfig(f)
+	if err != nil || cfg.Width != 1 || cfg.Height != 1 {
+		t.Errorf("got %dx%d (%v), want 1x1", cfg.Width, cfg.Height, err)
 	}
 }
 

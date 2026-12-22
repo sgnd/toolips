@@ -129,6 +129,8 @@ run 4 false HOST_UNREACHABLE network domain list example.invalid --api http://12
 # Refusals: a bad argument, a missing file, an approval not given, and the
 # other stops.
 run 2 false USAGE image resize photo.png
+run 2 false USAGE image resize photo.png --width 4000000000 --height 4000000000
+run 2 false USAGE image resize photo.png --width 60000 --to huge.png
 run 2 false USAGE image convert photo.png --format webp
 run 2 false USAGE document pdf page extract four.pdf --pages 2-3-4
 run 3 false INPUT_NOT_FOUND document pdf show missing.pdf

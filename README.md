@@ -105,7 +105,7 @@ use [AGENTS.md](AGENTS.md).
 | `document pdf page move` | Move the chosen pages to just after another page, or to the front; bookmarks, links, form and title stay (`--pages`, `--after`; a signed PDF needs `--yes`; PDFs of up to 10,000 pages) |
 | `document pdf page extract / delete` | Write the chosen pages, in the order given, or everything else (`--pages`; PDFs of up to 10,000 pages) |
 | `document pdf image extract` | Save the **embedded** pictures (not page rasterization) |
-| `image compress / resize / convert / crop / rotate / edit` | Read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF (many files, a folder, or a glob). `edit` adds `--watermark` and `--grayscale` |
+| `image compress / resize / convert / crop / rotate / edit` | Read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF (many files, a folder, or a glob; pictures of up to 100 megapixels, and `resize` makes none larger). `edit` adds `--watermark` and `--grayscale` |
 | `image strip` | Remove EXIF, GPS and other metadata from JPG and PNG, without re-encoding; a JPG keeps only its first picture (a second one stored after it, such as the video of a motion photo, is left out) |
 | `image merge` | Put images into one PDF |
 | `image qr create` | A QR code PNG from a text or URL (pure Go; `--level`, `--scale`; image at most 8192 pixels a side) |

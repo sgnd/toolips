@@ -4,6 +4,7 @@
 package imgx
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -130,22 +131,48 @@ func encode(w io.Writer, img image.Image, format Format, quality int) error {
 // Compress re-encodes with lower quality (JPEG) or as PNG.
 func Compress(img image.Image, quality int) image.Image { return img }
 
-// Resize scales to width/height. A zero side keeps aspect ratio.
-func Resize(img image.Image, width, height int) image.Image {
+// ErrTooLarge is a result picture over MaxPixels.
+var ErrTooLarge = errors.New("the picture would be too large")
+
+// TargetSize is the size Resize makes of an ow x oh picture: width and
+// height, where a side of 0 follows the shape (and is at least 1 pixel).
+// A size over MaxPixels is ErrTooLarge, found before any pixel is made.
+func TargetSize(ow, oh, width, height int) (int, int, error) {
+	if width > MaxPixels || height > MaxPixels {
+		return 0, 0, tooLarge(int64(width), int64(height))
+	}
+	// Each value is at most MaxPixels here, so no product overflows.
+	w, h := int64(width), int64(height)
+	if w <= 0 {
+		w = int64(ow) * h / int64(oh)
+	}
+	if h <= 0 {
+		h = int64(oh) * w / int64(ow)
+	}
+	w, h = max(w, 1), max(h, 1)
+	if w*h > MaxPixels {
+		return 0, 0, tooLarge(w, h)
+	}
+	return int(w), int(h), nil
+}
+
+func tooLarge(w, h int64) error {
+	return fmt.Errorf("%w: %dx%d is over the limit of %d megapixels", ErrTooLarge, w, h, MaxPixels/1_000_000)
+}
+
+// Resize scales to width/height (see TargetSize).
+func Resize(img image.Image, width, height int) (image.Image, error) {
 	b := img.Bounds()
-	ow, oh := b.Dx(), b.Dy()
 	if width <= 0 && height <= 0 {
-		return img
+		return img, nil
 	}
-	if width <= 0 {
-		width = ow * height / oh
+	w, h, err := TargetSize(b.Dx(), b.Dy(), width, height)
+	if err != nil {
+		return nil, err
 	}
-	if height <= 0 {
-		height = oh * width / ow
-	}
-	dst := image.NewRGBA(image.Rect(0, 0, width, height))
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, xdraw.Over, nil)
-	return dst
+	return dst, nil
 }
 
 // Crop returns the rectangle (x,y,w,h) of img.

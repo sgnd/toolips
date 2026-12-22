@@ -39,11 +39,20 @@ func imageCompress() *cobra.Command {
 func imageResize() *cobra.Command {
 	var width, height int
 	cmd := &cobra.Command{
-		Long: "Change the size of images. The picture keeps its shape when one side is left out.",
+		Long: `Change the size of images. The picture keeps its shape when one side is left out.
+The result is at most 100 megapixels (10000x10000); a larger size is USAGE.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if width <= 0 && height <= 0 {
+			if width < 0 || height < 0 {
+				return out.Usage("--width and --height must be 0 or more")
+			}
+			if width == 0 && height == 0 {
 				return out.Usage("set --width and/or --height")
+			}
+			// The flags alone can ask for more than the limit; the shape of
+			// each input decides the rest, before its picture is made.
+			if _, _, err := imgx.TargetSize(1, 1, max(width, 1), max(height, 1)); err != nil {
+				return out.Usage("%v", err)
 			}
 			return runImageBatch(cmd, args, ".resized", "", func(in, dest string) error {
 				img, format, err := imgx.Open(in)
@@ -53,7 +62,11 @@ func imageResize() *cobra.Command {
 				if f, err := imgx.ExtFormat(dest); err == nil {
 					format = f
 				}
-				return imgx.Save(dest, imgx.Resize(img, width, height), format, 85)
+				resized, err := imgx.Resize(img, width, height)
+				if err != nil {
+					return err
+				}
+				return imgx.Save(dest, resized, format, 85)
 			})
 		},
 	}
@@ -212,8 +225,12 @@ flags below: --watermark, then --grayscale.`,
 	return cmd
 }
 
-// imageErr tells a format the command does not handle from a damaged file.
+// imageErr tells a format the command does not handle from a damaged file,
+// and a result over the size limit (USAGE) from both.
 func imageErr(in string, err error) *out.Error {
+	if errors.Is(err, imgx.ErrTooLarge) {
+		return out.E(out.CodeUsage, "choose a smaller --width or --height", "%s: %v", in, err)
+	}
 	var ue *imgx.UnsupportedError
 	if errors.Is(err, image.ErrFormat) || errors.As(err, &ue) {
 		return out.E(out.CodeFormatNotSupp, "pass jpg, png, gif, webp, bmp or tiff; strip takes jpg and png", "%s: %v", in, err)
