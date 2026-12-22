@@ -384,7 +384,7 @@ func TestInstallScriptInstallsAnOlderReleaseAskedFor(t *testing.T) {
 		}
 	}
 	rel := newRelease(t, "v0.4.0", "v0.4.0")
-	out, ok, installed := runInstall(t, withPin(t, withKey(t, pub), "v0.4.0", rel.sums), rel, "no-such-program", "TOOLIPS_VERSION=v0.4.0")
+	out, ok, installed := runInstall(t, withPin(t, withNewest(t, withKey(t, pub), "v0.5.0"), "v0.4.0", rel.sums), rel, "no-such-program", "TOOLIPS_VERSION=v0.4.0")
 	if !ok || !strings.Contains(installed, "echo v0.4.0") {
 		t.Errorf("v0.4.0 asked for by version: not installed (ok=%v):\n%s", ok, out)
 	}
