@@ -125,7 +125,8 @@ Global flags: `-o text\|json\|auto`, `--pretty`, `--dry-run` (writes), `--yes`
 File output: `--to` (one file, its extension names the format) and
 `--to-dir` (many results); `-` is not taken for either. An argument that
 names a file or folder that exists is that file or folder, also when its
-name holds `*`, `?` or `[`; only one that names nothing is read as a glob.
+name holds `*`, `?` or `[`; only one that names nothing is read as a glob,
+and in a glob a folder that exists is that folder (`photos [2024]/*.png`).
 An existing output stops with exit 8 unless you add `--overwrite`; an
 input is never replaced, also with `--overwrite`. A command that takes
 several files gives one result per file (`data.results`): one file that

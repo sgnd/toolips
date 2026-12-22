@@ -11,6 +11,7 @@ All notable changes to toolips are listed here.
 ### Changed
 
 - An argument of an image command or `file hash` that names a file or folder that exists is that file or folder, also when its name holds `*`, `?` or `[` (`scan [1].jpg`); only an argument that names nothing is read as a glob.
+- In a glob, a folder that exists is that folder, also when its name holds `*`, `?` or `[` (`photos [2024]/*.png`): only the last part is matched in it.
 - A second run of an image batch whose earlier outputs are among its inputs (a folder or glob that the first run wrote into) now exits 2 (`USAGE`) where it exited 8 (`OUTPUT_EXISTS`): `--overwrite` cannot help there, because those outputs are inputs too.
 - `image strip` keeps only the first picture of a JPG: a second one stored after it (a depth or gain map, the video of a motion photo) is left out.
 - A write goes into a staging folder named `.toolips-stage-*` beside its output. The next run that writes into a folder removes the staging folders there that are an hour old or older, which a killed run left behind. Folders named `.toolips-*` that earlier versions left behind are not removed: check them and remove them by hand.

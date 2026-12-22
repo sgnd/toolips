@@ -41,12 +41,12 @@ command line.
 3. **Pass many images at once.** Image commands take several files, a
    folder, or a quoted glob such as `"*.png"`; you do not need the shell to
    expand it. A file that exists is taken as named, also when its name
-   holds `*`, `?` or `[`; only a name that matches no file is a glob. A
-   command that takes several inputs answers one result per input in
-   `data.results` (`ok`, `output` or `error`): one input that
-   fails does not stop the others, `ok` is true only when all went well,
-   and the exit code is that of the first input that failed. Read every
-   result, not only `ok`.
+   holds `*`, `?` or `[`; only a name that matches no file is a glob, and
+   in a glob a folder that exists is that folder. A command that takes
+   several inputs answers one result per input in `data.results` (`ok`,
+   `output` or `error`): one input that fails does not stop the others,
+   `ok` is true only when all went well, and the exit code is that of the
+   first input that failed. Read every result, not only `ok`.
 4. **Know the limits.** Images are read as JPG, PNG, GIF, WebP, BMP or
    TIFF and written as JPG, PNG or GIF. WebP, BMP and TIFF input is written
    as PNG unless `--to` or `--format` names another format.

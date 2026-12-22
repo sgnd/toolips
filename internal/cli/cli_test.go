@@ -115,6 +115,43 @@ func TestAFileNameWithGlobCharactersIsThatFile(t *testing.T) {
 	}
 }
 
+// The folder part of a glob that names a folder that exists is that folder:
+// only the last part is matched. A folder part that names no folder is
+// still a pattern.
+func TestTheFolderOfAGlobIsTakenAsNamed(t *testing.T) {
+	dir := t.TempDir()
+	mkdirs(t, dir, "photos [2024]", "photos 2", "photos 4")
+	writePNG(t, filepath.Join(dir, "photos [2024]", "a.png"), 8, 8)
+	writePNG(t, filepath.Join(dir, "photos 2", "b.png"), 6, 6)
+	writePNG(t, filepath.Join(dir, "photos 4", "c.png"), 4, 4)
+	hashed := func(arg string) []string {
+		t.Helper()
+		code, env := runFailure(t, []string{"file", "hash", arg, "-o", "json"})
+		if code != 0 {
+			t.Fatalf("file hash %s: exit %d, error %v", arg, code, errOf(env))
+		}
+		var got []string
+		files, _ := dataOf(env)["files"].([]any)
+		for _, f := range files {
+			rel, _ := filepath.Rel(dir, f.(map[string]any)["file"].(string))
+			got = append(got, filepath.ToSlash(rel))
+		}
+		return got
+	}
+	if got := hashed(filepath.Join(dir, "photos [2024]", "*.png")); strings.Join(got, " ") != "photos [2024]/a.png" {
+		t.Errorf("a folder that exists: read %v, want only photos [2024]/a.png", got)
+	}
+	if got := hashed(filepath.Join(dir, "photos [24]", "*.png")); strings.Join(got, " ") != "photos 2/b.png photos 4/c.png" {
+		t.Errorf("a folder part that names no folder: read %v, want the folders it matches", got)
+	}
+	if code := runCaptured(t, []string{"image", "resize", filepath.Join(dir, "photos [2024]", "*.png"), "--width", "2", "-o", "json"}); code != 0 {
+		t.Fatalf("image resize: exit %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "photos 2", "b.resized.png")); err == nil {
+		t.Error("photos 2/b.png was resized too")
+	}
+}
+
 func TestImageVerbsWrite(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "src.png")
