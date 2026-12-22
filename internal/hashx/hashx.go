@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash"
 	"io"
@@ -60,6 +61,8 @@ type Entry struct {
 
 // ParseSumFile reads "<hex>  <name>" lines (the sha256sum format; a "*"
 // before the name, for binary mode, is allowed). Blank lines are skipped.
+// A list with no line to check is an error: a check of no file proves
+// nothing, and a list cut short in a download would pass.
 func ParseSumFile(r io.Reader) ([]Entry, error) {
 	var out []Entry
 	sc := bufio.NewScanner(r)
@@ -77,7 +80,13 @@ func ParseSumFile(r io.Reader) ([]Entry, error) {
 		}
 		out = append(out, Entry{Sum: strings.ToLower(sum), File: name})
 	}
-	return out, sc.Err()
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, errors.New("the list holds no checksums")
+	}
+	return out, nil
 }
 
 // AlgoForLength picks the algorithm from a hex checksum's length.

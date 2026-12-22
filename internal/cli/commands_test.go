@@ -447,6 +447,20 @@ func TestFileCheckNeedsASumFile(t *testing.T) {
 	}
 }
 
+// An empty list, or one of blank lines, is SUM_FILE_INVALID (exit 2): a
+// check of no file is not a pass.
+func TestFileCheckRefusesAnEmptyList(t *testing.T) {
+	for name, body := range map[string]string{"empty": "", "blank lines": "\n \n\t\n"} {
+		list := filepath.Join(t.TempDir(), "list.txt")
+		_ = os.WriteFile(list, []byte(body), 0o644)
+		code, env := runFailure(t, []string{"file", "check", "--sum-file", list, "-o", "json"})
+		e, _ := env["error"].(map[string]any)
+		if code != out.ExitInvalid || e["code"] != "SUM_FILE_INVALID" || env["ok"] != false {
+			t.Errorf("%s list: exit %d, ok %v, error %v; want SUM_FILE_INVALID, exit 2", name, code, env["ok"], e)
+		}
+	}
+}
+
 func TestInputIsNeverTheOutput(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "a.png")

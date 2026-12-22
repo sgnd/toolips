@@ -64,3 +64,17 @@ func TestParseSumFileRejectsJunk(t *testing.T) {
 		}
 	}
 }
+
+// A list that names no file proves nothing: checking it must fail, as
+// sha256sum -c does, so a cut or failed download of the list is not
+// "verified".
+func TestParseSumFileRefusesAnEmptyList(t *testing.T) {
+	for _, in := range []string{"", "\n\n  \n", "\r\n"} {
+		if _, err := hashx.ParseSumFile(strings.NewReader(in)); err == nil {
+			t.Errorf("accepted the empty list %q", in)
+		}
+	}
+	if _, err := hashx.ParseSumFile(strings.NewReader("900150983cd24fb0d6963f7d28e17f72  a.txt\n")); err != nil {
+		t.Errorf("refused a list of one: %v", err)
+	}
+}

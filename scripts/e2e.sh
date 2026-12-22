@@ -140,6 +140,8 @@ run 4 false PDF_PASSWORD_WRONG document pdf decrypt locked.pdf --password-file w
 run 4 false PDF_PASSWORD_WRONG document pdf show locked.pdf
 printf '0000000000000000000000000000000000000000000000000000000000000000  photo.png\n' >bad-sums.txt
 run 1 false HASH_MISMATCH file check --sum-file bad-sums.txt
+: >empty-sums.txt
+run 2 false SUM_FILE_INVALID file check --sum-file empty-sums.txt
 [ ! -e "$work/home/.claude" ] && [ ! -e "$work/home/.agents" ] || { echo "e2e: FAIL: a refused install wrote to the home folder" >&2; exit 1; }
 
 # Every command of the schema ran.
