@@ -50,6 +50,15 @@ jobs:
 
           Check a download: `gh attestation verify FILE --repo sgnd/toolips`
           EOF
+          # the newest vX.Y.Z tag before this one, by version (fetch-depth 0
+          # fetched every tag); the check of the tag above lets only vX.Y.Z
+          # reach this line
+          previous=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | awk -v cur="$GITHUB_REF_NAME" 'f { print; exit } $0 == cur { f = 1 }')
+          [ -n "$previous" ] || { echo "::error::no vX.Y.Z tag before $GITHUB_REF_NAME"; exit 1; }
+          {
+            echo
+            echo "Rollback: install the previous release on purpose: \`curl -fsSL https://raw.githubusercontent.com/sgnd/toolips/main/install.sh | TOOLIPS_VERSION=$previous sh\`"
+          } >>notes.md
       # the first line of checksums.txt names the version, so the
       # signature covers it
       - run: make dist VERSION="$GITHUB_REF_NAME"

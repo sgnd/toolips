@@ -29,7 +29,11 @@ A result that is not smaller than its input never takes its place, and the
 result says "kept the original". Without --to, nothing is written for that
 input. With --to, the file named gets the smaller of the two: a copy of the
 input when --to names the input's format; otherwise the result, which says
-it is larger.`,
+it is larger.
+
+--dry-run compresses each picture in memory, as the real run does, to say
+whether the result would be smaller, so it takes as long and as much memory
+as the real run; it writes nothing.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			to, _ := outTarget(cmd)
@@ -449,6 +453,9 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, outFormat f
 	note := ""
 	if g.dryRun {
 		note = "would write " + strconv.Itoa(len(written)) + " files"
+		if len(written) == 1 {
+			note = "would write 1 file"
+		}
 	}
 	return finish(cmd, batchOut{filesOut: newFilesOut(nonNil(written), note), Results: rs}, rs)
 }

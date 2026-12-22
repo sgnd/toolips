@@ -30,8 +30,8 @@ capability table in `internal/cli/table.go` is where they are written.
 - Text for humans. Global `-o` is the format (`text|json|auto`).
 - File destinations use `--to` / `--to-dir` (never overload `-o`).
 - Exit codes 0 to 8: ok, local failure, invalid or usage, not found,
-  unreachable or wrong password, denied, approval needed, timeout, output
-  exists. The codes of each are in the README table; a test holds it to
+  unreachable or wrong password, denied or failed on the far side,
+  approval needed, timeout, output exists. The codes of each are in the README table; a test holds it to
   the catalogue in `internal/out/codes.go`.
 - Write commands honour `--dry-run`.
 

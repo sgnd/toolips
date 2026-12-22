@@ -62,9 +62,9 @@ when a command of `toolips schema` was not run.
 ## Send a pull request
 
 1. Run `make lint`, `make test` and `make e2e`.
-2. If users will notice, add a line to [`CHANGELOG.md`](CHANGELOG.md), in a
-   section `## vX.Y.Z - YYYY-MM-DD` for the next release, under Added,
-   Changed, Removed or Fixed.
+2. If users will notice, add a line to [`CHANGELOG.md`](CHANGELOG.md),
+   under `## Unreleased` and there under Added, Changed, Removed or Fixed.
+   The release pull request turns that section into `## vX.Y.Z - YYYY-MM-DD`.
 3. Open the pull request. CI runs lint on Linux, the unit tests and
    `make e2e` on Linux, macOS and Windows, a cross build for Linux, macOS
    and Windows, and the size and memory budgets below.
@@ -118,7 +118,9 @@ For maintainers. A release is a tag `vX.Y.Z` on main; the
 publishes it.
 
 1. In one pull request, give `CHANGELOG.md` its section
-   `## vX.Y.Z - YYYY-MM-DD` (the release notes are taken from it), and raise
+   `## vX.Y.Z - YYYY-MM-DD` (the release notes are taken from it, and the
+   workflow adds a `Rollback:` line that installs the newest tag before this
+   one), and raise
    the `NEWEST="..."` line of [`install.sh`](install.sh) to `vX.Y.Z`.
    Without `TOOLIPS_VERSION`, `install.sh` refuses a release older than
    that line, so nobody who can replace release files can send users back

@@ -2,46 +2,53 @@
 
 All notable changes to toolips are listed here.
 
-## Unreleased
+## v1.0.0 - 2026-12-22
 
-### Added
+v1.0.0 is the first stable release. The commands, flags, JSON fields, error
+codes and exit codes it has stay the same until v2.0.0: the README section
+"Stability" lists what is promised and what may still change.
 
-- CI runs the unit tests and a new end to end check (`make e2e`, `scripts/e2e.sh`) on Linux, macOS and Windows. The check builds the binary and runs every command on fixtures, with refusals, and needs no network.
-- The README has an Uninstall section: the binary, the skill folders of `agent skill install` and a staging folder a stopped run left.
-- CI holds the size of the six release binaries and the peak memory of `document pdf merge` and `compress` to budgets (`CONTRIBUTING.md`), and fails when one is over. It only measured them before, and a failed measurement did not fail the job.
+### What you must know
 
-### Removed
+These changes since v0.5.1 can change what a script or an agent sees.
 
-- `TOOLIPS_OUTPUT`. It was not documented, and it set the format only of an error found before the flags were read, so one run could mix formats. `-o` is the one way to choose the format.
-
-### Changed
-
-- An argument of an image command or `file hash` that names a file or folder that exists is that file or folder, also when its name holds `*`, `?` or `[` (`scan [1].jpg`); only an argument that names nothing is read as a glob.
-- In a glob, the longest leading folder path that exists is that folder, also when its names hold `*`, `?` or `[` (`photos [2024]/*.png`, `photos [2024]/sub*/*.png`): only the rest is matched inside it.
-- A second run of an image batch whose earlier outputs are among its inputs (a folder or glob that the first run wrote into) now exits 2 (`USAGE`) where it exited 8 (`OUTPUT_EXISTS`): `--overwrite` cannot help there, because those outputs are inputs too.
-- `image strip` keeps only the first picture of a JPG: a second one stored after it (a depth or gain map, the video of a motion photo) is left out.
-- A write goes into a staging folder named `.toolips-stage-*` beside its output. The next run that writes into a folder removes the staging folders there that are an hour old or older, which a killed run left behind. Folders named `.toolips-*` that earlier versions left behind are not removed: check them and remove them by hand.
-- `file check` takes the files to check as arguments: `toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt` checks the one archive you downloaded against a list that holds others. A file is found in the list as the same file, by its path as the list writes it, or by its name when one line has that name; a file the list does not hold is `unlisted` and fails the check. With no file named, every file of the list is checked, as before.
-- `image compress` writes a picture with transparent pixels as PNG, at the best compression PNG has, and any other picture as JPEG at `--quality`; a `--to` with a `.jpg`, `.png` or `.gif` name writes that format. It wrote JPEG always, also into a `--to` named `.png`. A result that is not smaller than its input never takes its place, and its result says `kept the original` (`data.results[].note`): without `--to` nothing is written for that input (no `output`), and with `--to` the file named gets the smaller of the two, a copy of the input when `--to` names the input's format, otherwise the result, which says it is larger. A transparent `a.png` and an `a.jpg` in one folder now write two files, where they clashed.
-- Error and exit codes, which v1.0.0 freezes, are set in one place, so each kind of error has one code in every command (the README has the table of every exit code and its codes):
-  - A host or DNS server that does not answer in time is the new code `HOST_TIMEOUT`, exit 7, in `network tls check`, `http show`, `dns show`, `email check` and `domain list`, where it was `HOST_UNREACHABLE` or `TLS_FAILED` (exit 4). Exit 7, documented as "timeout", was never given before.
+- Error and exit codes are set in one place, so each kind of error has one code in every command. The README has the table of every exit code and its codes.
+  - A host or DNS server that does not answer in time is the new code `HOST_TIMEOUT`, exit 7, in `network tls check`, `http show`, `dns show`, `email check` and `domain list`, where it was `HOST_UNREACHABLE` or `TLS_FAILED` (exit 4). Exit 7 was never given before.
+  - A run stopped by Ctrl-C (SIGINT), SIGTERM or SIGHUP answers `CANCELLED` (exit 1), a code no command gave before. It removes the files it had not finished. On Windows a file that is still open cannot be removed: when toolips cannot close it first (a PDF that is being written), the answer names the staging folder that is left.
   - An image command that cannot write its output answers `WRITE_FAILED` (exit 1), and one that cannot read its input `READ_FAILED` (exit 1), where they answered `IMAGE_INVALID` (exit 2); `image merge` too. An empty picture file is `IMAGE_INVALID`, where it was `FORMAT_UNSUPPORTED`.
   - A `--degrees` that is not a multiple of 90 is `USAGE` (exit 2) before any work, where `image rotate` read the picture first and answered `IMAGE_INVALID`, and `document pdf rotate` answered `PDF_INVALID`. Any multiple of 90 is taken, as before (`-90` turns left), and the help says so.
   - `document pdf page extract` and `page delete` answer `USAGE` (exit 2) for a page selection the PDF cannot meet (a page it does not have, a number too large, every page deleted), where they answered `PDF_INVALID`; `page list` and `page move` did so already.
   - An empty host or domain (`""`, spaces) is `USAGE` (exit 2) in `network tls check`, `dns show`, `email check` and `domain list`, where it was `HOST_UNREACHABLE` (exit 4); `tls check ""` connected to port 443 of this computer.
   - A password or token file that exists and cannot be read is `READ_FAILED` (exit 1), where it was `INPUT_NOT_FOUND` (exit 3); one that is not there stays `INPUT_NOT_FOUND`. A `--sum-file` that cannot be read is `READ_FAILED`, where it was `SUM_FILE_INVALID` (exit 2).
-
-### Fixed
-
+  - An image command stops with `USAGE` (exit 2) before any write when it would replace a file it reads in the same run, also with `--overwrite`. A second run of an image batch whose earlier outputs are among its inputs (a folder or glob that the first run wrote into) is such a run: it exits 2 where it exited 8 (`OUTPUT_EXISTS`).
+  - `image resize` refuses a size over 100 megapixels with `USAGE` (exit 2) before it makes the picture: from the flags alone (`--width 4000000000 --height 4000000000`), or from one flag and the shape of the input (`--width 60000` on a square picture). Such a size stopped toolips with a Go panic (exit 2, no JSON answer), or asked for gigabytes of memory. A negative `--width` or `--height` is `USAGE` too, where it was read as 0, and a side that the shape makes smaller than one pixel is one pixel.
+  - `network email check` and `network dns show` fail when the DMARC lookup fails (`HOST_UNREACHABLE`, exit 4, or `HOST_TIMEOUT`, exit 7), as they do for the other lookups. They stated "no DMARC record" and exited 0 when the DNS server did not answer for `_dmarc`.
+  - `file check` with a list that holds no checksum (an empty file, or blank lines only) answers `SUM_FILE_INVALID` (exit 2), where it answered ok, exit 0, as if every file had matched.
+  - `file check` reads the `checksums.txt` of a toolips release: its first line, `toolips-release TAG DAY`, is skipped, where it answered `SUM_FILE_INVALID` (exit 2). A byte order mark at the start of a list is skipped too.
+- Exit 5 is "denied or failed on the far side", as the code always gave it: `network domain list` answers `HTTP_DENIED` (exit 5) when crt.sh refuses or fails the request (an HTTP 502, for one). The README, the skill and `AGENTS.md` called exit 5 "denied" only.
+- A hint that names the command to run next (with `--overwrite` or `--yes` added) puts the added flag before a `--` that ends the flags, and keeps every word after it; a `--` that is the value of a flag (`--watermark --`) stays that value. The command works as shown. It put the flag after `--`, where it is read as a file name. A dry run of an image command that would write one file says `would write 1 file`.
+- When an agent runs `agent skill install` for the whole computer, the `NEEDS_PERSON` hint asks the user to run that same command, and says that an agent may run it with `--project` instead. It asked the user to run it with `--project`, which is the one an agent may run itself.
+- Removed: `TOOLIPS_OUTPUT`. It was not documented, and it set the format only of an error found before the flags were read, so one run could mix formats. `-o` is the one way to choose the format. No flag was removed.
+- File names:
+  - An argument of an image command or `file hash` that names a file or folder that exists is that file or folder, also when its name holds `*`, `?` or `[` (`scan [1].jpg`); only an argument that names nothing is read as a glob.
+  - In a glob, the longest leading folder path that exists is that folder, also when its names hold `*`, `?` or `[` (`photos [2024]/*.png`, `photos [2024]/sub*/*.png`): only the rest is matched inside it.
+  - A write goes into a staging folder named `.toolips-stage-*` beside its output. The next run that writes into a folder removes the staging folders there that are an hour old or older, which a stopped run left behind. Folders named `.toolips-*` that earlier versions left behind are not removed: check them and remove them by hand.
+- `image compress` writes a picture with transparent pixels as PNG, at the best compression PNG has, and any other picture as JPEG at `--quality`; a `--to` with a `.jpg`, `.png` or `.gif` name writes that format. It wrote JPEG always, also into a `--to` named `.png`. A result that is not smaller than its input never takes its place, and its result says `kept the original` (`data.results[].note`): without `--to` nothing is written for that input (no `output`), and with `--to` the file named gets the smaller of the two, a copy of the input when `--to` names the input's format, otherwise the result, which says it is larger. A transparent `a.png` and an `a.jpg` in one folder now write two files, where they clashed.
 - `image compress --dry-run` says what the real run would do: an input that compressing would not make smaller lists no output, and its result says `would keep the original`. It listed an output for every input.
-- Security: a fix in `image strip`.
-- Security: an image command never replaces a file it reads in the same run, also with `--overwrite`: such a run stops with `USAGE` (exit 2) before any write.
-- `network email check` and `network dns show` fail when the DMARC lookup fails (`HOST_UNREACHABLE`, exit 4, or `HOST_TIMEOUT`, exit 7), as they do for the other lookups. They stated "no DMARC record" and exited 0 when the DNS server did not answer for `_dmarc`.
 - A JPEG written from a picture with transparent pixels (`image compress`, `convert`, `resize` and the other image commands) has them on white; they were black.
-- `image resize` refuses a size over 100 megapixels with `USAGE` (exit 2) before it makes the picture: from the flags alone (`--width 4000000000 --height 4000000000`), or from one flag and the shape of the input (`--width 60000` on a square picture). A size that large stopped toolips with a Go panic (exit 2, no JSON answer), or asked for gigabytes of memory. A negative `--width` or `--height` is `USAGE` too, where it was read as 0, and a side that the shape makes smaller than one pixel is one pixel.
-- `file check` reads the `checksums.txt` of a toolips release: its first line, `toolips-release TAG DAY`, is skipped, where it answered `SUM_FILE_INVALID` (exit 2). A byte order mark at the start of a list is skipped too.
-- `file check` with a list that holds no checksum (an empty file, or blank lines only) answers `SUM_FILE_INVALID` (exit 2); it answered ok, exit 0, as if every file had matched.
-- Security: a run stopped by Ctrl-C (SIGINT), SIGTERM or SIGHUP removes the files it had not finished and answers `CANCELLED` (exit 1). On Windows a file that is still open cannot be removed: when toolips cannot close it first (a PDF that is being written), the answer names the staging folder that is left, and the next write into that folder removes it once it is an hour old.
+- `image strip` keeps only the first picture of a JPG: a second one stored after it (a depth or gain map, the video of a motion photo) is left out.
+
+### New
+
+- `file check` takes the files to check as arguments: `toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt` checks the one archive you downloaded against a list that holds others. A file is found in the list as the same file, by its path as the list writes it, or by its name when one line has that name; a file the list does not hold is `unlisted` and fails the check. With no file named, every file of the list is checked, as before.
+- The README has a Stability section (what v1.0.0 promises) and an Uninstall section (the binary, the skill folders of `agent skill install` and a staging folder a stopped run left).
+- The release notes end with the command that installs the previous release, to go back to it.
+- CI runs the unit tests and a new end to end check (`make e2e`, `scripts/e2e.sh`) on Linux, macOS and Windows. The check builds the binary and runs every command on fixtures, with refusals, and needs no network.
+- CI holds the size of the six release binaries and the peak memory of `document pdf merge` and `compress` to budgets (`CONTRIBUTING.md`), and fails when one is over. It only measured them before, and a failed measurement did not fail the job.
+
+### Security
+
+- Safety fixes in image strip, batches, file names and stopped runs.
 
 ## v0.5.1 - 2026-12-22
 

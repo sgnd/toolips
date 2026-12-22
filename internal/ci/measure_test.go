@@ -92,7 +92,9 @@ func TestMeasureHoldsTheBudgets(t *testing.T) {
 	}{
 		{"size at the budget", ok, fakeBins(t, mib, "linux_amd64"), []string{"MAX_SIZE_MB=1"}, 0, ""},
 		{"size one byte over", ok, fakeBins(t, mib+1, "linux_amd64"), []string{"MAX_SIZE_MB=1"}, 1, "linux_amd64 binary is 1.0 MiB, over its budget of 1 MiB"},
-		{"memory over", ok, fakeBins(t, mib, "linux_arm64"), []string{"MAX_MEMORY_MB=0"}, 1, "over its budget of 0 MiB"},
+		// -1 is under every peak, also one of the small stand-in that
+		// rounds down to 0 MiB, which a budget of 0 would let pass
+		{"memory over", ok, fakeBins(t, mib, "linux_arm64"), []string{"MAX_MEMORY_MB=-1"}, 1, "over its budget of -1 MiB"},
 		{"platform with no budget", ok, fakeBins(t, mib, "plan9_amd64"), nil, 1, "no size budget for plan9_amd64"},
 		{"no binaries", ok, t.TempDir(), nil, 1, "run make bins first"},
 		{"wrote nothing", fakeToolips(t, false), fakeBins(t, mib, "darwin_arm64"), nil, 1, "wrote nothing"},

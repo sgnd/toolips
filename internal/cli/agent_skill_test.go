@@ -152,6 +152,14 @@ func TestSkillInstallHomeNeedsAPersonForAnAgent(t *testing.T) {
 	if code != 6 || e["code"] != "NEEDS_PERSON" || e["hint"] == "" {
 		t.Fatalf("exit %d, error %v", code, e)
 	}
+	// The person runs the same command; --project is what the agent may
+	// run itself.
+	hint, _ := e["hint"].(string)
+	person := "ask the user to run `toolips agent skill install -o json` themselves"
+	agent := "`toolips agent skill install -o json --project`"
+	if !strings.Contains(hint, person) || !strings.Contains(hint, agent) || strings.Index(hint, agent) < strings.Index(hint, person) {
+		t.Errorf("hint %q, want %q, then %s for the agent", hint, person, agent)
+	}
 	if entries, _ := os.ReadDir(home); len(entries) != 0 {
 		t.Error("an agent wrote into the home folder")
 	}

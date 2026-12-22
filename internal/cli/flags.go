@@ -2,10 +2,12 @@ package cli
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/sgnd/toolips/internal/out"
 	"github.com/sgnd/toolips/internal/pdfx"
@@ -135,18 +137,60 @@ func shownInputs(args []string) []string {
 
 // rerun returns the command of this run with extra flags added, as a hint
 // sentence's command: `toolips image compress a.png --to b.png --overwrite`.
-// --dry-run is left out, because the next step is the real run.
+// --dry-run is left out, because the next step is the real run. After "--"
+// every word is an input, so the extra flags go before it and the words
+// after it stay as they are. A "--" or "--dry-run" that is the value of a
+// flag (--watermark --) stays where it is.
 func rerun(extra ...string) string {
+	args := shownInputs(invoked)
+	end, values := endOfFlags(invokedFlags, args)
 	parts := []string{"toolips"}
-	for _, a := range shownInputs(invoked) {
-		if a != "--dry-run" && !strings.HasPrefix(a, "--dry-run=") {
+	for i, a := range args[:end] {
+		if values[i] || (a != "--dry-run" && !strings.HasPrefix(a, "--dry-run=")) {
 			parts = append(parts, shellQuote(a))
 		}
 	}
-	for _, a := range extra {
+	for _, a := range slices.Concat(extra, args[end:]) {
 		parts = append(parts, shellQuote(a))
 	}
 	return "`" + strings.Join(parts, " ") + "`"
+}
+
+// invokedFlags is the flag set that parsed invoked; setHintCommands sets it.
+var invokedFlags *pflag.FlagSet
+
+// endOfFlags reads args as pflag does: it returns the index of the "--" that
+// ends the flags (len(args) when there is none) and which args are the
+// value of the flag before them. With fs nil no flag takes a value.
+func endOfFlags(fs *pflag.FlagSet, args []string) (int, map[int]bool) {
+	values := map[int]bool{}
+	takesValue := func(f *pflag.Flag) bool { return f != nil && f.NoOptDefVal == "" }
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			return i, values
+		case fs == nil || len(a) < 2 || a[0] != '-':
+		case strings.HasPrefix(a, "--"):
+			if !strings.Contains(a, "=") && takesValue(fs.Lookup(a[2:])) && i+1 < len(args) {
+				i++
+				values[i] = true
+			}
+		default:
+			for j := 1; j < len(a); j++ {
+				f := fs.ShorthandLookup(a[j : j+1])
+				if f == nil || !takesValue(f) {
+					continue
+				}
+				if j == len(a)-1 && i+1 < len(args) {
+					i++
+					values[i] = true
+				}
+				break
+			}
+		}
+	}
+	return len(args), values
 }
 
 // setHintCommands tells the printer the two commands a hint may name: this
@@ -155,6 +199,9 @@ func setHintCommands(cmd *cobra.Command) {
 	help := "toolips --help"
 	if cmd != nil && cmd.Root() != cmd {
 		help = cmd.CommandPath() + " --help"
+	}
+	if cmd != nil {
+		invokedFlags = cmd.Flags()
 	}
 	out.P.Help = "`" + help + "`"
 	out.P.Retry = rerun()
