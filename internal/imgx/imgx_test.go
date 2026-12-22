@@ -3,6 +3,7 @@ package imgx_test
 import (
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -179,6 +180,38 @@ func TestOpenRejectsHugeDeclaredSize(t *testing.T) {
 	}
 	if _, _, err := imgx.Open(path); err == nil || !strings.Contains(err.Error(), "megapixel") {
 		t.Fatalf("got %v, want megapixel limit error", err)
+	}
+}
+
+// gifWithScreen is a GIF of one pixel whose header declares a screen of
+// w x h pixels. DecodeConfig reports the screen; decoding allocates only the
+// one-pixel frame, so the size check can be tried at its edge cheaply.
+func gifWithScreen(t *testing.T, w, h uint16) string {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := gif.Encode(&buf, image.NewGray(image.Rect(0, 0, 1, 1)), nil); err != nil {
+		t.Fatal(err)
+	}
+	b := buf.Bytes()
+	binary.LittleEndian.PutUint16(b[6:], w)
+	binary.LittleEndian.PutUint16(b[8:], h)
+	path := filepath.Join(t.TempDir(), "screen.gif")
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// The pixel limit lets an image of exactly MaxPixels through and refuses
+// one pixel row more, and an image with no width or no height.
+func TestOpenPixelLimitEdges(t *testing.T) {
+	if _, _, err := imgx.Open(gifWithScreen(t, 10000, 10000)); err != nil {
+		t.Errorf("10000x10000, exactly the limit: %v", err)
+	}
+	for _, c := range []struct{ w, h uint16 }{{10000, 10001}, {0, 10}, {10, 0}} {
+		if _, _, err := imgx.Open(gifWithScreen(t, c.w, c.h)); err == nil || !strings.Contains(err.Error(), "megapixel") {
+			t.Errorf("%dx%d: got %v, want the megapixel limit error", c.w, c.h, err)
+		}
 	}
 }
 
