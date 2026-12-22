@@ -1,6 +1,7 @@
 package pdfx_test
 
 import (
+	"bytes"
 	"context"
 	"image"
 	"image/color"
@@ -62,6 +63,38 @@ func TestMergeSplitCompressRotate(t *testing.T) {
 	imgDir := filepath.Join(dir, "imgs")
 	if err := pdfx.ToImage(ctx, pdf1, imgDir, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Rotate and Watermark with an output file write that file and leave the
+// input as it was.
+func TestRotateAndWatermarkLeaveTheInput(t *testing.T) {
+	dir := t.TempDir()
+	img := filepath.Join(dir, "a.png")
+	writePNG(t, img, 20, 20)
+	in := filepath.Join(dir, "in.pdf")
+	ctx := context.Background()
+	if err := pdfx.FromImage(ctx, []string{img}, in); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, run := range map[string]func(out string) error{
+		"rotate":    func(out string) error { return pdfx.Rotate(ctx, in, out, 90, nil) },
+		"watermark": func(out string) error { return pdfx.Watermark(ctx, in, out, "DRAFT", "", nil) },
+	} {
+		out := filepath.Join(dir, name+".pdf")
+		if err := run(out); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if st, err := os.Stat(out); err != nil || st.Size() == 0 {
+			t.Errorf("%s: no output written: %v", name, err)
+		}
+		if after, err := os.ReadFile(in); err != nil || !bytes.Equal(before, after) {
+			t.Errorf("%s changed its input", name)
+		}
 	}
 }
 

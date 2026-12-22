@@ -96,6 +96,9 @@ func TestParseProcStat(t *testing.T) {
 	if !ok || ppid != 77 || name != "my (odd) prog" {
 		t.Errorf("%d %q %v", ppid, name, ok)
 	}
+	if ppid, name, ok := parseProcStat("1 (x) S 5"); !ok || ppid != 5 || name != "x" {
+		t.Errorf("the shortest stat line: %d %q %v", ppid, name, ok)
+	}
 	for _, bad := range []string{"", "812 no parens", "1 (x) S"} {
 		if _, _, ok := parseProcStat(bad); ok {
 			t.Errorf("%q parsed", bad)
@@ -142,5 +145,65 @@ func TestSystemTableReadsThisProcess(t *testing.T) {
 	}
 	if len(p.Args) == 0 || p.Name == "" {
 		t.Errorf("name %q, args %q", p.Name, p.Args)
+	}
+	// Where the table reads the environment, a variable this process was
+	// started with is in it.
+	if home := os.Getenv("HOME"); home != "" && (runtime.GOOS == "linux" || runtime.GOOS == "darwin") {
+		if p.Env == nil || p.Env("HOME") != home {
+			t.Error("the environment of this process was not read")
+		}
+	}
+}
+
+// A process ID that no process has is not in the table.
+func TestSystemTableHasNoMissingProcess(t *testing.T) {
+	switch runtime.GOOS {
+	case "linux", "darwin", "windows":
+	default:
+		t.Skip("no process table on " + runtime.GOOS)
+	}
+	if p, ok := systemTable().Proc(1 << 30); ok {
+		t.Errorf("found %+v for a process ID no process has", p)
+	}
+}
+
+// The scan of the command line ends at its last entry and at the entry
+// maxArgScan, also when every entry is a flag or -m is the last one.
+func TestProgramAgentScanEdges(t *testing.T) {
+	flags := []string{"node", "-a", "-b", "-c", "-d", "-e", "-f", "-g"} // seven flags
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"only flags", []string{"node", "--x"}, ""},
+		{"-m last", []string{"python", "-m"}, ""},
+		{"the agent at entry maxArgScan", append(slices.Clone(flags), "claude"), "Claude Code"},
+		{"the agent after entry maxArgScan", append(slices.Clone(flags), "-h", "claude"), ""},
+	} {
+		if got := programAgent(Proc{Name: "node", Args: c.args}); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// procArgs stops at the end of the buffer wherever it ends, and the
+// environment ends at the first empty entry.
+func TestProcArgsStopsAtTheEnds(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		argc      byte
+		rest      string
+		args, env []string
+	}{
+		{"only padding after the path", 1, "/bin/sh\x00\x00", nil, nil},
+		{"fewer arguments than argc", 5, "/bin/sh\x00\x00a", []string{"a"}, nil},
+		{"the environment to the end", 1, "/bin/sh\x00a\x00X=1", []string{"a"}, []string{"X=1"}},
+		{"strings after the environment", 1, "/bin/sh\x00a\x00X=1\x00\x00apple=1", []string{"a"}, []string{"X=1"}},
+	} {
+		args, env := procArgs(append([]byte{c.argc, 0, 0, 0}, c.rest...))
+		if !slices.Equal(args, c.args) || !slices.Equal(env, c.env) {
+			t.Errorf("%s: args %q, env %q; want %q, %q", c.name, args, env, c.args, c.env)
+		}
 	}
 }

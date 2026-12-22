@@ -93,6 +93,7 @@ func TestLiteralAddr(t *testing.T) {
 		{"::ffff:127.0.0.1", "::ffff:127.0.0.1"},
 		{"127.1", "127.0.0.1"},
 		{"10.1.258", "10.1.1.2"},
+		{"10.255.1", "10.255.0.1"},
 		{"2130706433", "127.0.0.1"},
 		{"0x7f.0.0.1", "127.0.0.1"},
 		{"0177.0.0.1", "127.0.0.1"},
@@ -320,6 +321,7 @@ func TestRedirectGuardThroughAProxy(t *testing.T) {
 		"public-cgnat":      "http://100.64.0.1/",
 		"public-name":       "http://inside.example/",
 		"10.0.0.5":          "http://127.0.0.1:9/",
+		"192.0.2.10":        "http://127.0.0.1:9/",
 	})
 	for _, c := range []struct {
 		name, url string
@@ -330,6 +332,7 @@ func TestRedirectGuardThroughAProxy(t *testing.T) {
 		{"a public start, redirect to 127.1", "http://public-short/", false},
 		{"a public start, redirect to CGNAT", "http://public-cgnat/", false},
 		{"a public start, redirect to a name", "http://public-name/", true},
+		{"a start at a public address literal, redirect to 127.0.0.1", "http://192.0.2.10/", false},
 		{"a start at an internal address literal, redirect to 127.0.0.1", "http://10.0.0.5/", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -753,6 +756,61 @@ func TestDecodeJWT(t *testing.T) {
 	for _, bad := range []string{"", "a.b", "!!.e30.x", jwtPart("[1]") + ".e30.x"} {
 		if _, err := DecodeJWT(bad, now); err == nil {
 			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+// cutText cuts at the limit, back to where a UTF-8 character starts, and
+// never past the start of the text, also when no byte up to the limit starts
+// a character (a value a server sent that is not UTF-8).
+func TestCutText(t *testing.T) {
+	cases := []struct {
+		v     string
+		limit int
+		want  string
+		cut   bool
+	}{
+		{"abcd", 4, "abcd", false},
+		{"abcde", 4, "abcd", true},
+		{"a\u00e9", 2, "a", true},
+		{strings.Repeat("\x80", 8), 4, "", true},
+	}
+	for _, c := range cases {
+		got, cut := cutText(c.v, c.limit)
+		if got != c.want || cut != c.cut {
+			t.Errorf("cutText(%q, %d) = %q, %v; want %q, %v", c.v, c.limit, got, cut, c.want, c.cut)
+		}
+	}
+}
+
+// isASCII is false for any byte from 0x80 up, the first byte that is not
+// ASCII.
+func TestIsASCII(t *testing.T) {
+	cases := map[string]bool{
+		"example.com": true,
+		"\x7f":        true,
+		"\x80":        false,
+		"b\u00fccher": false,
+	}
+	for s, want := range cases {
+		if got := isASCII(s); got != want {
+			t.Errorf("isASCII(%q) = %v, want %v", s, got, want)
+		}
+	}
+}
+
+// isProxy is true only for the host and port of a proxy in use.
+func TestIsProxy(t *testing.T) {
+	g := &redirectGuard{proxies: map[string]bool{"10.0.0.1:8080": true}}
+	cases := map[string]bool{
+		"10.0.0.1:8080": true,
+		"10.0.0.2:8080": false,
+		"10.0.0.1:80":   false,
+		"10.0.0.1":      false,
+	}
+	for address, want := range cases {
+		if got := g.isProxy(address); got != want {
+			t.Errorf("isProxy(%q) = %v, want %v", address, got, want)
 		}
 	}
 }

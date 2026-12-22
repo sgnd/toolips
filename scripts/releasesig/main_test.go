@@ -147,6 +147,34 @@ func TestVerifyRefuses(t *testing.T) {
 	}
 }
 
+// A key or a signature that decodes as base64 but has the wrong length is
+// not one: verify and the signing refuse it with an error, and a checksums
+// file whose first line is not "toolips-release TAG DAY" names no tag.
+func TestWrongLengthsAndFirstLines(t *testing.T) {
+	pub, priv, _ := newKey()
+	sums := []byte(versionLine("v0.5.0", "2026-12-21"))
+	if got := publicKeys([]string{"AAAA", pub}); len(got) != 1 {
+		t.Errorf("publicKeys kept %d keys, want only the one Ed25519 key", len(got))
+	}
+	if err := verify(sums, []byte("AAAA\n"), []string{pub}); err != errNotSigned {
+		t.Errorf("a short signature line: %v, want errNotSigned", err)
+	}
+	if _, err := signLine("AAAA", sums); err == nil {
+		t.Error("a private key of three bytes signed")
+	}
+	if _, err := signLine(priv, sums); err != nil {
+		t.Errorf("a good private key: %v", err)
+	}
+	for _, first := range []string{"other v0.5.0 2026-12-21", "toolips-release v0.5.0", "toolips-release"} {
+		if tag, ok := version([]byte(first + "\n")); ok {
+			t.Errorf("version(%q) = %q; want no tag", first, tag)
+		}
+	}
+	if tag, ok := version(sums); !ok || tag != "v0.5.0" {
+		t.Errorf("version of a good first line: %q, %v", tag, ok)
+	}
+}
+
 // sign refuses a tag that is not the NEWEST line of install.sh: a newer tag
 // would be refused by no install.sh yet and a release step was forgotten; an
 // older tag, published as the latest release, would be refused by every
