@@ -190,6 +190,21 @@ func TestOverwriteOfManyFilesNeedsYes(t *testing.T) {
 	}
 }
 
+// A folder that exists and is empty is no folder to stop at: the split
+// writes into it without --overwrite.
+func TestSplitWritesIntoAnEmptyFolder(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a.pdf")
+	pdfOf(t, src, 30, 30)
+	to := filepath.Join(dir, "pages")
+	if err := os.Mkdir(to, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code := runCaptured(t, []string{"document", "pdf", "split", src, "--to-dir", to, "-o", "json"}); code != 0 {
+		t.Errorf("split into an empty folder: exit %d, want 0", code)
+	}
+}
+
 func TestSplitAndExtractStopOnAFilledFolder(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "a.pdf")
@@ -247,7 +262,14 @@ func TestAgentDetection(t *testing.T) {
 	if !callerIsAgent() {
 		t.Error("CLAUDECODE=1 is an agent")
 	}
+	// The variable alone decides, also with a terminal and no agent above.
+	noMarkers(t, true, "")
+	t.Setenv("CLAUDECODE", "1")
+	if !callerIsAgent() {
+		t.Error("CLAUDECODE=1 at a terminal is an agent")
+	}
 	t.Setenv("CLAUDECODE", "")
+	noMarkers(t, false, "")
 	// With no marker, a caller with no terminal on standard input is
 	// treated as an agent too (a CI run). This test has none.
 	if !callerIsAgent() {

@@ -118,6 +118,18 @@ func TestQRCreateDryRunAndOverwrite(t *testing.T) {
 	}
 }
 
+// --scale takes 1 and qrMaxScale, the ends of its range, and refuses 0 and
+// one more than qrMaxScale.
+func TestQRCreateScaleEdges(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "s.png")
+	for scale, want := range map[int]int{1: 0, qrMaxScale: 0, 0: 2, qrMaxScale + 1: 2} {
+		code, env := runFailure(t, []string{"image", "qr", "create", "x", "--scale", strconv.Itoa(scale), "--to", out, "--dry-run", "-o", "json"})
+		if code != want {
+			t.Errorf("--scale %d: exit %d %v, want %d", scale, code, env["error"], want)
+		}
+	}
+}
+
 // A big code at a big --scale would make an image of hundreds of MB.
 func TestQRCreateCapsImageSide(t *testing.T) {
 	text := strings.Repeat("toolips ", 250) // 2000 bytes: a version 30-ish code

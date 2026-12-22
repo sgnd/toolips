@@ -166,3 +166,20 @@ func TestSkillInstallHomeNeedsAPersonForAnAgent(t *testing.T) {
 		t.Errorf("dry run: exit %d, meta %v", code, meta)
 	}
 }
+
+// noLinksUnder refuses a path that is not under base: base's own parent,
+// and a file beside base.
+func TestNoLinksUnderRefusesPathsOutside(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "project")
+	if err := os.Mkdir(base, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{filepath.Dir(base), filepath.Join(filepath.Dir(base), "other", "SKILL.md")} {
+		if err := noLinksUnder(base, []string{p}); err == nil || !strings.Contains(err.Error(), "is not in") {
+			t.Errorf("noLinksUnder(%q): got %v, want it refused as not in the project", p, err)
+		}
+	}
+	if err := noLinksUnder(base, []string{filepath.Join(base, ".claude", "SKILL.md")}); err != nil {
+		t.Errorf("a path in the project: %v", err)
+	}
+}
