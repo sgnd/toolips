@@ -155,6 +155,18 @@ func TestSystemTableReadsThisProcess(t *testing.T) {
 	}
 }
 
+// A process ID that no process has is not in the table.
+func TestSystemTableHasNoMissingProcess(t *testing.T) {
+	switch runtime.GOOS {
+	case "linux", "darwin", "windows":
+	default:
+		t.Skip("no process table on " + runtime.GOOS)
+	}
+	if p, ok := systemTable().Proc(1 << 30); ok {
+		t.Errorf("found %+v for a process ID no process has", p)
+	}
+}
+
 // The scan of the command line ends at its last entry and at the entry
 // maxArgScan, also when every entry is a flag or -m is the last one.
 func TestProgramAgentScanEdges(t *testing.T) {
