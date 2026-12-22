@@ -55,23 +55,25 @@ func guardTier(cmd *cobra.Command) error {
 		if t != tierPerson {
 			return nil
 		}
-		lowered := false
-		cmd.Flags().Visit(func(f *pflag.Flag) {
-			if len(f.Annotations["lowers"]) > 0 && f.Annotations["lowers"][0] == string(tierPerson) && f.Value.String() == "true" {
-				lowered = true
+		lowered, lowering := false, ""
+		cmd.Flags().VisitAll(func(f *pflag.Flag) {
+			if len(f.Annotations["lowers"]) > 0 && f.Annotations["lowers"][0] == string(tierPerson) {
+				lowering = "--" + f.Name
+				lowered = lowered || (f.Changed && f.Value.String() == "true")
 			}
 		})
 		if lowered {
 			return nil
 		}
-		return requirePerson(cmd, rerun("--project"))
+		return requirePerson(cmd, lowering)
 	}
 	return nil
 }
 
-// requirePerson stops an agent at a command only a person may run.
-// runInstead names what the person runs.
-func requirePerson(cmd *cobra.Command, runInstead string) error {
+// requirePerson stops an agent at a command only a person may run. The
+// person runs the same command; lowering, when set, is the flag with which
+// an agent may run it itself.
+func requirePerson(cmd *cobra.Command, lowering string) error {
 	if !callerIsAgent() {
 		return nil
 	}
@@ -79,7 +81,11 @@ func requirePerson(cmd *cobra.Command, runInstead string) error {
 		out.P.Need("a person")
 		return nil
 	}
-	return out.E(out.CodeNeedsPerson, "ask the user to run "+runInstead+" themselves", "this needs a person: an agent may not run it")
+	hint := "ask the user to run " + rerun() + " themselves"
+	if lowering != "" {
+		hint += "; an agent may run " + rerun(lowering) + " instead"
+	}
+	return out.E(out.CodeNeedsPerson, hint, "this needs a person: an agent may not run it")
 }
 
 // confirmReplace is the stop for a write that replaces more than three
