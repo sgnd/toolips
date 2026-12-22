@@ -32,10 +32,10 @@ jobs:
   # ships for. GitHub's own runners, free for a public repository. On
   # Windows, bash is Git Bash.
   systems:
-    # The check names stay "Tests (macos-latest)" and "Tests (windows-latest)":
-    # the branch rules require them by name. The macOS image is pinned
-    # because jobs on the macos-latest label waited for a runner and were
-    # cancelled.
+    # The check names "Tests (macos-latest)" and "Tests (windows-latest)" stay:
+    # the branch rules require them by name. Jobs on the Apple silicon pool
+    # were cancelled when no hosted runner was free, so the required macOS
+    # check runs on the Intel pool.
     name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.image }}
     timeout-minutes: 20
@@ -43,8 +43,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Intel: the required check for pull requests.
           - os: macos-latest
             image: macos-15-intel
+          # Apple silicon: not required, because the hosted pool may have no
+          # runner; a release tag waits for a green run of it.
+          - os: macos-arm64
+            image: macos-15
           - os: windows-latest
             image: windows-latest
     defaults:
