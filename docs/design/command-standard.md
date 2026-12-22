@@ -94,8 +94,9 @@
 - An input argument that names a file or folder that exists is that file
   or folder, also when its name holds `*`, `?` or `[` (`scan [1].jpg`).
   Only an argument that names nothing is read as a glob. The same holds
-  for the folder part of a glob: a folder that exists is that folder
-  (`photos [2024]/*.png`), and only the last part is matched in it.
+  for the folder part of a glob: its longest leading folder path that
+  exists is that folder (`photos [2024]/*.png`, `photos [2024]/sub*/*.png`),
+  and only the rest is matched inside it.
 - A command that takes several inputs (a list, a folder or a glob) answers
   one result per input in `data.results`, in input order. Input order is
   the order of the arguments; the files of a glob or a folder come in

@@ -126,14 +126,14 @@ File output: `--to` (one file, its extension names the format) and
 `--to-dir` (many results); `-` is not taken for either. An argument that
 names a file or folder that exists is that file or folder, also when its
 name holds `*`, `?` or `[`; only one that names nothing is read as a glob,
-and in a glob a folder that exists is that folder (`photos [2024]/*.png`).
-An existing output stops with exit 8 unless you add `--overwrite`; an
-input is never replaced, also with `--overwrite`. A command that takes
-several files gives one result per file (`data.results`): one file that
-fails does not stop the others, and the exit code is that of the first
-that failed. Exit codes: 0 ok, 1 local failure, 2 invalid or usage, 3 not
-found, 4 unreachable or wrong password, 5 denied, 6 approval needed, 7
-timeout, 8 output exists.
+and in a glob the longest leading folder path that exists is that folder
+(`photos [2024]/sub*/*.png`). An existing output stops with exit 8 unless
+you add `--overwrite`; an input is never replaced, also with
+`--overwrite`. A command that takes several files gives one result per
+file (`data.results`): one file that fails does not stop the others, and
+the exit code is that of the first that failed. Exit codes: 0 ok, 1 local
+failure, 2 invalid or usage, 3 not found, 4 unreachable or wrong password,
+5 denied, 6 approval needed, 7 timeout, 8 output exists.
 
 A write goes into a hidden staging folder beside its output
 (`.toolips-stage-*`) and is moved into place only when it is whole. Ctrl-C

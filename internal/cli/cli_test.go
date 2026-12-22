@@ -144,6 +144,14 @@ func TestTheFolderOfAGlobIsTakenAsNamed(t *testing.T) {
 	if got := hashed(filepath.Join(dir, "photos [24]", "*.png")); strings.Join(got, " ") != "photos 2/b.png photos 4/c.png" {
 		t.Errorf("a folder part that names no folder: read %v, want the folders it matches", got)
 	}
+	// Only the leading part exists: it is taken as named, and the rest is
+	// matched inside it.
+	mkdirs(t, dir, filepath.Join("photos [2024]", "sub1"), filepath.Join("photos 2", "sub1"))
+	writePNG(t, filepath.Join(dir, "photos [2024]", "sub1", "d.png"), 8, 8)
+	writePNG(t, filepath.Join(dir, "photos 2", "sub1", "other.png"), 6, 6)
+	if got := hashed(filepath.Join(dir, "photos [2024]", "sub*", "*.png")); strings.Join(got, " ") != "photos [2024]/sub1/d.png" {
+		t.Errorf("a leading folder that exists: read %v, want only photos [2024]/sub1/d.png", got)
+	}
 	if code := runCaptured(t, []string{"image", "resize", filepath.Join(dir, "photos [2024]", "*.png"), "--width", "2", "-o", "json"}); code != 0 {
 		t.Fatalf("image resize: exit %d", code)
 	}
