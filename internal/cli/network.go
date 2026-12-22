@@ -168,7 +168,8 @@ func emailCheck() *cobra.Command {
 which of them is missing, when there is more than one SPF record, and when
 the DMARC policy is p=none, with what the RFC says that asks for. It asks
 the system's DNS resolver, or --server. The command succeeds whatever it
-finds.`,
+finds; a lookup that fails (the DMARC one too) fails the command, so a
+fact is never stated about a record that could not be read.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := dnsLookup(cmd, args[0], server, timeout)

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -591,6 +592,8 @@ type fakeResolver struct {
 	mx   []*net.MX
 	txt  map[string][]string
 	fail error
+	// failTXT fails the TXT lookup of one name only.
+	failTXT map[string]error
 }
 
 func (f fakeResolver) LookupIPAddr(_ context.Context, _ string) ([]net.IPAddr, error) {
@@ -616,6 +619,9 @@ func (f fakeResolver) LookupMX(_ context.Context, _ string) ([]*net.MX, error) {
 func (f fakeResolver) LookupTXT(_ context.Context, name string) ([]string, error) {
 	if f.fail != nil {
 		return nil, f.fail
+	}
+	if err := f.failTXT[name]; err != nil {
+		return nil, err
 	}
 	if t, ok := f.txt[name]; ok {
 		return t, nil
@@ -720,6 +726,37 @@ func TestMailProblemsStateFacts(t *testing.T) {
 		"  fact   no DMARC record at _dmarc.example.com\n"
 	if got := d.MailText(); got != want {
 		t.Errorf("mail text:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A DMARC lookup that fails is not "no DMARC record": the check fails as
+// the other lookups do, and states no fact about DMARC. A DMARC name that
+// does not exist is "no DMARC record", as before.
+func TestCheckDNSDMARCLookupFailure(t *testing.T) {
+	base := fakeResolver{
+		ips: []net.IPAddr{{IP: net.ParseIP("192.0.2.1")}},
+		mx:  []*net.MX{{Host: "mx.example.com.", Pref: 10}},
+		txt: map[string][]string{"example.com": {"v=spf1 mx -all"}},
+	}
+	for name, fail := range map[string]error{
+		"timeout":  &net.DNSError{Err: "i/o timeout", Name: "_dmarc.example.com", IsTimeout: true},
+		"servfail": &net.DNSError{Err: "server misbehaving", Name: "_dmarc.example.com", IsTemporary: true},
+	} {
+		r := base
+		r.failTXT = map[string]error{"_dmarc.example.com": fail}
+		res := CheckDNS("example.com", r, time.Second)
+		if res.Error == "" {
+			t.Errorf("%s: no error: %+v", name, res)
+		}
+		for _, p := range res.Problems {
+			if strings.Contains(p, "DMARC") {
+				t.Errorf("%s: states %q", name, p)
+			}
+		}
+	}
+	res := CheckDNS("example.com", base, time.Second)
+	if res.Error != "" || !slices.Contains(res.Problems, "no DMARC record at _dmarc.example.com") {
+		t.Errorf("no DMARC name: %+v", res)
 	}
 }
 

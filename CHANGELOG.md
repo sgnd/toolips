@@ -22,6 +22,7 @@ All notable changes to toolips are listed here.
 
 - Security: a fix in `image strip`.
 - Security: an image command never replaces a file it reads in the same run, also with `--overwrite`: such a run stops with `USAGE` (exit 2) before any write.
+- `network email check` and `network dns show` fail (`HOST_UNREACHABLE`, exit 4) when the DMARC lookup fails, as they do for the other lookups. They stated "no DMARC record" and exited 0 when the DNS server did not answer for `_dmarc`.
 - A JPEG written from a picture with transparent pixels (`image compress`, `convert`, `resize` and the other image commands) has them on white; they were black.
 - `image resize` refuses a size over 100 megapixels with `USAGE` (exit 2) before it makes the picture: from the flags alone (`--width 4000000000 --height 4000000000`), or from one flag and the shape of the input (`--width 60000` on a square picture). A size that large stopped toolips with a Go panic (exit 2, no JSON answer), or asked for gigabytes of memory. A negative `--width` or `--height` is `USAGE` too, where it was read as 0, and a side that the shape makes smaller than one pixel is one pixel.
 - `file check` reads the `checksums.txt` of a toolips release: its first line, `toolips-release TAG DAY`, is skipped, where it answered `SUM_FILE_INVALID` (exit 2). A byte order mark at the start of a list is skipped too.
