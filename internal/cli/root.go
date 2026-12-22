@@ -68,16 +68,27 @@ func stopOnSignal() func() {
 	signal.Notify(sig, catch...)
 	go func() {
 		s := <-sig
-		filex.Cancel()
+		left := filex.Cancel()
 		name, _ := running.Load().(string)
 		if name == "" {
 			name = "toolips"
 		}
-		e := out.E(out.CodeCancelled, "wait until you want the result",
-			"stopped by %s before the end; the files that were not finished were removed", signalName(s))
-		os.Exit(out.P.Fail(name, e))
+		os.Exit(out.P.Fail(name, cancelledError(s, left)))
 	}()
 	return func() { signal.Stop(sig) }
+}
+
+// cancelledError is the answer of a run stopped by signal s. It says the
+// unfinished files were removed only when they were; otherwise it names the
+// staging folders that are left (left), which the next write into their
+// folder removes once they are an hour old.
+func cancelledError(s os.Signal, left []string) *out.Error {
+	if len(left) == 0 {
+		return out.E(out.CodeCancelled, "wait until you want the result",
+			"stopped by %s before the end; the files that were not finished were removed", signalName(s))
+	}
+	return out.E(out.CodeCancelled, "remove that folder, or let the next write into its folder remove it once it is an hour old",
+		"stopped by %s before the end; the files that were not finished could not be removed and are left in %s", signalName(s), strings.Join(left, ", "))
 }
 
 // signalName is the usual short name of a signal: SIGINT, SIGTERM, SIGHUP.

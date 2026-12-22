@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,23 +31,46 @@ const (
 // one that a run left when it was killed. Tests change it.
 var staleAfter = time.Hour
 
-// mu guards staging and swept. It is held while a staging folder is made
-// and while files move out of one, so Cancel finds every staging folder and
-// never stops a move half done.
+// mu guards staging, open and swept. It is held while a staging folder is
+// made, while a file in one is opened or closed, and while files move out
+// of one, so Cancel finds every staging folder and never stops a move half
+// done.
 var (
 	mu      sync.Mutex
-	staging = map[string]struct{}{} // the staging folders of this run
-	swept   = map[string]bool{}     // the folders swept in this run
+	staging = map[string]struct{}{}   // the staging folders of this run
+	open    = map[*os.File]struct{}{} // the files Write holds open in them
+	swept   = map[string]bool{}       // the folders swept in this run
 )
 
+// removeAll is os.RemoveAll; tests replace it to make a removal fail.
+var removeAll = os.RemoveAll
+
 // Cancel removes every staging folder of this run, for a run that is being
-// stopped by a signal. It returns with mu held, so no staging folder is
-// made and no move starts after it; the caller ends the process.
-func Cancel() {
+// stopped by a signal, and returns the folders it could not remove (on
+// Windows a file that another part of toolips still holds open cannot be
+// removed). It returns with mu held, so no staging folder is made and no
+// move starts after it; the caller ends the process.
+func Cancel() []string {
 	mu.Lock()
-	for dir := range staging {
-		_ = os.RemoveAll(dir)
+	return removeStaging()
+}
+
+// removeStaging closes the files that Write holds open, so that they can be
+// removed on every system, then removes every staging folder. It returns the
+// folders it could not remove, sorted. mu must be held.
+func removeStaging() []string {
+	for f := range open {
+		_ = f.Close()
+		delete(open, f)
 	}
+	var left []string
+	for dir := range staging {
+		if err := removeAll(dir); err != nil {
+			left = append(left, dir)
+		}
+	}
+	slices.Sort(left)
+	return left
 }
 
 // newStage makes a staging folder with mode perm in parent and records it.
@@ -170,16 +194,37 @@ func Stage(outFile string, write func(tmp string) error) error {
 // is created with perm, less the user's umask.
 func Write(outFile string, perm fs.FileMode, write func(w io.Writer) error) error {
 	return Stage(outFile, func(tmp string) error {
-		f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		f, err := openTracked(tmp, perm)
 		if err != nil {
 			return err
 		}
 		err = write(f)
-		if cerr := f.Close(); err == nil {
+		if cerr := closeTracked(f); err == nil {
 			err = cerr
 		}
 		return err
 	})
+}
+
+// openTracked creates the file path for Write and records it, so Cancel can
+// close it before it removes its folder.
+func openTracked(path string, perm fs.FileMode) (*os.File, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err == nil {
+		open[f] = struct{}{}
+	}
+	return f, err
+}
+
+// closeTracked closes a file of openTracked and forgets it. A file that
+// Cancel closed already gives os.ErrClosed.
+func closeTracked(f *os.File) error {
+	mu.Lock()
+	defer mu.Unlock()
+	delete(open, f)
+	return f.Close()
 }
 
 // StageDir writes the files of outDir through write, which writes them into

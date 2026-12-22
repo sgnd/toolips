@@ -138,11 +138,14 @@ A write goes into a hidden staging folder beside its output
 (`.toolips-stage-*`) and is moved into place only when it is whole. Ctrl-C
 (SIGINT), SIGTERM or SIGHUP stops a run: it removes the files it had not
 finished and answers `CANCELLED` (exit 1); a signal that was ignored when
-toolips started (as `nohup` does) stays ignored. On Windows, Ctrl-C and
-Ctrl-Break do the same; closing the console window, logging off or ending
-the process from outside can stop toolips before it removes them. A
-staging folder that a stopped run left behind is removed by the next run
-that writes into the same folder, once the staging folder is an hour old.
+toolips started (as `nohup` does) stays ignored. On Windows Ctrl-C and
+Ctrl-Break do the same, but a file that is still open cannot be removed
+there: when toolips cannot close it first (a PDF that is being written),
+the answer names the staging folder that is left. Closing the console
+window, logging off or ending the process from outside can stop toolips
+before it removes anything. A staging folder that a stopped run left
+behind is removed by the next run that writes into the same folder, once
+the staging folder is an hour old.
 
 Upgrading from v0.1.0? Every name changed and none is kept as an alias: see
 [CHANGELOG.md](CHANGELOG.md) for the old and the new names.

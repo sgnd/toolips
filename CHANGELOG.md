@@ -18,7 +18,7 @@ All notable changes to toolips are listed here.
 
 - Security: a fix in `image strip`.
 - Security: an image command never replaces a file it reads in the same run, also with `--overwrite`: such a run stops with `USAGE` (exit 2) before any write.
-- Security: a run stopped by Ctrl-C (SIGINT), SIGTERM or SIGHUP removes the files it had not finished and answers `CANCELLED` (exit 1).
+- Security: a run stopped by Ctrl-C (SIGINT), SIGTERM or SIGHUP removes the files it had not finished and answers `CANCELLED` (exit 1). On Windows a file that is still open cannot be removed: when toolips cannot close it first (a PDF that is being written), the answer names the staging folder that is left, and the next write into that folder removes it once it is an hour old.
 
 ## v0.5.1 - 2026-12-22
 

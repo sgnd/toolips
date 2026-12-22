@@ -368,3 +368,61 @@ func TestStagingFoldersHaveTheSweptName(t *testing.T) {
 		t.Errorf("saw %d staging folders, want 3", len(seen))
 	}
 }
+
+// cancelNow is Cancel for a test: it removes the staging folders and lets
+// go of the lock again, so the test can go on.
+func cancelNow() []string {
+	mu.Lock()
+	defer mu.Unlock()
+	return removeStaging()
+}
+
+// A stop closes the file that Write holds open before it removes its
+// staging folder, so the removal works also where an open file cannot be
+// removed (Windows). The write then fails and leaves no output.
+func TestCancelClosesTheOpenFileAndRemovesItsFolder(t *testing.T) {
+	parent := t.TempDir()
+	inWrite, goOn := make(chan struct{}), make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		result <- Write(filepath.Join(parent, "out.txt"), Mode, func(w io.Writer) error {
+			if _, err := io.WriteString(w, "half"); err != nil {
+				return err
+			}
+			close(inWrite)
+			<-goOn
+			_, err := io.WriteString(w, " and the rest")
+			return err
+		})
+	}()
+	<-inWrite
+	if left := cancelNow(); len(left) != 0 {
+		t.Errorf("folders left: %v", left)
+	}
+	close(goOn)
+	if err := <-result; !errors.Is(err, os.ErrClosed) {
+		t.Errorf("the write gave %v, want os.ErrClosed", err)
+	}
+	if ents, _ := os.ReadDir(parent); len(ents) != 0 {
+		t.Errorf("left %v", ents)
+	}
+}
+
+// A staging folder that cannot be removed is named in what Cancel returns.
+func TestCancelNamesTheFoldersItCannotRemove(t *testing.T) {
+	parent := t.TempDir()
+	dir, remove, err := Scratch(filepath.Join(parent, "a.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer remove()
+	removeAll = func(string) error { return fs.ErrPermission }
+	t.Cleanup(func() { removeAll = os.RemoveAll })
+	if left := cancelNow(); len(left) != 1 || left[0] != dir {
+		t.Errorf("left %v, want [%s]", left, dir)
+	}
+	removeAll = os.RemoveAll
+	if left := cancelNow(); len(left) != 0 {
+		t.Errorf("left %v after a removal that works", left)
+	}
+}

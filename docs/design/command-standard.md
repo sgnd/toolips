@@ -76,10 +76,12 @@
   (`.toolips-stage-` and 16 hex digits) and is moved into place only when
   it is whole (`internal/filex`). SIGINT, SIGTERM and SIGHUP stop a run:
   it removes its staging folders, waiting for a move that has begun, and
-  answers `CANCELLED` (exit 1). A signal that was ignored when toolips
-  started (`nohup`) stays ignored. The first write into a folder removes the
-  staging folders there that are an hour old or older: a run that was
-  killed left them. A folder of files that a write replaced
+  answers `CANCELLED` (exit 1). It closes the files it holds open first;
+  a folder it still cannot remove (on Windows, a file that a library holds
+  open) is named in the answer instead. A signal that was ignored when
+  toolips started (`nohup`) stays ignored. The first write into a folder
+  removes the staging folders there that are an hour old or older: a run
+  that was killed left them. A folder of files that a write replaced
   (`.toolips-aside-`) is never removed that way.
 
 ## Output contract
