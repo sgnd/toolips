@@ -86,8 +86,7 @@ toolips agent skill install --dry-run  # show where it would write
 
 It writes the toolips skill to `~/.claude/skills/toolips/SKILL.md` (Claude
 Code) and `~/.agents/skills/toolips/SKILL.md` (Codex, Cursor, Gemini CLI and
-others), and nothing else. It sends nothing anywhere. Untested on Windows
-so far: it is built for Windows but has not been run there. It adds no guard
+others), and nothing else. It sends nothing anywhere. It adds no guard
 hook, because toolips holds no secrets to guard. Only a person may install for
 the whole computer: an AI agent gets `NEEDS_PERSON` (exit 6) and should ask you
 to run it; `--project` and `--dry-run` are open to an agent. Run it again after an
@@ -154,9 +153,12 @@ Your files will differ.
 ```sh
 CGO_ENABLED=0 go build -o bin/toolips ./cmd/toolips
 go test ./...
+make e2e     # build, then run every command on fixtures (no network)
 make lint
 make dist    # linux/darwin/windows amd64+arm64 archives + checksums
 ```
+
+CI runs the unit tests and `make e2e` on Linux, macOS and Windows.
 
 ## License
 

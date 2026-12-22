@@ -1,0 +1,147 @@
+#!/bin/sh
+# End to end check of the built binary: builds toolips, then runs every
+# command of `toolips schema` at least once on the fixtures in
+# scripts/e2e/testdata, plus refusals. Each run must end with the exit code
+# asked for and print one JSON object whose ok (and error code) are the ones
+# asked for. Network commands run only into a refusal or into a closed port
+# on 127.0.0.1, so the script needs no network. POSIX sh: it also runs under
+# Git Bash on Windows. Usage: sh scripts/e2e.sh (or make e2e).
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+exe=$(go env GOEXE)
+bin=$work/toolips$exe
+check=$work/e2e$exe
+(cd "$root" && CGO_ENABLED=0 go build -o "$bin" ./cmd/toolips && go build -o "$check" ./scripts/e2e)
+
+# Standard input is never a terminal, so toolips takes this run for an
+# agent's whatever starts it: the stops that need a person or a --yes refuse
+# instead of asking. Nothing reaches the real home folder or a proxy.
+mkdir "$work/run" "$work/home"
+HOME=$work/home
+USERPROFILE=$work/home
+export HOME USERPROFILE
+unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy
+cp "$root/scripts/e2e/testdata/photo.png" "$root/scripts/e2e/testdata/token.jwt" "$work/run/"
+cd "$work/run"
+
+seen=$work/seen.txt
+count=0
+
+fail() {
+	echo "e2e: FAIL: toolips $1" >&2
+	echo "--- stdout" >&2
+	cat "$work/out" >&2
+	echo "--- stderr" >&2
+	cat "$work/err" >&2
+	exit 1
+}
+
+# run EXIT OK CODE ARGS...: run toolips ARGS -o json; want exit code EXIT,
+# ok OK (true or false) and error code CODE ("-" for none).
+run() {
+	want_exit=$1 want_ok=$2 want_code=$3
+	shift 3
+	got_exit=0
+	"$bin" "$@" -o json <"$work/null" >"$work/out" 2>"$work/err" || got_exit=$?
+	[ "$got_exit" = "$want_exit" ] || fail "$* -o json: exit $got_exit, want $want_exit"
+	"$check" result "$want_ok" "$want_code" "$seen" <"$work/out" 2>>"$work/err" || fail "$* -o json: wrong JSON"
+	count=$((count + 1))
+	echo "ok  toolips $* -o json"
+}
+
+# exists FILE...: each FILE was written and is not empty.
+exists() {
+	for f in "$@"; do
+		[ -s "$f" ] || { echo "e2e: FAIL: $f was not written" >&2; exit 1; }
+	done
+}
+
+: >"$work/null"
+: >"$seen"
+
+# Built-ins.
+run 0 true - version
+run 0 true - list
+run 0 true - schema
+run 0 true - schema image qr create
+"$bin" schema -o json <"$work/null" >"$work/schema.json"
+for sh in bash zsh fish powershell; do
+	# completion prints a shell script, not JSON.
+	"$bin" completion "$sh" <"$work/null" >"$work/out" 2>"$work/err" || fail "completion $sh: exit $?"
+	[ -s "$work/out" ] || fail "completion $sh: printed nothing"
+	count=$((count + 1))
+	echo "ok  toolips completion $sh"
+done
+
+# Images. image merge makes the PDF the document commands read.
+run 0 true - image merge photo.png photo.png photo.png photo.png --to four.pdf
+run 0 true - image convert photo.png --format jpg --to photo.jpg
+run 0 true - image compress photo.jpg --to small.jpg
+run 0 true - image crop photo.png --width 40 --height 30 --to cropped.png
+run 0 true - image edit photo.png --grayscale --to gray.png
+run 0 true - image resize photo.png --width 48 --to resized.png
+run 0 true - image rotate photo.png --degrees 90 --to rotated.png
+run 0 true - image strip photo.jpg --to clean.jpg
+run 0 true - image qr create "toolips e2e" --to qr.png
+exists four.pdf photo.jpg small.jpg cropped.png gray.png resized.png rotated.png clean.jpg qr.png
+
+# PDFs.
+printf 'e2e-password\n' >password.txt
+printf 'not-the-password\n' >wrong.txt
+run 0 true - document pdf show four.pdf
+run 0 true - document pdf page list four.pdf
+run 0 true - document pdf compress four.pdf --to compressed.pdf
+run 0 true - document pdf encrypt four.pdf --password-file password.txt --to locked.pdf
+run 0 true - document pdf decrypt locked.pdf --password-file password.txt --to unlocked.pdf
+run 0 true - document pdf edit four.pdf --number --to numbered.pdf
+run 0 true - document pdf image extract four.pdf --to-dir pictures
+run 0 true - document pdf merge four.pdf four.pdf --to merged.pdf
+run 0 true - document pdf page delete four.pdf --pages 2 --to deleted.pdf
+run 0 true - document pdf page extract four.pdf --pages 1-2 --to extracted.pdf
+run 0 true - document pdf page move four.pdf --pages 1 --after 4 --to moved.pdf
+run 0 true - document pdf rotate four.pdf --degrees 90 --to turned.pdf
+run 0 true - document pdf split four.pdf --to-dir parts
+exists compressed.pdf locked.pdf unlocked.pdf numbered.pdf merged.pdf deleted.pdf extracted.pdf moved.pdf turned.pdf parts/four_4.pdf
+
+# Files and tokens. The sum is of scripts/e2e/testdata/photo.png, worked
+# out apart from toolips.
+printf '1b19ec79df2b71199d741c10f7dff672599348a29a076ccf10450e8ebc925253  photo.png\n' >sums.txt
+run 0 true - file hash photo.png
+run 0 true - file check --sum-file sums.txt
+run 0 true - security jwt show token.jwt
+
+# Agent skill, into this folder only.
+run 0 true - agent skill install --project
+exists .claude/skills/toolips/SKILL.md .agents/skills/toolips/SKILL.md
+
+# Network commands: a refused URL, or a closed port on this computer.
+run 2 false USAGE network http show ftp://127.0.0.1/
+run 4 false HOST_UNREACHABLE network tls check 127.0.0.1 --port 1 --timeout 5s
+run 4 false HOST_UNREACHABLE network dns show example.invalid --server 127.0.0.1:1 --timeout 5s
+run 4 false HOST_UNREACHABLE network email check example.invalid --server 127.0.0.1:1 --timeout 5s
+run 4 false HOST_UNREACHABLE network domain list example.invalid --api http://127.0.0.1:1/
+
+# Refusals: a bad argument, a missing file, an approval not given, and the
+# other stops.
+run 2 false USAGE image resize photo.png
+run 2 false USAGE image convert photo.png --format webp
+run 2 false USAGE document pdf page extract four.pdf --pages 2-3-4
+run 3 false INPUT_NOT_FOUND document pdf show missing.pdf
+run 3 false INPUT_NOT_FOUND security jwt show missing.jwt
+run 6 false CONFIRM_REQUIRED document pdf split four.pdf --to-dir parts --overwrite
+run 0 true - document pdf split four.pdf --to-dir parts --overwrite --yes
+run 6 false NEEDS_PERSON agent skill install
+run 8 false OUTPUT_EXISTS image resize photo.png --width 48 --to resized.png
+run 4 false PDF_PASSWORD_WRONG document pdf decrypt locked.pdf --password-file wrong.txt --to again.pdf
+run 4 false PDF_PASSWORD_WRONG document pdf show locked.pdf
+printf '0000000000000000000000000000000000000000000000000000000000000000  photo.png\n' >bad-sums.txt
+run 1 false HASH_MISMATCH file check --sum-file bad-sums.txt
+[ ! -e "$work/home/.claude" ] && [ ! -e "$work/home/.agents" ] || { echo "e2e: FAIL: a refused install wrote to the home folder" >&2; exit 1; }
+
+# Every command of the schema ran.
+"$check" missing "$work/schema.json" "$seen" || { echo "e2e: FAIL: the commands above were not run" >&2; exit 1; }
+echo "e2e: $count checks passed; every command of toolips schema ran"

@@ -38,8 +38,13 @@ and `make`.
 ```bash
 make build    # compile ./bin/toolips
 make test     # unit tests
+make e2e      # build, then run every command on fixtures (no network)
 make lint     # gofmt, go vet, staticcheck
 ```
+
+`make e2e` runs [`scripts/e2e.sh`](scripts/e2e.sh), in POSIX `sh` (Git Bash
+on Windows). When you add a command, add a run of it there: the script fails
+when a command of `toolips schema` was not run.
 
 ## Add or change a command
 
@@ -56,13 +61,13 @@ make lint     # gofmt, go vet, staticcheck
 
 ## Send a pull request
 
-1. Run `make lint` and `make test`.
+1. Run `make lint`, `make test` and `make e2e`.
 2. If users will notice, add a line to [`CHANGELOG.md`](CHANGELOG.md), in a
    section `## vX.Y.Z - YYYY-MM-DD` for the next release, under Added,
    Changed, Removed or Fixed.
-3. Open the pull request. CI runs lint, the tests and a build on Linux, a
-   cross build for Linux, macOS and Windows, and a check of the binary's size and
-   memory.
+3. Open the pull request. CI runs lint on Linux, the unit tests and
+   `make e2e` on Linux, macOS and Windows, a cross build for Linux, macOS
+   and Windows, and a check of the binary's size and memory.
 
 ## Merging outside pull requests
 
