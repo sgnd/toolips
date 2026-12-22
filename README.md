@@ -154,9 +154,12 @@ Your files will differ.
 ```sh
 CGO_ENABLED=0 go build -o bin/toolips ./cmd/toolips
 go test ./...
+make e2e     # build, then run every command on fixtures (no network)
 make lint
 make dist    # linux/darwin/windows amd64+arm64 archives + checksums
 ```
+
+CI runs the unit tests and `make e2e` on Linux, macOS and Windows.
 
 ## License
 
