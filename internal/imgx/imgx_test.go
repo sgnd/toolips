@@ -54,12 +54,12 @@ func TestResizeRotateCropGrayscale(t *testing.T) {
 
 	gray := imgx.Grayscale(img)
 	out := filepath.Join(dir, "gray.png")
-	if err := imgx.Save(out, gray, imgx.FormatPNG, 0); err != nil {
+	if err := imgx.Save(out, gray, imgx.FormatPNG); err != nil {
 		t.Fatal(err)
 	}
 	wm := imgx.Watermark(img, "toolips")
 	jpg := filepath.Join(dir, "out.jpg")
-	if err := imgx.Save(jpg, wm, imgx.FormatJPEG, 70); err != nil {
+	if err := imgx.Save(jpg, wm, imgx.FormatJPEG); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -93,7 +93,7 @@ func TestConvertGIFCompress(t *testing.T) {
 		t.Fatal(err)
 	}
 	gifPath := filepath.Join(dir, "out.gif")
-	if err := imgx.Save(gifPath, img, imgx.FormatGIF, 0); err != nil {
+	if err := imgx.Save(gifPath, img, imgx.FormatGIF); err != nil {
 		t.Fatal(err)
 	}
 	got, format, err := imgx.Open(gifPath)
@@ -102,7 +102,7 @@ func TestConvertGIFCompress(t *testing.T) {
 	}
 	_ = got
 	jpg := filepath.Join(dir, "out.jpg")
-	if _, err := imgx.Compress(gifPath, jpg, imgx.FormatJPEG, 60, true); err != nil {
+	if _, err := compress(gifPath, jpg, imgx.FormatJPEG, 60, true); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -260,7 +260,7 @@ func TestSaveThatFailsLeavesNoFile(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "out.bmp")
 	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
-	if err := imgx.Save(p, img, imgx.Format("bmp"), 0); err == nil {
+	if err := imgx.Save(p, img, imgx.Format("bmp")); err == nil {
 		t.Fatal("saving as bmp worked; want an error")
 	}
 	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
@@ -351,7 +351,7 @@ func TestJPEGPutsTransparencyOnWhite(t *testing.T) {
 		}
 	}
 	p := filepath.Join(dir, "out.jpg")
-	if err := imgx.Save(p, img, imgx.FormatJPEG, 90); err != nil {
+	if err := imgx.Save(p, img, imgx.FormatJPEG); err != nil {
 		t.Fatal(err)
 	}
 	got, _, err := imgx.Open(p)
@@ -383,21 +383,30 @@ func TestCompressNeverSilentlyLarger(t *testing.T) {
 	if err := os.WriteFile(in, b.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err := imgx.Compress(in, filepath.Join(dir, "same.jpg"), imgx.FormatJPEG, 95, true)
+	res, err := compress(in, filepath.Join(dir, "same.jpg"), imgx.FormatJPEG, 95, true)
 	after, _ := os.ReadFile(filepath.Join(dir, "same.jpg"))
 	if err != nil || !res.Kept || !res.Copied || !bytes.Equal(b.Bytes(), after) {
 		t.Errorf("named, jpeg at 30 to jpeg at 95: %+v, %v, %d bytes from %d; want the input copied", res, err, len(after), b.Len())
 	}
-	res, err = imgx.Compress(in, filepath.Join(dir, "unnamed.jpg"), imgx.FormatJPEG, 95, false)
+	res, err = compress(in, filepath.Join(dir, "unnamed.jpg"), imgx.FormatJPEG, 95, false)
 	if _, serr := os.Stat(filepath.Join(dir, "unnamed.jpg")); err != nil || !res.Kept || res.Copied || serr == nil {
 		t.Errorf("not named, jpeg at 30 to jpeg at 95: %+v, %v, stat %v; want nothing written", res, err, serr)
 	}
-	res, err = imgx.Compress(in, filepath.Join(dir, "other.png"), imgx.FormatPNG, 0, true)
+	res, err = compress(in, filepath.Join(dir, "other.png"), imgx.FormatPNG, 0, true)
 	if err != nil || res.Kept || !res.Larger {
 		t.Errorf("named, jpeg of noise to png: %+v, %v; want Larger", res, err)
 	}
-	res, err = imgx.Compress(in, filepath.Join(dir, "other2.png"), imgx.FormatPNG, 0, false)
+	res, err = compress(in, filepath.Join(dir, "other2.png"), imgx.FormatPNG, 0, false)
 	if _, serr := os.Stat(filepath.Join(dir, "other2.png")); err != nil || !res.Kept || serr == nil {
 		t.Errorf("not named, jpeg of noise to png: %+v, %v, stat %v; want nothing written", res, err, serr)
 	}
+}
+
+// compress plans and writes as image compress does.
+func compress(in, out string, format imgx.Format, quality int, named bool) (imgx.CompressResult, error) {
+	p, err := imgx.PlanCompress(in, format, quality, named)
+	if err != nil {
+		return imgx.CompressResult{}, err
+	}
+	return p.CompressResult, p.Write(out)
 }
