@@ -11,6 +11,7 @@ All notable changes to toolips are listed here.
 ### Fixed
 
 - Security: a fix in `image strip`.
+- Security: an image command never replaces a file it reads in the same run, also with `--overwrite`. An output that is one of the files of its folder or glob stops the run with `USAGE` (exit 2) before any write.
 - `image strip` keeps only the first picture of a JPG: a second one stored after it (a depth or gain map, the video of a motion photo) is left out.
 
 ## v0.5.1 - 2026-12-22

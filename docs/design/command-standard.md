@@ -36,7 +36,9 @@
   and refuses as a whole: it does not skip the inputs whose output exists.
   A run then writes every output it can or none, and a second run with
   `--overwrite` means the same files as the first. Two inputs that would
-  write one file are refused the same way (`USAGE`).
+  write one file are refused the same way (`USAGE`), and so is an output
+  that is one of the files the run reads (a file of its folder or glob),
+  also with `--overwrite`: an input is never replaced.
 - `--yes`: a person said yes. An agent adds it only after the user agreed.
 - One flag has one type and one meaning in every command (a test checks the
   flag dictionary).
