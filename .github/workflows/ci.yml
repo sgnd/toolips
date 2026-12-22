@@ -32,13 +32,21 @@ jobs:
   # ships for. GitHub's own runners, free for a public repository. On
   # Windows, bash is Git Bash.
   systems:
+    # The check names stay "Tests (macos-latest)" and "Tests (windows-latest)":
+    # the branch rules require them by name. The macOS image is pinned
+    # because jobs on the macos-latest label waited for a runner and were
+    # cancelled.
     name: Tests (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.image }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        include:
+          - os: macos-latest
+            image: macos-15
+          - os: windows-latest
+            image: windows-latest
     defaults:
       run:
         shell: bash
