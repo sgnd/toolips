@@ -143,7 +143,7 @@ code has one exit code:
 | 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
-| 5 | denied | `HTTP_DENIED` |
+| 5 | denied or failed on the far side | `HTTP_DENIED` |
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | timeout | `HOST_TIMEOUT` (a host or DNS server did not answer in time) |
 | 8 | output exists | `OUTPUT_EXISTS` |

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -135,15 +136,22 @@ func shownInputs(args []string) []string {
 
 // rerun returns the command of this run with extra flags added, as a hint
 // sentence's command: `toolips image compress a.png --to b.png --overwrite`.
-// --dry-run is left out, because the next step is the real run.
+// --dry-run is left out, because the next step is the real run. After "--"
+// every word is an input, so the extra flags go before it and the words
+// after it stay as they are.
 func rerun(extra ...string) string {
+	args := shownInputs(invoked)
+	end := slices.Index(args, "--")
+	if end < 0 {
+		end = len(args)
+	}
 	parts := []string{"toolips"}
-	for _, a := range shownInputs(invoked) {
+	for _, a := range args[:end] {
 		if a != "--dry-run" && !strings.HasPrefix(a, "--dry-run=") {
 			parts = append(parts, shellQuote(a))
 		}
 	}
-	for _, a := range extra {
+	for _, a := range slices.Concat(extra, args[end:]) {
 		parts = append(parts, shellQuote(a))
 	}
 	return "`" + strings.Join(parts, " ") + "`"

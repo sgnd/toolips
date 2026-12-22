@@ -453,6 +453,9 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, outFormat f
 	note := ""
 	if g.dryRun {
 		note = "would write " + strconv.Itoa(len(written)) + " files"
+		if len(written) == 1 {
+			note = "would write 1 file"
+		}
 	}
 	return finish(cmd, batchOut{filesOut: newFilesOut(nonNil(written), note), Results: rs}, rs)
 }

@@ -153,6 +153,31 @@ func TestOutputExistsHintNamesTheCommand(t *testing.T) {
 	}
 }
 
+// After "--" every word is an input, so the hint puts --overwrite before it,
+// and a file named "--dry-run" after it stays. Run as the hint says, the
+// command replaces the file.
+func TestOutputExistsHintAfterDoubleDash(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writePNG(t, "-a.png", 8, 8)
+	writePNG(t, "--dry-run", 8, 8)
+	if err := os.Mkdir("out", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writePNG(t, filepath.Join("out", "-a.resized.png"), 2, 2)
+	code, env := runFailure(t, []string{"image", "resize", "--width", "4", "--to-dir", "out", "-o", "json", "--", "-a.png", "--dry-run"})
+	e, _ := env["error"].(map[string]any)
+	hint, _ := e["hint"].(string)
+	want := "`toolips image resize --width 4 --to-dir out -o json --overwrite -- -a.png --dry-run`"
+	if code != out.ExitExists || !strings.Contains(hint, want) {
+		t.Fatalf("exit %d, hint %q, want it to hold %s", code, hint, want)
+	}
+	args := strings.Fields(strings.Trim(want, "`"))[1:]
+	if code, env := runFailure(t, args); code != 0 {
+		t.Errorf("the run the hint names: exit %d, %v", code, env["error"])
+	}
+}
+
 // Replacing more than three files stops an agent: CONFIRM_REQUIRED, exit 6,
 // until the user agreed and --yes is added. A dry run says what is needed.
 func TestOverwriteOfManyFilesNeedsYes(t *testing.T) {

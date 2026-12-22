@@ -123,6 +123,25 @@ func TestBatchThatWentWellListsEveryInput(t *testing.T) {
 	}
 }
 
+// The note of a dry run counts the files it would write in plain words.
+func TestBatchDryRunNoteCountsFiles(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.png"), filepath.Join(dir, "b.png")
+	writePNG(t, a, 8, 8)
+	writePNG(t, b, 8, 8)
+	for _, c := range []struct {
+		inputs []string
+		note   string
+	}{{[]string{a}, "would write 1 file"}, {[]string{a, b}, "would write 2 files"}} {
+		args := append([]string{"image", "edit", "--grayscale", "--to-dir", filepath.Join(dir, "out"), "--dry-run", "-o", "json"}, c.inputs...)
+		_, env := runFailure(t, args)
+		data, _ := env["data"].(map[string]any)
+		if data["note"] != c.note {
+			t.Errorf("%d inputs: note %q, want %q", len(c.inputs), data["note"], c.note)
+		}
+	}
+}
+
 // A missing file, a glob that matches nothing and a folder without images
 // are each one failed input; the other inputs still run.
 func TestBatchInputsThatAreNotThere(t *testing.T) {

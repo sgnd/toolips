@@ -41,8 +41,8 @@ instead.
    toolips skill into their home folder, and an agent gets `NEEDS_PERSON`
    (exit 6); `--project` writes into the current folder and is allowed.
 8. Exit codes: 0 ok, 1 local failure, 2 invalid or usage, 3 not found,
-   4 unreachable or wrong password, 5 denied, 6 approval needed, 7 timeout,
-   8 output exists. A host or DNS server that does not answer in time is
+   4 unreachable or wrong password, 5 denied or failed on the far side,
+   6 approval needed, 7 timeout, 8 output exists. A host or DNS server that does not answer in time is
    `HOST_TIMEOUT` (exit 7): try again, or raise `--timeout`. `--yes` is for a person's yes: add it only after the
    human agreed (for example to move the pages of a signed PDF, which makes
    its signatures invalid).
