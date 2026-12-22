@@ -372,6 +372,8 @@ func TestWithoutUserinfo(t *testing.T) {
 		"u:p@example.com:8443/x":            "example.com:8443/x",
 		"https://u:p@q@example.com#f@g":     "https://example.com#f@g",
 		"https://example.com/a@b":           "https://example.com/a@b",
+		"https://@example.com":              "https://example.com",
+		"https:///a@b":                      "https:///a@b",
 		"example.com?x=a@b":                 "example.com?x=a@b",
 		"":                                  "",
 		// A text that cannot be read as a URL is not shown at all.
