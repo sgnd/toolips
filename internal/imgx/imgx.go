@@ -291,7 +291,7 @@ func Crop(img image.Image, x, y, w, h int) (image.Image, error) {
 	return dst, nil
 }
 
-// Rotate turns the image clockwise by 90, 180 or 270 degrees.
+// Rotate turns the image clockwise by a multiple of 90 degrees.
 func Rotate(img image.Image, degrees int) (image.Image, error) {
 	degrees = ((degrees % 360) + 360) % 360
 	switch degrees {
@@ -304,7 +304,7 @@ func Rotate(img image.Image, degrees int) (image.Image, error) {
 	case 270:
 		return rotate270(img), nil
 	default:
-		return nil, fmt.Errorf("rotation must be 90, 180 or 270 (got %d)", degrees)
+		return nil, fmt.Errorf("rotation must be a multiple of 90 (got %d)", degrees)
 	}
 }
 

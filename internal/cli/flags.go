@@ -28,7 +28,7 @@ var flagDict = map[string]flagDef{
 	"password-file": {"string", "file holding the password, or - for standard input"},
 	"sum-file":      {"string", "sha256sum-style list of checksums to compare with"},
 	"after":         {"int", "put the pages just after this page number of the input; 0 puts them first"},
-	"degrees":       {"int", "clockwise rotation: 90, 180 or 270"},
+	"degrees":       {"int", "clockwise rotation in degrees, a multiple of 90 (90, 180, 270; -90 turns left)"},
 	"timeout":       {"duration", "how long the command may run"},
 }
 
@@ -75,7 +75,7 @@ func addDirFlags(cmd *cobra.Command) {
 // that no command takes: "-" as --to or --to-dir, which would make a file
 // or folder named "-" (standard output carries the result, so toolips does
 // not write a file there), a --pages that is not a page selection, and a
-// --degrees that is not a quarter turn.
+// --degrees that is not a multiple of 90.
 func checkSharedFlags(cmd *cobra.Command) error {
 	for _, name := range []string{"to", "to-dir"} {
 		if v, err := cmd.Flags().GetString(name); err == nil && v == "-" {
@@ -88,7 +88,7 @@ func checkSharedFlags(cmd *cobra.Command) error {
 		}
 	}
 	if v, err := cmd.Flags().GetInt("degrees"); err == nil && v%90 != 0 {
-		return out.Usage("--degrees must be 90, 180 or 270 (got %d)", v)
+		return out.Usage("--degrees must be a multiple of 90, such as 90, 180 or 270 (got %d)", v)
 	}
 	return nil
 }

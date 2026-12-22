@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"net/url"
@@ -103,6 +104,21 @@ func TestDegreesThatAreNotATurnAreUsage(t *testing.T) {
 	_ = os.WriteFile(junkPDF, []byte("not a pdf"), 0o644)
 	wantCode(t, []string{"image", "rotate", junk, "--degrees", "45", "--to", filepath.Join(dir, "r.png")}, "USAGE")
 	wantCode(t, []string{"document", "pdf", "rotate", junkPDF, "--degrees", "45", "--to", filepath.Join(dir, "r.pdf")}, "USAGE")
+	_, env := runFailure(t, []string{"image", "rotate", junk, "--degrees", "45", "-o", "json"})
+	if e, _ := env["error"].(map[string]any); !strings.Contains(fmt.Sprint(e["message"]), "a multiple of 90") {
+		t.Errorf("message %q does not say what is taken: a multiple of 90", e["message"])
+	}
+	if !strings.Contains(flagDict["degrees"].usage, "a multiple of 90") {
+		t.Errorf("--degrees help %q does not say a multiple of 90", flagDict["degrees"].usage)
+	}
+	// Any multiple of 90 turns the picture, as it did before.
+	png := filepath.Join(dir, "p.png")
+	writePNG(t, png, 4, 2)
+	for i, d := range []string{"-90", "0", "360", "270"} {
+		if code := runCaptured(t, []string{"image", "rotate", png, "--degrees", d, "--to", filepath.Join(dir, fmt.Sprintf("t%d.png", i)), "-o", "json"}); code != 0 {
+			t.Errorf("--degrees %s: exit %d, want 0", d, code)
+		}
+	}
 }
 
 // A page selection that the PDF cannot meet is a mistake in the arguments
