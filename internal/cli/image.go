@@ -392,8 +392,10 @@ func imageStrip() *cobra.Command {
 		Long: `Remove EXIF, GPS and other metadata from JPG and PNG images.
 
 The picture itself is copied byte for byte, so it loses no quality. A JPG
-keeps only its EXIF orientation, so a phone photo stays upright. Other
-formats are refused: convert them to JPG or PNG first.`,
+keeps only its EXIF orientation, so a phone photo stays upright, and only
+its first picture: a second one that a phone stores after it (a depth or
+gain map, the video of a motion photo) is left out. Other formats are
+refused: convert them to JPG or PNG first.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runImageBatch(cmd, args, ".stripped", "", func(in, dest string) error {
