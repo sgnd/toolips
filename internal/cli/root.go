@@ -119,6 +119,7 @@ func executeArgs(args []string) int {
 	}
 	invoked = args
 	shownArgs = nil
+	invokedFlags = nil
 	out.P.Version = Version
 	out.P.Start = time.Now()
 	root := newRoot()

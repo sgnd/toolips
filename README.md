@@ -178,7 +178,7 @@ comes only in v2.0.0. Scripts and agents can rely on it.
 |---|---|
 | Commands | Every command that `toolips schema` lists, and `completion`, keeps its name. A command is `toolips TYPE [KIND] [AREA] VERB INPUT [flags]` |
 | Flags | Each flag of those commands keeps its name and meaning, also the global `-o text\|json\|auto`, `--pretty`, `--dry-run` and `--yes` |
-| JSON | With `-o json` every answer is one object: `ok`, `command`, `data`, `error` (`code`, `message`, `hint`) and `meta` (`contract`, `version` and more). `meta.contract` stays 2. A field of `data` is never renamed or removed |
+| JSON | With `-o json` every answer of a command is one object (the help that `--help` prints and the script that `completion` prints stay text): `ok`, `command`, `data`, `error` (`code`, `message`, `hint`) and `meta` (`contract`, `version` and more). `meta.contract` stays 2. A field of `data` is never renamed or removed |
 | Errors | Each error code in the table of [Commands](#commands) keeps its meaning and its exit code, and the exit codes 0 to 8 keep their meaning |
 | Files | An output file that exists is replaced only with `--overwrite`, and an input never; `agent skill install` alone updates its skill file and keeps the old one as `.bak`. `file check` reads `checksums.txt` files as it does now |
 | Agent skill | `agent skill install` writes to the places it names now (see [Connect your AI agent](#connect-your-ai-agent)) |

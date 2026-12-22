@@ -178,6 +178,29 @@ func TestOutputExistsHintAfterDoubleDash(t *testing.T) {
 	}
 }
 
+// A "--" or "--dry-run" that is the value of a flag is not the end of the
+// flags nor the dry-run flag: the hint keeps it as the value, and adds
+// --overwrite at the end. Run as the hint says, the command replaces the file.
+func TestOutputExistsHintKeepsAFlagValueOfDoubleDash(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writePNG(t, "a.png", 8, 8)
+	writePNG(t, "a.edited.png", 2, 2)
+	for _, mark := range []string{"--", "--dry-run"} {
+		code, env := runFailure(t, []string{"image", "edit", "--watermark", mark, "a.png", "-o", "json"})
+		e, _ := env["error"].(map[string]any)
+		hint, _ := e["hint"].(string)
+		want := "`toolips image edit --watermark " + mark + " a.png -o json --overwrite`"
+		if code != out.ExitExists || !strings.Contains(hint, want) {
+			t.Fatalf("watermark %q: exit %d, hint %q, want it to hold %s", mark, code, hint, want)
+		}
+		args := strings.Fields(strings.Trim(want, "`"))[1:]
+		if code, env := runFailure(t, args); code != 0 {
+			t.Errorf("watermark %q, the run the hint names: exit %d, %v", mark, code, env["error"])
+		}
+	}
+}
+
 // Replacing more than three files stops an agent: CONFIRM_REQUIRED, exit 6,
 // until the user agreed and --yes is added. A dry run says what is needed.
 func TestOverwriteOfManyFilesNeedsYes(t *testing.T) {
