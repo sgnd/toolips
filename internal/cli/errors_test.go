@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net"
 	"net/url"
 	"os"
@@ -15,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/sgnd/toolips/internal/out"
 )
@@ -297,5 +300,25 @@ func TestExitCodeListsAgree(t *testing.T) {
 				t.Errorf("%s does not say exit %d is %q", filepath.Join(file...), n, m)
 			}
 		}
+	}
+}
+
+// failingReader fails every read as standard input does when it breaks:
+// a path error on /dev/stdin.
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) {
+	return 0, &fs.PathError{Op: "read", Path: "/dev/stdin", Err: errors.New("input/output error")}
+}
+
+// A secret read from standard input that fails is READ_FAILED: the run
+// reads it, whatever name the error gives the input.
+func TestSecretFromStdinThatFailsIsReadFailed(t *testing.T) {
+	cmd := &cobra.Command{}
+	cmd.SetIn(failingReader{})
+	_, err := readSecretLine(cmd, "-", "password", "check --password-file", 4096)
+	var e *out.Error
+	if !errors.As(err, &e) || e.Code != "READ_FAILED" || e.Exit != 1 {
+		t.Errorf("got %v; want READ_FAILED, exit 1", err)
 	}
 }
