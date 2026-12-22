@@ -184,6 +184,52 @@ func TestBatchRefusesTwoInputsWithOneOutput(t *testing.T) {
 	}
 }
 
+// A batch never writes over a file it also reads in the same run, also
+// with --overwrite: a folder or a glob that holds both a.png and
+// a.resized.png is refused with USAGE before any write, and both files stay.
+func TestBatchRefusesToReplaceAFileItReads(t *testing.T) {
+	for _, form := range []string{"folder", "glob", "files", "dry run"} {
+		t.Run(form, func(t *testing.T) {
+			dir := t.TempDir()
+			a, b := filepath.Join(dir, "a.png"), filepath.Join(dir, "a.resized.png")
+			writePNG(t, a, 8, 8)
+			writePNG(t, b, 6, 6)
+			args := []string{"image", "resize", dir}
+			switch form {
+			case "glob":
+				args = []string{"image", "resize", filepath.Join(dir, "*.png")}
+			case "files":
+				args = []string{"image", "resize", a, b}
+			case "dry run":
+				args = append(args, "--dry-run")
+			}
+			args = append(args, "--width", "4", "--overwrite", "--yes", "-o", "json")
+			code, env := runFailure(t, args)
+			if code != out.ExitInvalid || errOf(env)["code"] != "USAGE" {
+				t.Errorf("exit %d, error %v; want 2, USAGE", code, errOf(env))
+			}
+			if w := pngWidth(t, a); w != 8 {
+				t.Errorf("a.png is %d wide, want 8", w)
+			}
+			if w := pngWidth(t, b); w != 6 {
+				t.Errorf("a.resized.png is %d wide, want 6: it was replaced", w)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "a.resized.resized.png")); err == nil {
+				t.Error("a.resized.resized.png was written although the batch was refused")
+			}
+		})
+	}
+	// The same folder without the earlier output runs as before.
+	dir := t.TempDir()
+	writePNG(t, filepath.Join(dir, "a.png"), 8, 8)
+	if code := runCaptured(t, []string{"image", "resize", dir, "--width", "4", "-o", "json"}); code != 0 {
+		t.Fatalf("a folder without an earlier output: exit %d", code)
+	}
+	if w := pngWidth(t, filepath.Join(dir, "a.resized.png")); w != 4 {
+		t.Errorf("a.resized.png is %d wide, want 4", w)
+	}
+}
+
 func mkdirs(t *testing.T, dir string, names ...string) {
 	t.Helper()
 	for _, n := range names {

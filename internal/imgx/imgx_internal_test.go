@@ -60,6 +60,41 @@ func TestStripJPEGKeepsOrientation(t *testing.T) {
 	}
 }
 
+// A strip removes metadata wherever it sits in a JPEG: in a second picture
+// after the end of the first, and between the scans. The picture stays the
+// same.
+func TestStripJPEGDropsMetadataAfterTheScan(t *testing.T) {
+	var enc bytes.Buffer
+	if err := jpeg.Encode(&enc, image.NewRGBA(image.Rect(0, 0, 8, 4)), nil); err != nil {
+		t.Fatal(err)
+	}
+	raw := enc.Bytes()
+	body := raw[:len(raw)-2] // all but the end of image marker
+	second := append(append(append([]byte{}, raw[:2]...), exifWith(1)...), raw[2:]...)
+	for name, src := range map[string][]byte{
+		"a second picture with EXIF": append(append([]byte{}, raw...), second...),
+		"EXIF after the scan":        append(append(append([]byte{}, body...), exifWith(1)...), 0xFF, 0xD9),
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			in, out := filepath.Join(dir, "a.jpg"), filepath.Join(dir, "b.jpg")
+			if err := os.WriteFile(in, src, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Strip(in, out); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := os.ReadFile(out)
+			if bytes.Contains(got, []byte("GPS-SECRET")) || bytes.Contains(got, []byte("Exif")) {
+				t.Error("metadata left in the output")
+			}
+			if !bytes.Equal(got, raw) {
+				t.Errorf("output is %d bytes, want the %d bytes of the picture alone", len(got), len(raw))
+			}
+		})
+	}
+}
+
 func TestStripPNGDropsText(t *testing.T) {
 	var enc bytes.Buffer
 	if err := png.Encode(&enc, image.NewGray(image.Rect(0, 0, 4, 4))); err != nil {

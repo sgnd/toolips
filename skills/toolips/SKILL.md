@@ -40,11 +40,13 @@ command line.
    replaced. `--to -` is refused: standard output carries the result.
 3. **Pass many images at once.** Image commands take several files, a
    folder, or a quoted glob such as `"*.png"`; you do not need the shell to
-   expand it. A command that takes several inputs answers one result per
-   input in `data.results` (`ok`, `output` or `error`): one input that
-   fails does not stop the others, `ok` is true only when all went well,
-   and the exit code is that of the first input that failed. Read every
-   result, not only `ok`.
+   expand it. A file that exists is taken as named, also when its name
+   holds `*`, `?` or `[`; only a name that matches no file is a glob, and
+   in a glob a folder that exists is that folder. A command that takes
+   several inputs answers one result per input in `data.results` (`ok`,
+   `output` or `error`): one input that fails does not stop the others,
+   `ok` is true only when all went well, and the exit code is that of the
+   first input that failed. Read every result, not only `ok`.
 4. **Know the limits.** Images are read as JPG, PNG, GIF, WebP, BMP or
    TIFF and written as JPG, PNG or GIF. WebP, BMP and TIFF input is written
    as PNG unless `--to` or `--format` names another format.
@@ -146,7 +148,7 @@ next. A mistyped command name may come with `error.suggestion`.
 | Exit | Meaning |
 |---|---|
 | 0 | ok |
-| 1 | a local failure (`WRITE_FAILED`, `READ_FAILED`, `HASH_MISMATCH`) |
+| 1 | a local failure (`WRITE_FAILED`, `READ_FAILED`, `HASH_MISMATCH`), or the run was stopped (`CANCELLED`) |
 | 2 | invalid input or usage (`USAGE`, `PDF_INVALID`, `FORMAT_UNSUPPORTED`) |
 | 3 | not found (`INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND`) |
 | 4 | unreachable, TLS or password (`HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`) |

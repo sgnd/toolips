@@ -25,8 +25,22 @@ func segment(marker byte, n int, body []byte) []byte {
 	return append(s, body...)
 }
 
-// scan is the smallest start of scan: the strip copies all from here on.
+// scan is the smallest start of scan; picture data follows it.
 var scan = []byte{0xFF, 0xDA, 0, 2}
+
+// eoi is the end of image marker.
+var eoi = []byte{0xFF, 0xD9}
+
+// exifGPS is an APP1 EXIF segment that holds a stand-in for location data.
+var exifGPS = segment(0xE1, 18, []byte("Exif\x00\x00GPS-SECRET"))
+
+// secondPicture is a picture followed by a second one with its own EXIF, as
+// phones write them (a gain map, a depth map, a motion photo).
+var secondPicture = jpegOf(scan, []byte{1}, eoi, jpegOf(exifGPS, scan, []byte{2}, eoi))
+
+// metadataBetweenScans has EXIF, a comment and IPTC after its first scan, as
+// a progressive picture may.
+var metadataBetweenScans = jpegOf(scan, []byte{1}, exifGPS, segment(0xFE, 3, []byte{'c'}), segment(0xED, 2, nil), segment(0xC4, 3, []byte{9}), scan, []byte{2}, eoi)
 
 // The JPEG parser refuses what is broken with an error, and passes what is
 // whole without a change of its bytes.
@@ -49,7 +63,19 @@ func TestStripJPEGEdges(t *testing.T) {
 		{name: "segment that ends at the end of the file", in: jpegOf(segment(0xE0, 4, []byte{1, 2})), wantErr: "no picture data"},
 		{name: "smallest picture", in: jpegOf(scan)},
 		{name: "segment of length two, without a body", in: jpegOf(segment(0xE0, 2, nil), scan)},
-		{name: "picture data after the scan is copied", in: jpegOf(segment(0xDB, 3, []byte{7}), scan, []byte{0xFF, 0xD9, 0, 0, 0})},
+		{name: "picture data after the scan is copied", in: jpegOf(segment(0xDB, 3, []byte{7}), scan, []byte{1, 2, 3}, eoi)},
+		{name: "stuffed bytes, restart markers and fill bytes stay picture data", in: jpegOf(scan, []byte{1, 0xFF, 0, 2, 0xFF, 0xD0, 3, 0xFF, 0xFF}, eoi)},
+		{name: "picture data cut before its end is copied", in: jpegOf(scan, []byte{1, 2, 0xFF})},
+		{name: "bytes after the end of the picture are left out", in: jpegOf(scan, []byte{1}, eoi, []byte("trailing")), want: jpegOf(scan, []byte{1}, eoi)},
+		{name: "a second picture after the end is left out", in: secondPicture, want: jpegOf(scan, []byte{1}, eoi)},
+		{
+			name: "metadata between two scans is removed, tables stay", in: metadataBetweenScans,
+			want: jpegOf(scan, []byte{1}, segment(0xC4, 3, []byte{9}), scan, []byte{2}, eoi), removed: []string{"exif", "comment", "iptc"},
+		},
+		{name: "a new start of image after a scan ends the picture", in: jpegOf(scan, []byte{1}, soi, exifGPS, scan), want: jpegOf(scan, []byte{1}, eoi)},
+		{name: "segment length past the end after a scan", in: jpegOf(scan, []byte{1}, segment(0xFE, 16, []byte{1})), wantErr: "bad segment length"},
+		{name: "the index of more pictures is removed", in: jpegOf(segment(0xE2, 6, []byte("MPF\x00")), scan), want: jpegOf(scan), removed: []string{"mpf"}},
+		{name: "a colour profile stays", in: jpegOf(segment(0xE2, 14, []byte("ICC_PROFILE\x00")), scan)},
 		{
 			name: "comment and metadata removed", in: jpegOf(segment(0xFE, 3, []byte{'c'}), segment(0xED, 2, nil), segment(0xE1, 4, []byte("x\x00")), scan),
 			want: jpegOf(scan), removed: []string{"comment", "iptc", "xmp"},
@@ -263,6 +289,7 @@ var stripSeeds = [][]byte{
 	jpegOf(), jpegOf([]byte{0xFF}), jpegOf(scan), jpegOf(segment(0xE0, 0, nil), scan), jpegOf(segment(0xE0, 1, nil), scan),
 	jpegOf(segment(0xE0, 2, nil), scan), jpegOf(segment(0xE0, 16, []byte{1, 2})), jpegOf(segment(0xE0, 4, []byte{1, 2})),
 	jpegOf(orientationSegment(1), scan), jpegOf(orientationSegment(6), segment(0xFE, 2, nil), scan),
+	secondPicture, metadataBetweenScans, jpegOf(scan, []byte{1, 0xFF, 0, 2, 0xFF, 0xD0, 3, 0xFF, 0xFF}, eoi),
 	pngOf(), pngOf([]byte{0, 0, 0, 0, 'I'}), pngOf(chunkHead(64, "IHDR"), make([]byte, 8)), pngOf(chunk("IEND", nil)),
 	pngOf(chunk("tEXt", []byte("a\x00b")), chunk("IDAT", []byte{1}), chunk("IEND", nil)),
 }

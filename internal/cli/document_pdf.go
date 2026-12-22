@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/sgnd/toolips/internal/filex"
 	"github.com/sgnd/toolips/internal/out"
 	"github.com/sgnd/toolips/internal/pdfx"
 )
@@ -523,21 +524,18 @@ func (f editFlags) steps(cmd *cobra.Command) ([]pdfStep, error) {
 }
 
 // runPDFSteps applies the steps one after the other. Between two steps the
-// result lives in a private temporary folder beside the output, removed at
-// the end, so a failed run leaves nothing but the input.
+// result lives in a private staging folder beside the output, removed at
+// the end, so a failed or stopped run leaves nothing but the input.
 func runPDFSteps(in, dest string, steps []pdfStep) error {
 	ctx := context.Background()
 	if len(steps) == 1 {
 		return steps[0](ctx, in, dest)
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.MkdirTemp(filepath.Dir(dest), ".toolips-edit-")
+	tmp, remove, err := filex.Scratch(dest)
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
+	defer remove()
 	cur := in
 	for i, step := range steps {
 		next := dest

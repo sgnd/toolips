@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -105,6 +106,11 @@ type Printer struct {
 	W         io.Writer
 	// Err is where text mode writes messages and errors; os.Stderr when nil.
 	Err io.Writer
+
+	// answer is held while an answer is written; answered says that one
+	// was. Interrupt keeps answer, so a run gives one answer only.
+	answer   sync.Mutex
+	answered bool
 }
 
 // P is the process-wide printer.
@@ -163,16 +169,28 @@ func (p *Printer) FinishHint(e *Error) {
 	}
 }
 
-// Reset forgets the state of the last command: dry run, approvals and clock.
+// Reset forgets the state of the last command: dry run, approvals, clock
+// and its answer.
 func (p *Printer) Reset() {
+	p.answer.Lock()
+	p.answered = false
+	p.answer.Unlock()
 	p.DryRun = false
 	p.WouldNeed = nil
 	p.Start = time.Now()
 }
 
 // Print prints data. A non-nil softErr marks the envelope not-ok but still
-// carries data.
+// carries data. It waits for an answer that is being written; after
+// Interrupt it waits until the process ends.
 func (p *Printer) Print(command string, data any, softErr *Error) {
+	p.answer.Lock()
+	defer p.answer.Unlock()
+	p.answered = true
+	p.print(command, data, softErr)
+}
+
+func (p *Printer) print(command string, data any, softErr *Error) {
 	p.FinishHint(softErr)
 	env := Envelope{OK: softErr == nil, Command: command, Data: data, Error: softErr, Meta: p.meta()}
 	if p.Format == "text" {
@@ -205,8 +223,31 @@ func (p *Printer) Print(command string, data any, softErr *Error) {
 	p.writeJSON(env)
 }
 
-// Fail prints an error envelope (or text) and returns the exit code.
+// Fail prints an error envelope (or text) and returns the exit code. It
+// waits as Print does.
 func (p *Printer) Fail(command string, err error) int {
+	p.answer.Lock()
+	defer p.answer.Unlock()
+	p.answered = true
+	return p.fail(command, err)
+}
+
+// Interrupt gives the answer of a run that a signal stops, unless the run
+// has already answered: then it returns false and does nothing. Otherwise
+// it calls stop (which ends the work and returns the error to show),
+// prints that error and returns its exit code and true. It keeps the
+// answer lock, so no other answer follows; the caller ends the process.
+func (p *Printer) Interrupt(command string, stop func() *Error) (int, bool) {
+	p.answer.Lock()
+	if p.answered {
+		p.answer.Unlock()
+		return 0, false
+	}
+	p.answered = true
+	return p.fail(command, stop()), true
+}
+
+func (p *Printer) fail(command string, err error) int {
 	var e *Error
 	if !errors.As(err, &e) {
 		e = &Error{Code: CodeCommandFailed.Name, Message: err.Error(), Exit: ExitFailed}

@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -69,6 +70,93 @@ func TestImageBatchGlobAndDir(t *testing.T) {
 	ents, err = os.ReadDir(outDir2)
 	if err != nil || len(ents) != 2 {
 		t.Fatalf("dir outdir=%v err=%v", ents, err)
+	}
+}
+
+// An argument that names a file that exists is that file, also when its
+// name holds [, * or ?; only an argument that names no file is read as a
+// glob. A file whose name the glob would also match stays out.
+func TestAFileNameWithGlobCharactersIsThatFile(t *testing.T) {
+	names := [][2]string{{"photo [1].png", "photo 1.png"}, {"a*b.png", "axb.png"}, {"a?.png", "a1.png"}}
+	if runtime.GOOS == "windows" {
+		names = names[:1] // Windows takes no * or ? in a file name
+	}
+	for _, n := range names {
+		for _, beside := range []bool{false, true} {
+			t.Run(n[0]+" beside="+strconv.FormatBool(beside), func(t *testing.T) {
+				dir := t.TempDir()
+				name := filepath.Join(dir, n[0])
+				writePNG(t, name, 8, 8)
+				if beside {
+					writePNG(t, filepath.Join(dir, n[1]), 6, 6)
+				}
+				code, env := runFailure(t, []string{"file", "hash", name, "-o", "json"})
+				if code != 0 {
+					t.Fatalf("file hash: exit %d, error %v", code, errOf(env))
+				}
+				files, _ := dataOf(env)["files"].([]any)
+				if len(files) != 1 || files[0].(map[string]any)["file"] != name {
+					t.Errorf("file hash read %v, want only %s", files, name)
+				}
+				if code := runCaptured(t, []string{"image", "resize", name, "--width", "4", "-o", "json"}); code != 0 {
+					t.Fatalf("image resize: exit %d", code)
+				}
+				stem := strings.TrimSuffix(n[0], ".png")
+				if w := pngWidth(t, filepath.Join(dir, stem+".resized.png")); w != 4 {
+					t.Errorf("%s.resized.png is %d wide, want 4", stem, w)
+				}
+				if beside {
+					if _, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(n[1], ".png")+".resized.png")); err == nil {
+						t.Errorf("%s was read too", n[1])
+					}
+				}
+			})
+		}
+	}
+}
+
+// The folder part of a glob that names a folder that exists is that folder:
+// only the last part is matched. A folder part that names no folder is
+// still a pattern.
+func TestTheFolderOfAGlobIsTakenAsNamed(t *testing.T) {
+	dir := t.TempDir()
+	mkdirs(t, dir, "photos [2024]", "photos 2", "photos 4")
+	writePNG(t, filepath.Join(dir, "photos [2024]", "a.png"), 8, 8)
+	writePNG(t, filepath.Join(dir, "photos 2", "b.png"), 6, 6)
+	writePNG(t, filepath.Join(dir, "photos 4", "c.png"), 4, 4)
+	hashed := func(arg string) []string {
+		t.Helper()
+		code, env := runFailure(t, []string{"file", "hash", arg, "-o", "json"})
+		if code != 0 {
+			t.Fatalf("file hash %s: exit %d, error %v", arg, code, errOf(env))
+		}
+		var got []string
+		files, _ := dataOf(env)["files"].([]any)
+		for _, f := range files {
+			rel, _ := filepath.Rel(dir, f.(map[string]any)["file"].(string))
+			got = append(got, filepath.ToSlash(rel))
+		}
+		return got
+	}
+	if got := hashed(filepath.Join(dir, "photos [2024]", "*.png")); strings.Join(got, " ") != "photos [2024]/a.png" {
+		t.Errorf("a folder that exists: read %v, want only photos [2024]/a.png", got)
+	}
+	if got := hashed(filepath.Join(dir, "photos [24]", "*.png")); strings.Join(got, " ") != "photos 2/b.png photos 4/c.png" {
+		t.Errorf("a folder part that names no folder: read %v, want the folders it matches", got)
+	}
+	// Only the leading part exists: it is taken as named, and the rest is
+	// matched inside it.
+	mkdirs(t, dir, filepath.Join("photos [2024]", "sub1"), filepath.Join("photos 2", "sub1"))
+	writePNG(t, filepath.Join(dir, "photos [2024]", "sub1", "d.png"), 8, 8)
+	writePNG(t, filepath.Join(dir, "photos 2", "sub1", "other.png"), 6, 6)
+	if got := hashed(filepath.Join(dir, "photos [2024]", "sub*", "*.png")); strings.Join(got, " ") != "photos [2024]/sub1/d.png" {
+		t.Errorf("a leading folder that exists: read %v, want only photos [2024]/sub1/d.png", got)
+	}
+	if code := runCaptured(t, []string{"image", "resize", filepath.Join(dir, "photos [2024]", "*.png"), "--width", "2", "-o", "json"}); code != 0 {
+		t.Fatalf("image resize: exit %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "photos 2", "b.resized.png")); err == nil {
+		t.Error("photos 2/b.png was resized too")
 	}
 }
 

@@ -24,7 +24,12 @@ type input struct {
 // of inputs, in the order of the arguments; a glob and a folder give their
 // files sorted, and folders are read one level deep. Agents often pass a
 // literal "*.jpg"; shells may already expand it, so plain files are kept as
-// they are. An argument that gives no file (a missing path, a glob or a
+// they are. An argument that names a file or folder that exists is that file
+// or folder, also when its name holds *, ? or [ (as "scan [1].jpg" does);
+// only an argument that names nothing is read as a glob, and in a glob the
+// longest leading folder path that exists is taken as named (see
+// globFiles). An argument that
+// gives no file (a missing path, a glob or a
 // folder with no file that keep accepts) is one input with an
 // INPUT_NOT_FOUND error, so the other inputs still run. kind names the files
 // in errors ("images", "files"); hint is the next step for a missing input.
@@ -44,8 +49,9 @@ func expandInputs(args []string, keep func(string) bool, kind, hint string) []in
 		ins = append(ins, input{path: arg, err: out.E(out.CodeInputNotFound, hint, format, a...)})
 	}
 	for _, arg := range args {
-		if strings.ContainsAny(arg, "*?[") {
-			matches, err := filepath.Glob(arg)
+		_, statErr := os.Lstat(arg)
+		if statErr != nil && strings.ContainsAny(arg, "*?[") {
+			matches, err := globFiles(arg)
 			if err != nil {
 				ins = append(ins, input{path: arg, err: out.Usage("%s: %v", arg, err)})
 				continue
@@ -93,6 +99,56 @@ func expandInputs(args []string, keep func(string) bool, kind, hint string) []in
 		add(kept...)
 	}
 	return ins
+}
+
+// globFiles is filepath.Glob, except that the longest leading folder path
+// of arg that names a folder that exists is that folder, also when its
+// names hold *, ? or [ ("photos [2024]/*.png", "photos [2024]/sub*/*.png").
+// Only the rest is matched inside it, one part at a time, as filepath.Glob
+// does; a part that names no folder is a pattern.
+func globFiles(arg string) ([]string, error) {
+	if _, err := filepath.Match(arg, ""); err != nil {
+		return nil, err
+	}
+	root := filepath.Dir(arg)
+	for {
+		if st, err := os.Stat(root); err == nil && st.IsDir() {
+			break
+		}
+		up := filepath.Dir(root)
+		if up == root {
+			return filepath.Glob(arg)
+		}
+		root = up
+	}
+	rest, err := filepath.Rel(root, arg)
+	if err != nil {
+		return filepath.Glob(arg)
+	}
+	return matchIn(root, strings.Split(rest, string(filepath.Separator))), nil
+}
+
+// matchIn matches the path parts in folder dir: each part but the last
+// names folders, the last names what is matched. A folder that cannot be
+// read matches nothing, as in filepath.Glob.
+func matchIn(dir string, parts []string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var matches []string
+	for _, e := range entries {
+		if ok, _ := filepath.Match(parts[0], e.Name()); !ok {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		if len(parts) == 1 {
+			matches = append(matches, p)
+		} else if st, err := os.Stat(p); err == nil && st.IsDir() {
+			matches = append(matches, matchIn(p, parts[1:])...)
+		}
+	}
+	return matches
 }
 
 func paths(ins []input) []string {

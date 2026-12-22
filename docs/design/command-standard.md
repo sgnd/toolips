@@ -36,7 +36,9 @@
   and refuses as a whole: it does not skip the inputs whose output exists.
   A run then writes every output it can or none, and a second run with
   `--overwrite` means the same files as the first. Two inputs that would
-  write one file are refused the same way (`USAGE`).
+  write one file are refused the same way (`USAGE`), and so is an output
+  that is one of the files the run reads (a file of its folder or glob),
+  also with `--overwrite`: an input is never replaced.
 - `--yes`: a person said yes. An agent adds it only after the user agreed.
 - One flag has one type and one meaning in every command (a test checks the
   flag dictionary).
@@ -70,6 +72,18 @@
   left the tree (it forked, and its parent exited) has nothing of its
   starter above it, so the walk cannot see that starter.
 
+- A write goes into a staging folder beside its output
+  (`.toolips-stage-` and 16 hex digits) and is moved into place only when
+  it is whole (`internal/filex`). SIGINT, SIGTERM and SIGHUP stop a run:
+  it removes its staging folders, waiting for a move that has begun, and
+  answers `CANCELLED` (exit 1). It closes the files it holds open first;
+  a folder it still cannot remove (on Windows, a file that a library holds
+  open) is named in the answer instead. A signal that was ignored when
+  toolips started (`nohup`) stays ignored. The first write into a folder
+  removes the staging folders there that are an hour old or older: a run
+  that was killed left them. A folder of files that a write replaced
+  (`.toolips-aside-`) is never removed that way.
+
 ## Output contract
 
 - Field names are only added, never renamed or removed, within contract 2.
@@ -77,6 +91,12 @@
   release may remove or replace a whole command, and its fields go with it;
   `meta.contract` stays 2.
 - The input of a command is in `data.<type>`, a list (`data.document`).
+- An input argument that names a file or folder that exists is that file
+  or folder, also when its name holds `*`, `?` or `[` (`scan [1].jpg`).
+  Only an argument that names nothing is read as a glob. The same holds
+  for the folder part of a glob: its longest leading folder path that
+  exists is that folder (`photos [2024]/*.png`, `photos [2024]/sub*/*.png`),
+  and only the rest is matched inside it.
 - A command that takes several inputs (a list, a folder or a glob) answers
   one result per input in `data.results`, in input order. Input order is
   the order of the arguments; the files of a glob or a folder come in

@@ -283,9 +283,10 @@ func outputKey(p string) string {
 // runImageBatch runs fn on every input, one result each: an input that
 // fails does not stop the others. What can stop the whole run is decided
 // before anything is written: --to with several inputs, an output that
-// exists without --overwrite, an input that is also an output, two inputs
-// that would write one file, and the --yes needed to replace more than three
-// files.
+// exists without --overwrite, an output that is one of the files the run
+// reads (a file of the folder or the glob, also with --overwrite), two
+// inputs that would write one file, and the --yes needed to replace more
+// than three files.
 func runImageBatch(cmd *cobra.Command, args []string, suffix string, forceFmt imgx.Format, fn func(in, dest string) error) error {
 	ins := expandInputs(args, isImagePath, "images", "pass image files (jpg, png, gif, webp, bmp, tiff), a folder, or a glob")
 	outPath, outDir := outTarget(cmd)
@@ -293,6 +294,7 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, forceFmt im
 		return out.Usage("--to is for a single file; use --to-dir for many")
 	}
 	rs := newResults(cmd, paths(ins))
+	read := readFiles(ins)
 	dests := make([]string, len(ins))
 	var outs outputSet
 	replaced := 0
@@ -305,6 +307,9 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, forceFmt im
 		if err != nil {
 			rs[i].Error = imageErr(in.path, err)
 			continue
+		}
+		if err := refuseReadFile(dest, read); err != nil {
+			return err
 		}
 		if other, ok := outs.claim(dest, in.path); !ok {
 			return out.Usage("%s and %s would both write %s", other, in.path, dest).
@@ -346,6 +351,37 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, forceFmt im
 		note = "would write " + strconv.Itoa(len(written)) + " files"
 	}
 	return finish(cmd, batchOut{filesOut: newFilesOut(nonNil(written), note), Results: rs}, rs)
+}
+
+// readFiles is the files a batch reads: the inputs that exist.
+func readFiles(ins []input) []os.FileInfo {
+	var read []os.FileInfo
+	for _, in := range ins {
+		if in.err != nil {
+			continue
+		}
+		if st, err := os.Stat(in.path); err == nil {
+			read = append(read, st)
+		}
+	}
+	return read
+}
+
+// refuseReadFile stops a batch whose output dest is one of the files it
+// reads, by os.SameFile (so also under another name or a link). An input is
+// never replaced, also with --overwrite.
+func refuseReadFile(dest string, read []os.FileInfo) error {
+	st, err := os.Stat(dest)
+	if err != nil {
+		return nil
+	}
+	for _, r := range read {
+		if os.SameFile(r, st) {
+			return out.E(out.CodeUsage, "choose another --to or --to-dir, or leave that file out of the inputs; an input is never replaced",
+				"%s is an input of this run and would be one of its outputs", dest)
+		}
+	}
+	return nil
 }
 
 func nonNil(s []string) []string {
@@ -392,8 +428,10 @@ func imageStrip() *cobra.Command {
 		Long: `Remove EXIF, GPS and other metadata from JPG and PNG images.
 
 The picture itself is copied byte for byte, so it loses no quality. A JPG
-keeps only its EXIF orientation, so a phone photo stays upright. Other
-formats are refused: convert them to JPG or PNG first.`,
+keeps only its EXIF orientation, so a phone photo stays upright, and only
+its first picture: a second one that a phone stores after it (a depth or
+gain map, the video of a motion photo) is left out. Other formats are
+refused: convert them to JPG or PNG first.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runImageBatch(cmd, args, ".stripped", "", func(in, dest string) error {

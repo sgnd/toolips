@@ -8,6 +8,20 @@ All notable changes to toolips are listed here.
 
 - CI runs the unit tests and a new end to end check (`make e2e`, `scripts/e2e.sh`) on Linux, macOS and Windows. The check builds the binary and runs every command on fixtures, with refusals, and needs no network.
 
+### Changed
+
+- An argument of an image command or `file hash` that names a file or folder that exists is that file or folder, also when its name holds `*`, `?` or `[` (`scan [1].jpg`); only an argument that names nothing is read as a glob.
+- In a glob, the longest leading folder path that exists is that folder, also when its names hold `*`, `?` or `[` (`photos [2024]/*.png`, `photos [2024]/sub*/*.png`): only the rest is matched inside it.
+- A second run of an image batch whose earlier outputs are among its inputs (a folder or glob that the first run wrote into) now exits 2 (`USAGE`) where it exited 8 (`OUTPUT_EXISTS`): `--overwrite` cannot help there, because those outputs are inputs too.
+- `image strip` keeps only the first picture of a JPG: a second one stored after it (a depth or gain map, the video of a motion photo) is left out.
+- A write goes into a staging folder named `.toolips-stage-*` beside its output. The next run that writes into a folder removes the staging folders there that are an hour old or older, which a killed run left behind. Folders named `.toolips-*` that earlier versions left behind are not removed: check them and remove them by hand.
+
+### Fixed
+
+- Security: a fix in `image strip`.
+- Security: an image command never replaces a file it reads in the same run, also with `--overwrite`: such a run stops with `USAGE` (exit 2) before any write.
+- Security: a run stopped by Ctrl-C (SIGINT), SIGTERM or SIGHUP removes the files it had not finished and answers `CANCELLED` (exit 1). On Windows a file that is still open cannot be removed: when toolips cannot close it first (a PDF that is being written), the answer names the staging folder that is left, and the next write into that folder removes it once it is an hour old.
+
 ## v0.5.1 - 2026-12-22
 
 ### Fixed
