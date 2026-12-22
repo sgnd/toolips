@@ -121,9 +121,6 @@ func executeArgs(args []string) int {
 	shownArgs = nil
 	out.P.Version = Version
 	out.P.Start = time.Now()
-	if f, ok := outputFormat(os.Getenv("TOOLIPS_OUTPUT")); ok {
-		out.P.Format = f
-	}
 	root := newRoot()
 	root.SetArgs(args)
 	cmd, err := root.ExecuteC()
@@ -172,9 +169,6 @@ ask your DNS resolver, and "network domain list" asks crt.sh.`,
 			out.P.Reset()
 			out.P.Version = Version
 			out.P.DryRun = g.dryRun
-			if g.output == "" {
-				g.output = os.Getenv("TOOLIPS_OUTPUT")
-			}
 			f, ok := outputFormat(g.output)
 			if !ok {
 				if g.output == "" || g.output == "auto" {
@@ -314,9 +308,6 @@ func outputFlag(args []string) string {
 		case strings.HasPrefix(a, "-o") && len(a) > 2:
 			return strings.TrimPrefix(a[2:], "=")
 		}
-	}
-	if v := os.Getenv("TOOLIPS_OUTPUT"); v != "" {
-		return v
 	}
 	return "auto"
 }

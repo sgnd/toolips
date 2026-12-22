@@ -111,3 +111,16 @@ func TestPDFPageExtractAndDeleteStopAtThePageLimit(t *testing.T) {
 		}
 	}
 }
+
+// toolips reads no environment variable for its output format: -o is the
+// one way. A TOOLIPS_OUTPUT left in the environment changes neither a
+// failure before the flags are read nor a success.
+func TestOutputFormatIgnoresTheEnvironment(t *testing.T) {
+	t.Setenv("TOOLIPS_OUTPUT", "text")
+	if code, env := runFailure(t, []string{"no-such-command"}); code == 0 || env["ok"] != false {
+		t.Errorf("unknown command: exit %d, envelope %v; want a JSON failure", code, env)
+	}
+	if code, env := runFailure(t, []string{"version"}); code != 0 || env["ok"] != true {
+		t.Errorf("version: exit %d, envelope %v; want a JSON success", code, env)
+	}
+}
