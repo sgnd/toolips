@@ -15,11 +15,13 @@ All notable changes to toolips are listed here.
 - A second run of an image batch whose earlier outputs are among its inputs (a folder or glob that the first run wrote into) now exits 2 (`USAGE`) where it exited 8 (`OUTPUT_EXISTS`): `--overwrite` cannot help there, because those outputs are inputs too.
 - `image strip` keeps only the first picture of a JPG: a second one stored after it (a depth or gain map, the video of a motion photo) is left out.
 - A write goes into a staging folder named `.toolips-stage-*` beside its output. The next run that writes into a folder removes the staging folders there that are an hour old or older, which a killed run left behind. Folders named `.toolips-*` that earlier versions left behind are not removed: check them and remove them by hand.
+- `file check` takes the files to check as arguments: `toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt` checks the one archive you downloaded against a list that holds others. A file is found in the list as the same file, by its path as the list writes it, or by its name when one line has that name; a file the list does not hold is `unlisted` and fails the check. With no file named, every file of the list is checked, as before.
 
 ### Fixed
 
 - Security: a fix in `image strip`.
 - Security: an image command never replaces a file it reads in the same run, also with `--overwrite`: such a run stops with `USAGE` (exit 2) before any write.
+- `file check` reads the `checksums.txt` of a toolips release: its first line, `toolips-release TAG DAY`, is skipped, where it answered `SUM_FILE_INVALID` (exit 2). A byte order mark at the start of a list is skipped too.
 - `file check` with a list that holds no checksum (an empty file, or blank lines only) answers `SUM_FILE_INVALID` (exit 2); it answered ok, exit 0, as if every file had matched.
 - Security: a run stopped by Ctrl-C (SIGINT), SIGTERM or SIGHUP removes the files it had not finished and answers `CANCELLED` (exit 1). On Windows a file that is still open cannot be removed: when toolips cannot close it first (a PDF that is being written), the answer names the staging folder that is left, and the next write into that folder removes it once it is an hour old.
 

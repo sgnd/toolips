@@ -112,6 +112,7 @@ exists compressed.pdf locked.pdf unlocked.pdf numbered.pdf merged.pdf deleted.pd
 printf '1b19ec79df2b71199d741c10f7dff672599348a29a076ccf10450e8ebc925253  photo.png\n' >sums.txt
 run 0 true - file hash photo.png
 run 0 true - file check --sum-file sums.txt
+run 0 true - file check photo.png --sum-file sums.txt
 run 0 true - security jwt show token.jwt
 
 # Agent skill, into this folder only.
@@ -138,6 +139,10 @@ run 6 false NEEDS_PERSON agent skill install
 run 8 false OUTPUT_EXISTS image resize photo.png --width 48 --to resized.png
 run 4 false PDF_PASSWORD_WRONG document pdf decrypt locked.pdf --password-file wrong.txt --to again.pdf
 run 4 false PDF_PASSWORD_WRONG document pdf show locked.pdf
+printf 'toolips-release v1.0.0 2027-01-05\n%s  photo.png\n0000000000000000000000000000000000000000000000000000000000000000  other.tar.gz\n' 1b19ec79df2b71199d741c10f7dff672599348a29a076ccf10450e8ebc925253 >release-sums.txt
+run 0 true - file check photo.png --sum-file release-sums.txt
+run 1 false HASH_MISMATCH file check --sum-file release-sums.txt
+run 1 false HASH_MISMATCH file check token.jwt --sum-file release-sums.txt
 printf '0000000000000000000000000000000000000000000000000000000000000000  photo.png\n' >bad-sums.txt
 run 1 false HASH_MISMATCH file check --sum-file bad-sums.txt
 : >empty-sums.txt

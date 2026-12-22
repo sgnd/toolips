@@ -461,6 +461,29 @@ func TestFileCheckRefusesAnEmptyList(t *testing.T) {
 	}
 }
 
+// The checksums.txt of a toolips release checks the one archive a person
+// downloaded: naming it checks it alone. With no file named, the files of
+// the list that are not there fail the check.
+func TestFileCheckTheReleaseList(t *testing.T) {
+	list := filepath.Join("..", "hashx", "testdata", "v0.5.1", "checksums.txt")
+	inst := filepath.Join("..", "hashx", "testdata", "v0.5.1", "install.sh")
+	if code := runCaptured(t, []string{"file", "check", inst, "--sum-file", list, "-o", "json"}); code != 0 {
+		t.Errorf("named file: exit %d, want 0", code)
+	}
+	code, env := runFailure(t, []string{"file", "check", "--sum-file", list, "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	if code != out.ExitFailed || e["code"] != "HASH_MISMATCH" {
+		t.Errorf("whole list, one file present: exit %d, error %v; want HASH_MISMATCH, exit 1", code, e)
+	}
+	other := filepath.Join(t.TempDir(), "other.tar.gz")
+	_ = os.WriteFile(other, []byte("x"), 0o644)
+	code, env = runFailure(t, []string{"file", "check", other, "--sum-file", list, "-o", "json"})
+	e, _ = env["error"].(map[string]any)
+	if code != out.ExitFailed || e["code"] != "HASH_MISMATCH" {
+		t.Errorf("a file the list does not hold: exit %d, error %v; want HASH_MISMATCH, exit 1", code, e)
+	}
+}
+
 func TestInputIsNeverTheOutput(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "a.png")

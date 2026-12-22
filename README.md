@@ -116,7 +116,7 @@ use [AGENTS.md](AGENTS.md).
 | `network email check` | MX, SPF and DMARC records, and which are missing, more than one SPF record, or a DMARC policy of p=none |
 | `security jwt show` | A token's header and claims, with readable times; the token is read from a file or stdin |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files |
-| `file check` | Compare files with a `checksums.txt` (`--sum-file`) |
+| `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
 | `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use toolips |
 | `version` / `list` / `schema` / `completion` | About toolips, the command list, the full command table as JSON, shell completion |
 

@@ -133,7 +133,7 @@ toolips image strip photo.jpg --to photo-clean.jpg
 toolips network tls check example.com
 toolips network http show https://example.com
 toolips network email check example.com
-toolips file check --sum-file checksums.txt
+toolips file check toolips_linux_amd64.tar.gz --sum-file checksums.txt
 toolips security jwt show token.txt
 toolips image qr create https://example.com --to site.png
 ```
