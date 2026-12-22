@@ -4,6 +4,7 @@
 package imgx
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -118,7 +119,7 @@ func encode(w io.Writer, img image.Image, format Format, quality int) error {
 		if quality <= 0 {
 			quality = 85
 		}
-		return jpeg.Encode(w, img, &jpeg.Options{Quality: quality})
+		return jpeg.Encode(w, onWhite(img), &jpeg.Options{Quality: quality})
 	case FormatPNG:
 		return png.Encode(w, img)
 	case FormatGIF:
@@ -128,8 +129,104 @@ func encode(w io.Writer, img image.Image, format Format, quality int) error {
 	}
 }
 
-// Compress re-encodes with lower quality (JPEG) or as PNG.
-func Compress(img image.Image, quality int) image.Image { return img }
+// opaque says whether every pixel of img is opaque. A picture that cannot
+// say counts as not opaque.
+func opaque(img image.Image) bool {
+	o, ok := img.(interface{ Opaque() bool })
+	return ok && o.Opaque()
+}
+
+// onWhite is img with its transparent pixels put on white, for JPEG, which
+// has no transparency: the encoder would make them black.
+func onWhite(img image.Image) image.Image {
+	if opaque(img) {
+		return img
+	}
+	b := img.Bounds()
+	dst := image.NewRGBA(b)
+	draw.Draw(dst, b, image.White, image.Point{}, draw.Src)
+	draw.Draw(dst, b, img, b.Min, draw.Over)
+	return dst
+}
+
+// HasTransparency says whether the picture at path has a pixel that is not
+// opaque. A picture whose colour model cannot hold transparency (gray,
+// YCbCr, CMYK) is not decoded.
+func HasTransparency(path string) (bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	cfg, _, err := image.DecodeConfig(f)
+	f.Close()
+	if err != nil {
+		return false, err
+	}
+	switch cfg.ColorModel {
+	case color.GrayModel, color.Gray16Model, color.YCbCrModel, color.CMYKModel:
+		return false, nil
+	}
+	img, _, err := Open(path)
+	if err != nil {
+		return false, err
+	}
+	return !opaque(img), nil
+}
+
+// CompressResult says what Compress wrote.
+type CompressResult struct {
+	// Kept: the output is a copy of the input, because compressing did not
+	// make it smaller.
+	Kept bool
+	// Larger: the output, in another format than the input, is larger.
+	Larger bool
+}
+
+// Compress writes the picture of in to out in format, as small as that
+// format makes it: JPEG at quality, PNG at its best compression, GIF as
+// Save writes it. When format is the input's own and the result is not
+// smaller than the input, out is a copy of in (Kept). A result in another
+// format is written also when it is larger (Larger says so).
+func Compress(in, out string, format Format, quality int) (CompressResult, error) {
+	img, inFormat, err := Open(in)
+	if err != nil {
+		return CompressResult{}, err
+	}
+	var b bytes.Buffer
+	if format == FormatPNG {
+		err = (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&b, img)
+	} else {
+		err = encode(&b, img, format, quality)
+	}
+	if err != nil {
+		return CompressResult{}, err
+	}
+	st, err := os.Stat(in)
+	if err != nil {
+		return CompressResult{}, err
+	}
+	if format == inFormat && int64(b.Len()) >= st.Size() {
+		return CompressResult{Kept: true}, copyFile(in, out)
+	}
+	res := CompressResult{Larger: int64(b.Len()) > st.Size()}
+	return res, filex.Write(out, filex.Mode, func(w io.Writer) error {
+		_, err := w.Write(b.Bytes())
+		return err
+	})
+}
+
+// copyFile writes the bytes of in to out.
+func copyFile(in, out string) error {
+	f, err := os.Open(in)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return filex.Write(out, filex.Mode, func(w io.Writer) error {
+		_, err := io.Copy(w, f)
+		return err
+	})
+}
 
 // ErrTooLarge is a result picture over MaxPixels.
 var ErrTooLarge = errors.New("the picture would be too large")

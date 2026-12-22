@@ -103,7 +103,9 @@
   sorted order (byte order of their paths), at the place of that argument,
   and a file named twice counts once. Each result has
   the input under the type word (`"image": "a.png"`), its own `ok`, the
-  file it wrote (`output`) or its `error` (`code`, `message`, `hint`). One
+  file it wrote (`output`) or its `error` (`code`, `message`, `hint`), and
+  a `note` where the way it was written needs one (`image compress` that
+  kept the original). One
   failed input does not stop the others. The envelope's `ok` is true only
   when every input went well; otherwise its `error` and its exit code are
   those of the first input that failed, in that input order (so the same

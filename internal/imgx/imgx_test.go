@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"image/gif"
+	"image/jpeg"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"golang.org/x/image/bmp"
 	"golang.org/x/image/tiff"
 	"hash/crc32"
+	"io"
 	"strings"
 )
 
@@ -98,8 +100,9 @@ func TestConvertGIFCompress(t *testing.T) {
 	if err != nil || format != imgx.FormatGIF {
 		t.Fatalf("gif open: %v %v", err, format)
 	}
+	_ = got
 	jpg := filepath.Join(dir, "out.jpg")
-	if err := imgx.Save(jpg, imgx.Compress(got, 60), imgx.FormatJPEG, 60); err != nil {
+	if _, err := imgx.Compress(gifPath, jpg, imgx.FormatJPEG, 60); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -294,5 +297,96 @@ func TestTargetSize(t *testing.T) {
 		if _, _, err := imgx.TargetSize(c.ow, c.oh, c.w, c.h); !errors.Is(err, imgx.ErrTooLarge) {
 			t.Errorf("TargetSize(%d, %d, %d, %d): err %v, want ErrTooLarge", c.ow, c.oh, c.w, c.h, err)
 		}
+	}
+}
+
+// HasTransparency looks at the pixels where the colour model can hold
+// transparency, and at the palette of a paletted picture.
+func TestHasTransparency(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, img image.Image, enc func(io.Writer, image.Image) error) string {
+		p := filepath.Join(dir, name)
+		var b bytes.Buffer
+		if err := enc(&b, img); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, b.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	pngEnc := func(w io.Writer, m image.Image) error { return png.Encode(w, m) }
+	gifEnc := func(w io.Writer, m image.Image) error { return gif.Encode(w, m, nil) }
+	clear := image.NewNRGBA(image.Rect(0, 0, 4, 4)) // every pixel alpha 0
+	solid := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+	for i := range solid.Pix {
+		solid.Pix[i] = 255
+	}
+	pal := image.NewPaletted(image.Rect(0, 0, 4, 4), color.Palette{color.Transparent, color.Black})
+	gray := image.NewGray(image.Rect(0, 0, 4, 4))
+	cases := map[string]bool{
+		write("clear.png", clear, pngEnc): true,
+		write("solid.png", solid, pngEnc): false,
+		write("pal.gif", pal, gifEnc):     true,
+		write("gray.png", gray, pngEnc):   false,
+	}
+	for p, want := range cases {
+		got, err := imgx.HasTransparency(p)
+		if err != nil || got != want {
+			t.Errorf("%s: %v, %v; want %v", filepath.Base(p), got, err, want)
+		}
+	}
+}
+
+// JPEG has no transparency: a transparent pixel is written white, where
+// the encoder alone makes it black.
+func TestJPEGPutsTransparencyOnWhite(t *testing.T) {
+	dir := t.TempDir()
+	img := image.NewNRGBA(image.Rect(0, 0, 8, 8))
+	for i := range img.Pix {
+		if i%4 != 3 {
+			img.Pix[i] = 255 // white at alpha 0
+		}
+	}
+	p := filepath.Join(dir, "out.jpg")
+	if err := imgx.Save(p, img, imgx.FormatJPEG, 90); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := imgx.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := color.GrayModel.Convert(got.At(4, 4)).(color.Gray); c.Y < 240 {
+		t.Errorf("gray %d, want white", c.Y)
+	}
+}
+
+// Compress keeps the input when the result in its format is not smaller,
+// and says when a result in another format is larger.
+func TestCompressNeverSilentlyLarger(t *testing.T) {
+	dir := t.TempDir()
+	noise := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	for i := range noise.Pix {
+		noise.Pix[i] = byte(i * 7919 % 251)
+		if i%4 == 3 {
+			noise.Pix[i] = 255
+		}
+	}
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, noise, &jpeg.Options{Quality: 30}); err != nil {
+		t.Fatal(err)
+	}
+	in := filepath.Join(dir, "in.jpg")
+	if err := os.WriteFile(in, b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := imgx.Compress(in, filepath.Join(dir, "same.jpg"), imgx.FormatJPEG, 95)
+	after, _ := os.ReadFile(filepath.Join(dir, "same.jpg"))
+	if err != nil || !res.Kept || !bytes.Equal(b.Bytes(), after) {
+		t.Errorf("jpeg at 30 to jpeg at 95: %+v, %v, %d bytes from %d; want the input kept", res, err, len(after), b.Len())
+	}
+	res, err = imgx.Compress(in, filepath.Join(dir, "other.png"), imgx.FormatPNG, 0)
+	if err != nil || res.Kept || !res.Larger {
+		t.Errorf("jpeg of noise to png: %+v, %v; want Larger", res, err)
 	}
 }

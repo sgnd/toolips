@@ -20,20 +20,52 @@ import (
 func imageCompress() *cobra.Command {
 	var quality int
 	cmd := &cobra.Command{
+		Long: `Make images smaller. A picture with transparent pixels is written as PNG, at
+the best compression PNG has, so it keeps its transparency; any other picture
+is written as JPEG at --quality. --to with a .jpg, .png or .gif name writes
+that format; a JPEG of a transparent picture is on white.
+
+The result is never silently larger: when the output would be in the input's
+own format and not smaller, it is a copy of the input, and the result says
+"kept the original". A result in another format that is larger says so.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runImageBatch(cmd, args, ".compressed", imgx.FormatJPEG, func(in, dest string) error {
-				img, _, err := imgx.Open(in)
+			return runImageBatch(cmd, args, ".compressed", compressFormat, func(in, dest string) (string, error) {
+				format, err := imgx.ExtFormat(dest)
 				if err != nil {
-					return err
+					if format, err = compressFormat(in); err != nil {
+						return "", err
+					}
 				}
-				return imgx.Save(dest, imgx.Compress(img, quality), imgx.FormatJPEG, quality)
+				res, err := imgx.Compress(in, dest, format, quality)
+				switch {
+				case err != nil:
+					return "", err
+				case res.Kept:
+					return "kept the original: compressing did not make it smaller", nil
+				case res.Larger:
+					return "larger than the input: " + string(format) + " does not make this picture smaller", nil
+				}
+				return "", nil
 			})
 		},
 	}
 	cmd.Flags().IntVar(&quality, "quality", 75, "JPEG quality 1 to 100")
 	addBatchFlags(cmd)
 	return cmd
+}
+
+// compressFormat is the format image compress writes for in without a --to
+// that names one: PNG for a picture with transparent pixels, else JPEG.
+func compressFormat(in string) (imgx.Format, error) {
+	clear, err := imgx.HasTransparency(in)
+	if err != nil {
+		return "", err
+	}
+	if clear {
+		return imgx.FormatPNG, nil
+	}
+	return imgx.FormatJPEG, nil
 }
 
 func imageResize() *cobra.Command {
@@ -54,7 +86,7 @@ The result is at most 100 megapixels (10000x10000); a larger size is USAGE.`,
 			if _, _, err := imgx.TargetSize(1, 1, max(width, 1), max(height, 1)); err != nil {
 				return out.Usage("%v", err)
 			}
-			return runImageBatch(cmd, args, ".resized", "", func(in, dest string) error {
+			return runImageBatch(cmd, args, ".resized", nil, plain(func(in, dest string) error {
 				img, format, err := imgx.Open(in)
 				if err != nil {
 					return err
@@ -67,7 +99,7 @@ The result is at most 100 megapixels (10000x10000); a larger size is USAGE.`,
 					return err
 				}
 				return imgx.Save(dest, resized, format, 85)
-			})
+			}))
 		},
 	}
 	cmd.Flags().IntVar(&width, "width", 0, "target width (0 keeps the shape)")
@@ -88,13 +120,13 @@ func imageConvert() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runImageBatch(cmd, args, ".converted", fmtOut, func(in, dest string) error {
+			return runImageBatch(cmd, args, ".converted", func(string) (imgx.Format, error) { return fmtOut, nil }, plain(func(in, dest string) error {
 				img, _, err := imgx.Open(in)
 				if err != nil {
 					return err
 				}
 				return imgx.Save(dest, img, fmtOut, 85)
-			})
+			}))
 		},
 	}
 	cmd.Flags().StringVar(&format, "format", "", flagDict["format"].usage+": jpg, png or gif (default png)")
@@ -139,7 +171,7 @@ func imageCrop() *cobra.Command {
 			if w <= 0 || h <= 0 {
 				return out.Usage("--width and --height must be positive")
 			}
-			return runImageBatch(cmd, args, ".cropped", "", func(in, dest string) error {
+			return runImageBatch(cmd, args, ".cropped", nil, plain(func(in, dest string) error {
 				img, format, err := imgx.Open(in)
 				if err != nil {
 					return err
@@ -152,7 +184,7 @@ func imageCrop() *cobra.Command {
 					format = f
 				}
 				return imgx.Save(dest, cropped, format, 85)
-			})
+			}))
 		},
 	}
 	cmd.Flags().IntVar(&x, "x", 0, "left")
@@ -168,7 +200,7 @@ func imageRotate() *cobra.Command {
 	cmd := &cobra.Command{
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runImageBatch(cmd, args, ".rotated", "", func(in, dest string) error {
+			return runImageBatch(cmd, args, ".rotated", nil, plain(func(in, dest string) error {
 				img, format, err := imgx.Open(in)
 				if err != nil {
 					return err
@@ -181,7 +213,7 @@ func imageRotate() *cobra.Command {
 					format = f
 				}
 				return imgx.Save(dest, rot, format, 85)
-			})
+			}))
 		},
 	}
 	addDegrees(cmd, &degrees)
@@ -200,7 +232,7 @@ flags below: --watermark, then --grayscale.`,
 			if watermark == "" && !gray {
 				return out.Usage("give at least one change: --watermark or --grayscale")
 			}
-			return runImageBatch(cmd, args, ".edited", "", func(in, dest string) error {
+			return runImageBatch(cmd, args, ".edited", nil, plain(func(in, dest string) error {
 				img, format, err := imgx.Open(in)
 				if err != nil {
 					return err
@@ -215,7 +247,7 @@ flags below: --watermark, then --grayscale.`,
 					img = imgx.Grayscale(img)
 				}
 				return imgx.Save(dest, img, format, 85)
-			})
+			}))
 		},
 	}
 	cmd.Flags().SortFlags = false
@@ -297,6 +329,15 @@ func outputKey(p string) string {
 	return key
 }
 
+// imageStep writes the output dest of the input in, and returns a note
+// for that input's result ("" for none).
+type imageStep func(in, dest string) (note string, err error)
+
+// plain is an imageStep with no note.
+func plain(fn func(in, dest string) error) imageStep {
+	return func(in, dest string) (string, error) { return "", fn(in, dest) }
+}
+
 // runImageBatch runs fn on every input, one result each: an input that
 // fails does not stop the others. What can stop the whole run is decided
 // before anything is written: --to with several inputs, an output that
@@ -304,7 +345,7 @@ func outputKey(p string) string {
 // reads (a file of the folder or the glob, also with --overwrite), two
 // inputs that would write one file, and the --yes needed to replace more
 // than three files.
-func runImageBatch(cmd *cobra.Command, args []string, suffix string, forceFmt imgx.Format, fn func(in, dest string) error) error {
+func runImageBatch(cmd *cobra.Command, args []string, suffix string, outFormat func(in string) (imgx.Format, error), fn imageStep) error {
 	ins := expandInputs(args, isImagePath, "images", "pass image files (jpg, png, gif, webp, bmp, tiff), a folder, or a glob")
 	outPath, outDir := outTarget(cmd)
 	if len(ins) > 1 && outPath != "" {
@@ -320,7 +361,7 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, forceFmt im
 			rs[i].Error = in.err
 			continue
 		}
-		dest, err := resolveImageOut(in.path, outPath, outDir, suffix, forceFmt)
+		dest, err := resolveImageOut(in.path, outPath, outDir, suffix, outFormat)
 		if err != nil {
 			rs[i].Error = imageErr(in.path, err)
 			continue
@@ -355,10 +396,12 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, forceFmt im
 			continue
 		}
 		if !g.dryRun {
-			if err := fn(in.path, dests[i]); err != nil {
+			note, err := fn(in.path, dests[i])
+			if err != nil {
 				rs[i].Error = imageErr(in.path, err)
 				continue
 			}
+			rs[i].Note = note
 		}
 		rs[i].OK, rs[i].Output = true, dests[i]
 		written = append(written, dests[i])
@@ -408,13 +451,17 @@ func nonNil(s []string) []string {
 	return s
 }
 
-func resolveImageOut(in, outPath, outDir, suffix string, forceFmt imgx.Format) (string, error) {
+func resolveImageOut(in, outPath, outDir, suffix string, outFormat func(string) (imgx.Format, error)) (string, error) {
 	if outPath != "" {
 		return outPath, nil
 	}
-	format := forceFmt
-	if format == "" {
-		var err error
+	var format imgx.Format
+	var err error
+	if outFormat != nil {
+		if format, err = outFormat(in); err != nil {
+			return "", err
+		}
+	} else {
 		format, err = imgx.ExtFormat(in)
 		if err != nil {
 			_, format, err = imgx.Open(in)
@@ -451,10 +498,10 @@ gain map, the video of a motion photo) is left out. Other formats are
 refused: convert them to JPG or PNG first.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runImageBatch(cmd, args, ".stripped", "", func(in, dest string) error {
+			return runImageBatch(cmd, args, ".stripped", nil, plain(func(in, dest string) error {
 				_, err := imgx.Strip(in, dest)
 				return err
-			})
+			}))
 		},
 	}
 	addBatchFlags(cmd)
