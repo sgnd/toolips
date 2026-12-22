@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"github.com/sgnd/toolips/internal/out"
 	"net"
-	"strings"
 	"time"
 )
 
@@ -105,9 +104,4 @@ func tlsVersionName(v uint16) string {
 	default:
 		return fmt.Sprintf("0x%04x", v)
 	}
-}
-
-// CertSummary is a short view of a leaf certificate (for tests).
-func CertSummary(cert *x509.Certificate) string {
-	return strings.Join(cert.DNSNames, ",")
 }

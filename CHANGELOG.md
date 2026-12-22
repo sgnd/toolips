@@ -7,6 +7,12 @@ All notable changes to toolips are listed here.
 ### Added
 
 - CI runs the unit tests and a new end to end check (`make e2e`, `scripts/e2e.sh`) on Linux, macOS and Windows. The check builds the binary and runs every command on fixtures, with refusals, and needs no network.
+- The README has an Uninstall section: the binary, the skill folders of `agent skill install` and a staging folder a stopped run left.
+- CI holds the size of the six release binaries and the peak memory of `document pdf merge` and `compress` to budgets (`CONTRIBUTING.md`), and fails when one is over. It only measured them before, and a failed measurement did not fail the job.
+
+### Removed
+
+- `TOOLIPS_OUTPUT`. It was not documented, and it set the format only of an error found before the flags were read, so one run could mix formats. `-o` is the one way to choose the format.
 
 ### Changed
 
@@ -27,6 +33,7 @@ All notable changes to toolips are listed here.
 
 ### Fixed
 
+- `image compress --dry-run` says what the real run would do: an input that compressing would not make smaller lists no output, and its result says `would keep the original`. It listed an output for every input.
 - Security: a fix in `image strip`.
 - Security: an image command never replaces a file it reads in the same run, also with `--overwrite`: such a run stops with `USAGE` (exit 2) before any write.
 - `network email check` and `network dns show` fail when the DMARC lookup fails (`HOST_UNREACHABLE`, exit 4, or `HOST_TIMEOUT`, exit 7), as they do for the other lookups. They stated "no DMARC record" and exited 0 when the DNS server did not answer for `_dmarc`.

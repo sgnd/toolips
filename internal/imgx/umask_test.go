@@ -17,7 +17,7 @@ func TestSaveHonoursTheUmask(t *testing.T) {
 	old := syscall.Umask(0o077)
 	t.Cleanup(func() { syscall.Umask(old) })
 	p := filepath.Join(t.TempDir(), "out.png")
-	if err := imgx.Save(p, image.NewRGBA(image.Rect(0, 0, 4, 4)), imgx.FormatPNG, 0); err != nil {
+	if err := imgx.Save(p, image.NewRGBA(image.Rect(0, 0, 4, 4)), imgx.FormatPNG); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(p)

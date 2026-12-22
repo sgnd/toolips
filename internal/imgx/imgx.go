@@ -106,11 +106,14 @@ func ParseFormat(s string) (Format, error) {
 	}
 }
 
-// Save writes img to path in the given format. quality is for JPEG (1–100).
+// SaveQuality is the JPEG quality Save writes.
+const SaveQuality = 85
+
+// Save writes img to path in the given format, JPEG at SaveQuality.
 // The image is written to a temporary file beside path and renamed to path
 // only when it is whole, so a write that fails leaves no file.
-func Save(path string, img image.Image, format Format, quality int) error {
-	return filex.Write(path, filex.Mode, func(w io.Writer) error { return encode(w, img, format, quality) })
+func Save(path string, img image.Image, format Format) error {
+	return filex.Write(path, filex.Mode, func(w io.Writer) error { return encode(w, img, format, SaveQuality) })
 }
 
 func encode(w io.Writer, img image.Image, format Format, quality int) error {
@@ -173,28 +176,39 @@ func HasTransparency(path string) (bool, error) {
 	return !opaque(img), nil
 }
 
-// CompressResult says what Compress wrote.
+// CompressResult says what compressing an input writes.
 type CompressResult struct {
-	// Kept: the result was not smaller than the input, so the input is kept:
-	// out is a copy of it (Copied), or nothing was written.
+	// Kept: the result is not smaller than the input, so the input is kept:
+	// out is a copy of it (Copied), or nothing is written.
 	Kept, Copied bool
 	// Larger: the result is written although it is larger than the input
 	// (the format out names is not the input's, so the input cannot be it).
 	Larger bool
 }
 
-// Compress writes the picture of in to out in format, as small as that
-// format makes it: JPEG at quality, PNG at its best compression, GIF as
-// Save writes it. A result that is not smaller than the input is never
-// written in its place. When named is false (the caller chose out's name),
-// nothing is written then (Kept). When named is true (the person named
-// out), out gets the smaller of the two: a copy of in when format is in's
-// own (Kept, Copied); else the result, which is the format out names
-// (Larger when it is larger).
-func Compress(in, out string, format Format, quality int, named bool) (CompressResult, error) {
+// CompressPlan is what PlanCompress decided, with the bytes it made. It
+// writes nothing until Write.
+type CompressPlan struct {
+	CompressResult
+	in   string
+	data []byte
+}
+
+// Writes says whether Write writes out.
+func (p CompressPlan) Writes() bool { return !p.Kept || p.Copied }
+
+// PlanCompress makes the picture of in in format, as small as that format
+// makes it: JPEG at quality, PNG at its best compression, GIF as Save
+// writes it. It writes nothing. A result that is not smaller than the
+// input is never written in its place. When named is false (the caller
+// chose out's name), nothing is written then (Kept). When named is true
+// (the person named out), out gets the smaller of the two: a copy of in
+// when format is in's own (Kept, Copied); else the result, which is the
+// format out names (Larger when it is larger).
+func PlanCompress(in string, format Format, quality int, named bool) (CompressPlan, error) {
 	img, inFormat, err := Open(in)
 	if err != nil {
-		return CompressResult{}, err
+		return CompressPlan{}, err
 	}
 	var b bytes.Buffer
 	if format == FormatPNG {
@@ -203,23 +217,38 @@ func Compress(in, out string, format Format, quality int, named bool) (CompressR
 		err = encode(&b, img, format, quality)
 	}
 	if err != nil {
-		return CompressResult{}, err
+		return CompressPlan{}, err
 	}
 	st, err := os.Stat(in)
 	if err != nil {
-		return CompressResult{}, err
+		return CompressPlan{}, err
 	}
+	p := CompressPlan{in: in, data: b.Bytes()}
 	if int64(b.Len()) >= st.Size() {
 		switch {
 		case !named:
-			return CompressResult{Kept: true}, nil
+			p.Kept = true
+			return p, nil
 		case format == inFormat:
-			return CompressResult{Kept: true, Copied: true}, copyFile(in, out)
+			p.Kept, p.Copied = true, true
+			return p, nil
 		}
 	}
-	res := CompressResult{Larger: int64(b.Len()) > st.Size()}
-	return res, filex.Write(out, filex.Mode, func(w io.Writer) error {
-		_, err := w.Write(b.Bytes())
+	p.Larger = int64(b.Len()) > st.Size()
+	return p, nil
+}
+
+// Write writes what the plan decided to out: the result, a copy of the
+// input, or nothing.
+func (p CompressPlan) Write(out string) error {
+	switch {
+	case p.Copied:
+		return copyFile(p.in, out)
+	case p.Kept:
+		return nil
+	}
+	return filex.Write(out, filex.Mode, func(w io.Writer) error {
+		_, err := w.Write(p.data)
 		return err
 	})
 }

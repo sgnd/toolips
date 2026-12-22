@@ -170,18 +170,47 @@ Upgrading from v0.1.0? Every name changed and none is kept as an alias: see
 
 ## Size and memory
 
-Measured on a Mac with Apple silicon, release build (`make build`,
-`-s -w`), `/usr/bin/time -l`. Every CI run measures it again on Linux with
-`scripts/measure.sh`; the numbers are in the run's summary.
+Measured on 2026-12-22 on a Mac with Apple silicon, release build
+(`make build`, `-s -w`), `/usr/bin/time -l`:
 
 | What | Result |
 |---|---|
-| Binary | 13 MB |
-| `document pdf merge` of five PDFs, 53 MB in all | 72 MB peak memory, 0.05 s |
-| `document pdf compress` of that 53 MB PDF | 72 MB peak memory, 0.05 s |
+| Binary (darwin/arm64) | 15.4 MiB |
+| `document pdf merge` of five PDFs, 50 MiB in all | 70 MiB peak memory, 0.10 s |
+| `document pdf compress` of that 50 MiB PDF | 70 MiB peak memory, 0.12 s |
 
 The test PDFs hold random image data, so compress cannot shrink them.
-Your files will differ.
+Your files will differ. Every CI run checks the size of the six release
+binaries and the peak memory of these two runs on Linux against the budgets
+in [CONTRIBUTING.md](CONTRIBUTING.md#size-and-memory-budgets), with
+[`scripts/measure.sh`](scripts/measure.sh), and fails when one is over.
+
+## Uninstall
+
+1. Remove the binary. `install.sh` puts it in `/usr/local/bin` when you may
+   write there, otherwise in `~/.local/bin`, or in the folder
+   `TOOLIPS_INSTALL_DIR` named:
+
+   ```sh
+   rm -f /usr/local/bin/toolips ~/.local/bin/toolips
+   ```
+
+   If you chose another folder, or built from source, `command -v toolips`
+   shows where it is. On Windows, delete `toolips.exe` where you put it.
+2. Remove the skill folders that `toolips agent skill install` wrote, with
+   the `.bak` copies in them:
+
+   ```sh
+   rm -rf ~/.claude/skills/toolips ~/.agents/skills/toolips
+   ```
+
+   For an install with `--project`, run the same line without `~/` in that
+   project folder. On Windows the folders are in `%USERPROFILE%`.
+3. toolips keeps no settings, cache or log. A run that was stopped can leave
+   a staging folder named `.toolips-stage-*` beside the file it was
+   writing; remove it by hand.
+
+Each line can be run again: a file or folder that is not there is skipped.
 
 ## Build and test
 

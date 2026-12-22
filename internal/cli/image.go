@@ -33,31 +33,49 @@ it is larger.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			to, _ := outTarget(cmd)
-			return runImageBatch(cmd, args, ".compressed", compressFormat, func(in, dest string) (string, bool, error) {
+			return runImageBatch(cmd, args, ".compressed", compressFormat, func(in, dest string, dry bool) (string, bool, error) {
 				format, err := imgx.ExtFormat(dest)
 				if err != nil {
 					if format, err = compressFormat(in); err != nil {
 						return "", false, err
 					}
 				}
-				res, err := imgx.Compress(in, dest, format, quality, to != "")
-				switch {
-				case err != nil:
+				p, err := imgx.PlanCompress(in, format, quality, to != "")
+				if err != nil {
 					return "", false, err
-				case res.Copied:
-					return "kept the original: compressing did not make it smaller, so the output is a copy of it", true, nil
-				case res.Kept:
-					return "kept the original: compressing did not make it smaller, so no file was written", false, nil
-				case res.Larger:
-					return "larger than the input: " + string(format) + ", the format --to names, does not make this picture smaller", true, nil
 				}
-				return "", true, nil
+				if !dry {
+					if err := p.Write(dest); err != nil {
+						return "", false, err
+					}
+				}
+				return compressNote(p, format, dry), p.Writes(), nil
 			})
 		},
 	}
 	cmd.Flags().IntVar(&quality, "quality", 75, "JPEG quality 1 to 100")
 	addBatchFlags(cmd)
 	return cmd
+}
+
+// compressNote is the note of one input of image compress: what the run
+// did, or, with dry, what it would do.
+func compressNote(p imgx.CompressPlan, format imgx.Format, dry bool) string {
+	switch {
+	case p.Copied && dry:
+		return "would keep the original: compressing would not make it smaller, so the output would be a copy of it"
+	case p.Copied:
+		return "kept the original: compressing did not make it smaller, so the output is a copy of it"
+	case p.Kept && dry:
+		return "would keep the original: compressing would not make it smaller, so no file would be written"
+	case p.Kept:
+		return "kept the original: compressing did not make it smaller, so no file was written"
+	case p.Larger && dry:
+		return "would be larger than the input: " + string(format) + ", the format --to names, does not make this picture smaller"
+	case p.Larger:
+		return "larger than the input: " + string(format) + ", the format --to names, does not make this picture smaller"
+	}
+	return ""
 }
 
 // compressFormat is the format image compress writes for in without a --to
@@ -103,7 +121,7 @@ The result is at most 100 megapixels (10000x10000); a larger size is USAGE.`,
 				if err != nil {
 					return err
 				}
-				return imgx.Save(dest, resized, format, 85)
+				return imgx.Save(dest, resized, format)
 			}))
 		},
 	}
@@ -130,7 +148,7 @@ func imageConvert() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return imgx.Save(dest, img, fmtOut, 85)
+				return imgx.Save(dest, img, fmtOut)
 			}))
 		},
 	}
@@ -188,7 +206,7 @@ func imageCrop() *cobra.Command {
 				if f, err := imgx.ExtFormat(dest); err == nil {
 					format = f
 				}
-				return imgx.Save(dest, cropped, format, 85)
+				return imgx.Save(dest, cropped, format)
 			}))
 		},
 	}
@@ -217,7 +235,7 @@ func imageRotate() *cobra.Command {
 				if f, err := imgx.ExtFormat(dest); err == nil {
 					format = f
 				}
-				return imgx.Save(dest, rot, format, 85)
+				return imgx.Save(dest, rot, format)
 			}))
 		},
 	}
@@ -251,7 +269,7 @@ flags below: --watermark, then --grayscale.`,
 				if gray {
 					img = imgx.Grayscale(img)
 				}
-				return imgx.Save(dest, img, format, 85)
+				return imgx.Save(dest, img, format)
 			}))
 		},
 	}
@@ -344,12 +362,18 @@ func outputKey(p string) string {
 }
 
 // imageStep writes the output dest of the input in. It returns a note for
-// that input's result ("" for none), and whether it wrote dest.
-type imageStep func(in, dest string) (note string, wrote bool, err error)
+// that input's result ("" for none), and whether it wrote dest. With dry
+// (--dry-run) it writes nothing and says what it would do.
+type imageStep func(in, dest string, dry bool) (note string, wrote bool, err error)
 
 // plain is an imageStep that always writes dest, with no note.
 func plain(fn func(in, dest string) error) imageStep {
-	return func(in, dest string) (string, bool, error) { return "", true, fn(in, dest) }
+	return func(in, dest string, dry bool) (string, bool, error) {
+		if dry {
+			return "", true, nil
+		}
+		return "", true, fn(in, dest)
+	}
 }
 
 // runImageBatch runs fn on every input, one result each: an input that
@@ -410,16 +434,14 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, outFormat f
 			continue
 		}
 		rs[i].OK = true
-		if !g.dryRun {
-			note, wrote, err := fn(in.path, dests[i])
-			if err != nil {
-				rs[i].OK, rs[i].Error = false, imageErr(in.path, err)
-				continue
-			}
-			rs[i].Note = note
-			if !wrote {
-				continue
-			}
+		note, wrote, err := fn(in.path, dests[i], g.dryRun)
+		if err != nil {
+			rs[i].OK, rs[i].Error = false, imageErr(in.path, err)
+			continue
+		}
+		rs[i].Note = note
+		if !wrote {
+			continue
 		}
 		rs[i].Output = dests[i]
 		written = append(written, dests[i])

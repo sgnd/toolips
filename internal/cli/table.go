@@ -134,17 +134,6 @@ var topGroups = []struct{ id, title string }{
 	{"about", "About toolips:"},
 }
 
-// topNames is the closed list of names at the top level (spec 2.2). A new
-// top name needs the owner's yes.
-var topNames = []string{
-	"list", "config", "update", "version", "schema", "completion",
-	"document", "image", "video", "audio", "archive", "file", "data", "text",
-	"security", "network", "web", "time", "number",
-	"snippet", "engine", "model",
-	"status",
-	"agent", "doctor",
-}
-
 // typeWords is the closed list of the JSON field of the input: the word of
 // the type, as in `{"document": ["a.pdf"]}`.
 var typeWords = []string{

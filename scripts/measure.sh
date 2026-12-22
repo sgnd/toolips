@@ -1,14 +1,73 @@
 #!/bin/sh
-# Prints the binary size and the peak memory of `document pdf merge` and `document pdf compress`
-# as a markdown table. The test PDFs hold random image data, so compress
-# cannot shrink them. Usage: scripts/measure.sh ./bin/toolips
+# Checks the size and memory budgets in CONTRIBUTING.md and prints the
+# numbers as a markdown table. It exits 1 when a number is over its budget,
+# or when a run wrote nothing.
+#
+# Usage: scripts/measure.sh BIN BINS
+#   BIN   the binary to run here (./bin/toolips)
+#   BINS  the folder `make bins` wrote, one toolips_OS_ARCH folder per
+#         platform; each binary in it is held to its platform's size budget
+#
+# MAX_MEMORY_MB and MAX_SIZE_MB replace the budgets, for the tests of this
+# script.
 set -eu
 
+# Budgets in MiB (1048576 bytes). Measured values and headroom: CONTRIBUTING.md.
+max_memory=${MAX_MEMORY_MB:-100}
+size_budget() {
+  if [ -n "${MAX_SIZE_MB:-}" ]; then
+    echo "$MAX_SIZE_MB"
+    return
+  fi
+  case $1 in
+    darwin_amd64 | linux_amd64 | windows_amd64) echo 20 ;;
+    darwin_arm64 | linux_arm64 | windows_arm64) echo 18 ;;
+    *) echo "" ;;
+  esac
+}
+
 bin=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+bins=$(cd "$2" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+over=0
 
-size=$(wc -c <"$bin" | tr -d ' ')
+mb() { awk -v b="$1" 'BEGIN { printf "%.1f", b / 1048576 }'; }
+
+echo "| What | Result | Budget |"
+echo "|---|---|---|"
+
+found=0
+for dir in "$bins"/toolips_*; do
+  [ -d "$dir" ] || continue
+  found=1
+  platform=${dir##*/toolips_}
+  exe=$dir/toolips
+  [ -f "$exe" ] || exe=$dir/toolips.exe
+  budget=$(size_budget "$platform")
+  if [ -z "$budget" ]; then
+    echo "measure: no size budget for $platform; add one here and in CONTRIBUTING.md" >&2
+    over=1
+    continue
+  fi
+  if [ ! -f "$exe" ]; then
+    echo "measure: no binary in $dir" >&2
+    over=1
+    continue
+  fi
+  size=$(wc -c <"$exe" | tr -d ' ')
+  mark=""
+  if [ "$size" -gt $((budget * 1048576)) ]; then
+    mark=" (over)"
+    over=1
+    echo "measure: the $platform binary is $(mb "$size") MiB, over its budget of $budget MiB" >&2
+  fi
+  echo "| Binary $platform | $(mb "$size") MiB$mark | $budget MiB |"
+done
+if [ "$found" = 0 ]; then
+  echo "measure: no toolips_OS_ARCH folder in $bins; run make bins first" >&2
+  exit 1
+fi
 
 python3 - "$work" <<'PY'
 import os, struct, sys, zlib
@@ -25,7 +84,7 @@ PY
 cd "$work"
 for i in 0 1 2 3 4; do "$bin" image merge "p$i.png" --to "p$i.pdf" -o json >/dev/null; done
 
-# peak resident memory in MB of one command: GNU time (-v, kB) or BSD time (-l, bytes)
+# peak resident memory in MiB of one command: GNU time (-v, kB) or BSD time (-l, bytes)
 peak() {
   if /usr/bin/time -v true >/dev/null 2>&1; then
     /usr/bin/time -v "$@" 2>&1 >/dev/null | awk '/Maximum resident set size/ { printf "%d", $NF / 1024 }'
@@ -34,14 +93,25 @@ peak() {
   fi
 }
 
+# memory WHAT MIB: one row, held to the memory budget
+memory() {
+  mark=""
+  if [ -z "$2" ]; then
+    echo "measure: no peak memory for $1" >&2
+    over=1
+  elif [ "$2" -gt "$max_memory" ]; then
+    mark=" (over)"
+    over=1
+    echo "measure: $1 took $2 MiB, over its budget of $max_memory MiB" >&2
+  fi
+  echo "| $1 | ${2:-?} MiB peak memory$mark | $max_memory MiB |"
+}
+
 in_bytes=$(cat p0.pdf p1.pdf p2.pdf p3.pdf p4.pdf | wc -c | tr -d ' ')
 merge_mb=$(peak "$bin" document pdf merge p0.pdf p1.pdf p2.pdf p3.pdf p4.pdf --to merged.pdf --overwrite -o json)
 compress_mb=$(peak "$bin" document pdf compress merged.pdf --to small.pdf --overwrite -o json)
 [ -s merged.pdf ] && [ -s small.pdf ] || { echo "measure: merge or compress wrote nothing" >&2; exit 1; }
 
-mb() { awk -v b="$1" 'BEGIN { printf "%.0f", b / 1048576 }'; }
-echo "| What | Result |"
-echo "|---|---|"
-echo "| Binary ($(uname -s) $(uname -m)) | $(mb "$size") MB |"
-echo "| \`document pdf merge\` of five PDFs, $(mb "$in_bytes") MB in all | ${merge_mb} MB peak memory |"
-echo "| \`document pdf compress\` of the merged $(mb "$(wc -c <merged.pdf)") MB PDF | ${compress_mb} MB peak memory |"
+memory "\`document pdf merge\` of five PDFs, $(mb "$in_bytes") MiB in all ($(uname -s) $(uname -m))" "$merge_mb"
+memory "\`document pdf compress\` of the merged $(mb "$(wc -c <merged.pdf)") MiB PDF ($(uname -s) $(uname -m))" "$compress_mb"
+exit "$over"

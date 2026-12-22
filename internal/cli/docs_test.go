@@ -220,3 +220,33 @@ func TestHelpShape(t *testing.T) {
 		t.Errorf("the root help does not end with a Start: line: %q", root.Example)
 	}
 }
+
+// The README's Uninstall section removes what toolips writes: the binary
+// from both folders install.sh picks, and every skill folder of
+// `agent skill install`.
+func TestReadmeUninstallNamesWhatToolipsWrites(t *testing.T) {
+	readme := repoFile(t, "README.md")
+	i := strings.Index(readme, "\n## Uninstall\n")
+	if i < 0 {
+		t.Fatal("no \"## Uninstall\" section in README.md")
+	}
+	section := readme[i+1:]
+	if j := strings.Index(section[1:], "\n## "); j >= 0 {
+		section = section[:j+1]
+	}
+	install := repoFile(t, "install.sh")
+	want := []string{"/usr/local/bin/toolips", "~/.local/bin/toolips", "--project", ".toolips-stage-"}
+	for _, d := range skillDirs {
+		want = append(want, "~/"+d+"/toolips")
+	}
+	for _, w := range want {
+		if !strings.Contains(section, w) {
+			t.Errorf("the Uninstall section does not name %q", w)
+		}
+	}
+	for _, dir := range []string{`dir="/usr/local/bin"`, `dir="$HOME/.local/bin"`} {
+		if !strings.Contains(install, dir) {
+			t.Errorf("install.sh no longer installs into %s; update the Uninstall section", dir)
+		}
+	}
+}
