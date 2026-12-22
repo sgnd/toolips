@@ -540,7 +540,7 @@ func TestCheckTLSLocal(t *testing.T) {
 	if res.Protocol == "" || res.DaysLeft < 0 {
 		t.Fatalf("%+v", res)
 	}
-	if secx.CertSummary(leafCert) != "localhost" {
-		t.Fatalf("dns=%s", secx.CertSummary(leafCert))
+	if got := strings.Join(leafCert.DNSNames, ","); got != "localhost" {
+		t.Fatalf("dns=%s", got)
 	}
 }

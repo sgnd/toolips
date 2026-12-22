@@ -114,14 +114,10 @@ func Compress(ctx context.Context, inFile, outFile string) (err error) {
 }
 
 // Rotate rotates selected pages clockwise by degrees (90/180/270).
-// An empty outFile overwrites in place via a temp file.
 func Rotate(ctx context.Context, inFile, outFile string, degrees int, pages []string) (err error) {
 	defer recoverPDF(&err)
 	if degrees%90 != 0 {
 		return fmt.Errorf("rotation must be a multiple of 90 (got %d)", degrees)
-	}
-	if outFile == "" {
-		outFile = inFile
 	}
 	return filex.Stage(outFile, func(tmp string) error {
 		return api.RotateFile(ctx, inFile, tmp, degrees, pages, conf())
@@ -137,9 +133,6 @@ func Watermark(ctx context.Context, inFile, outFile, text, desc string, pages []
 	if desc == "" {
 		desc = "font:Helvetica, points:48, scale:0.5, op:0.3, rot:45"
 	}
-	if outFile == "" {
-		outFile = inFile
-	}
 	c := conf()
 	wm, err := api.TextWatermark(ctx, text, desc, true, false, types.POINTS, c)
 	if err != nil {
@@ -154,10 +147,10 @@ func Watermark(ctx context.Context, inFile, outFile, text, desc string, pages []
 // outDir only when every one is written (filex.StageDir).
 // This is not page rasterization (that would need CGO); it only pulls
 // images already embedded in the PDF.
-func ToImage(ctx context.Context, inFile, outDir string, pages []string) (err error) {
+func ToImage(ctx context.Context, inFile, outDir string) (err error) {
 	defer recoverPDF(&err)
 	return filex.StageDir(outDir, func(dir string) error {
-		return extractImagesFile(ctx, inFile, dir, pages, conf())
+		return extractImagesFile(ctx, inFile, dir, nil, conf())
 	})
 }
 

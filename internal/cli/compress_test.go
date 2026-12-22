@@ -220,3 +220,47 @@ func TestCompressWithoutToNeverWritesALargerResult(t *testing.T) {
 		t.Errorf("%s holds %d files, want none", to, len(ents))
 	}
 }
+
+// --dry-run says what the real run does: an input that compressing would
+// not make smaller lists no output, and one that it would lists its output.
+// The dry run writes nothing.
+func TestCompressDryRunMatchesTheRealRun(t *testing.T) {
+	dir := t.TempDir()
+	small := filepath.Join(dir, "small.jpg")
+	writeNoiseJPEG(t, small, 30)
+	clear := filepath.Join(dir, "clear.png")
+	writeClearPNG(t, clear)
+	to := filepath.Join(dir, "out")
+	args := []string{"image", "compress", small, clear, "--quality", "95", "--to-dir", to, "-o", "json"}
+
+	code, dry := runFailure(t, append(args, "--dry-run"))
+	if code != 0 {
+		t.Fatalf("dry run exit %d, error %v", code, dry["error"])
+	}
+	if _, err := os.Stat(to); !os.IsNotExist(err) {
+		t.Fatalf("the dry run made %s: %v", to, err)
+	}
+	code, real := runFailure(t, args)
+	if code != 0 {
+		t.Fatalf("real run exit %d, error %v", code, real["error"])
+	}
+	wantOut := map[string]any{small: nil, clear: filepath.Join(to, "clear.compressed.png")}
+	for name, env := range map[string]map[string]any{"dry run": dry, "real run": real} {
+		rs := resultsOf(t, env)
+		if len(rs) != 2 {
+			t.Fatalf("%s: results %v", name, rs)
+		}
+		for _, r := range rs {
+			if r["output"] != wantOut[fmt.Sprint(r["image"])] {
+				t.Errorf("%s: %v has output %v, want %v", name, r["image"], r["output"], wantOut[fmt.Sprint(r["image"])])
+			}
+		}
+		files, _ := dataOf(env)["files"].([]any)
+		if len(files) != 1 || files[0] != wantOut[clear] {
+			t.Errorf("%s: files %v, want [%s]", name, files, wantOut[clear])
+		}
+	}
+	if r := resultsOf(t, dry)[0]; !strings.Contains(fmt.Sprint(r["note"]), "would keep the original") {
+		t.Errorf("dry run note for the kept input: %v", r["note"])
+	}
+}

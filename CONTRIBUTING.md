@@ -67,7 +67,34 @@ when a command of `toolips schema` was not run.
    Changed, Removed or Fixed.
 3. Open the pull request. CI runs lint on Linux, the unit tests and
    `make e2e` on Linux, macOS and Windows, a cross build for Linux, macOS
-   and Windows, and a check of the binary's size and memory.
+   and Windows, and the size and memory budgets below.
+
+## Size and memory budgets
+
+The CI job "Binary size and memory" runs
+[`scripts/measure.sh`](scripts/measure.sh) on Linux and fails when a number
+is over its budget. Each budget is a whole MiB (1048576 bytes), about 20%
+over the binary sizes measured on 2026-12-22 and about 40% over the peak
+memory, which moves more between systems and Go versions. The headroom
+column is the budget over the largest measured value.
+
+| What | Measured | Budget | Headroom |
+|---|---|---|---|
+| Binary, darwin/amd64 | 16.7 MiB | 20 MiB | 20% |
+| Binary, linux/amd64 | 16.3 MiB | 20 MiB | 23% |
+| Binary, windows/amd64 | 16.8 MiB | 20 MiB | 19% |
+| Binary, darwin/arm64 | 15.4 MiB | 18 MiB | 17% |
+| Binary, linux/arm64 | 14.9 MiB | 18 MiB | 21% |
+| Binary, windows/arm64 | 15.1 MiB | 18 MiB | 19% |
+| Peak memory, `document pdf merge` of five PDFs, 50 MiB in all | 66 to 67 MiB (Linux, CI), 70 MiB (macOS) | 100 MiB | 43% |
+| Peak memory, `document pdf compress` of that PDF | 66 MiB (Linux, CI), 69 MiB (macOS) | 100 MiB | 45% |
+
+The binaries are those of `make bins` (`-trimpath -s -w`). The memory is the
+maximum resident set size that `/usr/bin/time` reports. The PDFs hold
+random image data, so the runs read and write the whole 50 MiB.
+
+A change that needs a higher budget raises it in `scripts/measure.sh` and in
+this table in the same pull request, and says why.
 
 ## Merging outside pull requests
 
