@@ -145,14 +145,14 @@ When piped, every command prints one JSON object: branch on `ok`,
 `data.document`), a list. On failure, read `error.hint`: it says what to do
 next. A mistyped command name may come with `error.suggestion`.
 
-| Exit | Meaning |
-|---|---|
-| 0 | ok |
-| 1 | a local failure (`WRITE_FAILED`, `READ_FAILED`, `HASH_MISMATCH`), or the run was stopped (`CANCELLED`) |
-| 2 | invalid input or usage (`USAGE`, `PDF_INVALID`, `FORMAT_UNSUPPORTED`) |
-| 3 | not found (`INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND`) |
-| 4 | unreachable, TLS or password (`HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`) |
-| 5 | denied by the far side (`HTTP_DENIED`) |
-| 6 | an approval is needed (`NEEDS_PERSON`, `CONFIRM_REQUIRED`) |
-| 7 | timeout |
-| 8 | output exists (`OUTPUT_EXISTS`) |
+| Exit | Meaning | Codes |
+|---|---|---|
+| 0 | ok | none |
+| 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED` (the run was stopped), `COMMAND_FAILED` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID` |
+| 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
+| 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
+| 5 | denied | `HTTP_DENIED` |
+| 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
+| 7 | timeout | `HOST_TIMEOUT`: try again, or raise `--timeout` |
+| 8 | output exists | `OUTPUT_EXISTS` |

@@ -19,13 +19,16 @@ func tlsCheck() *cobra.Command {
 		Long: "Check a host's TLS certificate: expiry, chain and protocol. It connects to the host you name.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireName(args[0], "host"); err != nil {
+				return err
+			}
 			res := secx.CheckTLS(args[0], port, timeout)
 			if !res.OK {
 				code := out.CodeTLSFailed
 				if res.Dial {
 					code = out.CodeHostUnreachable
 				}
-				return softFail(cmd, res, out.E(code, "check the host, the port and the network", "%s", res.Error))
+				return softFail(cmd, res, netErr(cmd, res.Err, code, "check the host, the port and the network", res.Error))
 			}
 			return done(cmd, res)
 		},
@@ -65,7 +68,7 @@ as a URL is not shown at all.`,
 				return out.Usage("%v", err)
 			}
 			if err != nil {
-				return softFail(cmd, httpFailOut{URL: res.URL}, out.E(out.CodeHostUnreachable, "check the URL and the network", "%s", err))
+				return softFail(cmd, httpFailOut{URL: res.URL}, netErr(cmd, err, out.CodeHostUnreachable, "check the URL and the network", err.Error()))
 			}
 			return done(cmd, res)
 		},
@@ -85,6 +88,9 @@ func domainList() *cobra.Command {
 		Long: "List the certificates the public certificate transparency logs hold for a domain (crt.sh).",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireName(args[0], "domain"); err != nil {
+				return err
+			}
 			client := &http.Client{Timeout: 30 * time.Second}
 			res := secx.SearchCT(args[0], client, baseURL)
 			if res.Error != "" {
@@ -92,7 +98,7 @@ func domainList() *cobra.Command {
 				if strings.HasPrefix(res.Error, "HTTP ") {
 					code = out.CodeHTTPDenied
 				}
-				return softFail(cmd, res, out.E(code, "check the domain and the network", "%s", res.Error))
+				return softFail(cmd, res, netErr(cmd, res.Err, code, "check the domain and the network", res.Error))
 			}
 			return done(cmd, res)
 		},
@@ -103,6 +109,9 @@ func domainList() *cobra.Command {
 
 // dnsLookup runs the lookup both DNS commands share and maps its failure.
 func dnsLookup(cmd *cobra.Command, domain, server string, timeout time.Duration) (secx.DNSCheck, error) {
+	if err := requireName(domain, "domain"); err != nil {
+		return secx.DNSCheck{}, err
+	}
 	var r secx.Resolver
 	if server != "" {
 		r = secx.ResolverFor(server)
@@ -113,9 +122,31 @@ func dnsLookup(cmd *cobra.Command, domain, server string, timeout time.Duration)
 		if res.NotFound {
 			code, hint = out.CodeDomainNotFound, "check the spelling of the domain"
 		}
-		return res, softFail(cmd, dnsFailOut{Domain: res.Domain}, out.E(code, hint, "%s", res.Error))
+		return res, softFail(cmd, dnsFailOut{Domain: res.Domain}, netErr(cmd, res.Err, code, hint, res.Error))
 	}
 	return res, nil
+}
+
+// requireName refuses an empty host or domain (what names it) before any
+// lookup: an empty host would connect to this computer.
+func requireName(arg, what string) error {
+	if strings.TrimSpace(arg) == "" {
+		return out.Usage("the %s is empty", what)
+	}
+	return nil
+}
+
+// netErr is the error of a network command: what classify knows of err (a
+// host that did not answer in time), else code with hint and the message
+// msg. A timeout hint names --timeout where the command has it.
+func netErr(cmd *cobra.Command, err error, code out.Code, hint, msg string) *out.Error {
+	if e, ok := classify(err); ok {
+		if e.Code == out.CodeHostTimeout.Name && cmd.Flags().Lookup("timeout") != nil {
+			e.Hint = "the host did not answer in time: check the host and the network, or raise --timeout"
+		}
+		return e
+	}
+	return out.E(code, hint, "%s", msg)
 }
 
 type dnsFailOut struct {

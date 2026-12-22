@@ -111,6 +111,9 @@ not ok. A list with no checksum is SUM_FILE_INVALID (exit 2).`,
 			}
 			results, err := hashx.Verify(sumFile, args)
 			if err != nil {
+				if e, ok := classify(err, sumFile); ok {
+					return e
+				}
 				return out.E(out.CodeSumFileInvalid, "check that the list is in the sha256sum format", "%v", err)
 			}
 			res := verifyOut{Files: results}

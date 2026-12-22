@@ -745,7 +745,7 @@ func TestCheckDNSDMARCLookupFailure(t *testing.T) {
 		r := base
 		r.failTXT = map[string]error{"_dmarc.example.com": fail}
 		res := CheckDNS("example.com", r, time.Second)
-		if res.Error == "" {
+		if res.Error == "" || res.Err == nil {
 			t.Errorf("%s: no error: %+v", name, res)
 		}
 		for _, p := range res.Problems {

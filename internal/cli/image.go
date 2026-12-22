@@ -257,11 +257,20 @@ flags below: --watermark, then --grayscale.`,
 	return cmd
 }
 
-// imageErr tells a format the command does not handle from a damaged file,
-// and a result over the size limit (USAGE) from both.
+// imageErr turns an error of an image command into the error it answers
+// with: a result over the size limit is USAGE; then what classify knows (in
+// is the file the command reads); an empty file is IMAGE_INVALID; a format
+// the command does not take is FORMAT_UNSUPPORTED; anything else is a
+// damaged picture, IMAGE_INVALID.
 func imageErr(in string, err error) *out.Error {
 	if errors.Is(err, imgx.ErrTooLarge) {
 		return out.E(out.CodeUsage, "choose a smaller --width or --height", "%s: %v", in, err)
+	}
+	if e, ok := classify(err, in); ok {
+		return e
+	}
+	if st, serr := os.Stat(in); serr == nil && st.Size() == 0 {
+		return out.E(out.CodeImageInvalid, "check the input image", "%s is empty", in)
 	}
 	var ue *imgx.UnsupportedError
 	if errors.Is(err, image.ErrFormat) || errors.As(err, &ue) {
@@ -531,6 +540,9 @@ To split a PDF again, use "toolips document pdf split".`,
 				return done(cmd, newFilesOut([]string{outPath}, ""))
 			}
 			if err := fromImage(cmd.Context(), args, outPath); err != nil {
+				if e, ok := classify(err, args...); ok {
+					return e
+				}
 				if errors.Is(err, pdfx.ErrStructure) {
 					return out.E(out.CodeCommandFailed, "check that the images open elsewhere; if they do, report it as a bug in toolips", "the PDF library failed while it put the images into a PDF")
 				}

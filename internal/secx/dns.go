@@ -31,6 +31,8 @@ type DNSCheck struct {
 	Problems []string `json:"problems"`
 	NotFound bool     `json:"not_found,omitempty"`
 	Error    string   `json:"error,omitempty"`
+	// Err is the lookup error behind Error, for the caller to class it.
+	Err error `json:"-"`
 }
 
 // MXHost is one mail server and its preference (lower is tried first).
@@ -142,6 +144,7 @@ func CheckDNS(domain string, r Resolver, timeout time.Duration) DNSCheck {
 	for _, err := range []error{ipErr, mxErr, txtErr, dmarcErr} {
 		if err != nil && !isNotFound(err) {
 			res.Error = err.Error()
+			res.Err = err
 			return res
 		}
 	}

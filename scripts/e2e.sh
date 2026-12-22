@@ -126,6 +126,21 @@ run 4 false HOST_UNREACHABLE network dns show example.invalid --server 127.0.0.1
 run 4 false HOST_UNREACHABLE network email check example.invalid --server 127.0.0.1:1 --timeout 5s
 run 4 false HOST_UNREACHABLE network domain list example.invalid --api http://127.0.0.1:1/
 
+# A host that takes the connection or the question and never answers:
+# HOST_TIMEOUT (exit 7). The helper holds its two addresses for 60 seconds.
+"$check" silent 60 >"$work/silent" &
+silent_pid=$!
+tries=0
+while [ ! -s "$work/silent" ] && [ "$tries" -lt 20 ]; do
+	sleep 1
+	tries=$((tries + 1))
+done
+read -r silent_tcp silent_udp <"$work/silent" || { echo "e2e: FAIL: the silent host did not start" >&2; exit 1; }
+run 7 false HOST_TIMEOUT network tls check 127.0.0.1 --port "${silent_tcp##*:}" --timeout 2s
+run 7 false HOST_TIMEOUT network dns show example.invalid --server "$silent_udp" --timeout 2s
+run 7 false HOST_TIMEOUT network email check example.invalid --server "$silent_udp" --timeout 2s
+kill "$silent_pid" 2>/dev/null || true
+
 # Refusals: a bad argument, a missing file, an approval not given, and the
 # other stops.
 run 2 false USAGE image resize photo.png
@@ -133,6 +148,12 @@ run 2 false USAGE image resize photo.png --width 4000000000 --height 4000000000
 run 2 false USAGE image resize photo.png --width 60000 --to huge.png
 run 2 false USAGE image convert photo.png --format webp
 run 2 false USAGE document pdf page extract four.pdf --pages 2-3-4
+run 2 false USAGE document pdf page extract four.pdf --pages 9 --to beyond.pdf
+run 2 false USAGE document pdf page delete four.pdf --pages 1-4 --to none.pdf
+run 2 false USAGE document pdf rotate four.pdf --degrees 45 --to tilted.pdf
+run 2 false USAGE image rotate photo.png --degrees 45 --to tilted.png
+run 2 false USAGE network tls check ""
+run 2 false USAGE network dns show ""
 run 3 false INPUT_NOT_FOUND document pdf show missing.pdf
 run 3 false INPUT_NOT_FOUND security jwt show missing.jwt
 run 6 false CONFIRM_REQUIRED document pdf split four.pdf --to-dir parts --overwrite

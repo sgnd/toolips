@@ -131,9 +131,26 @@ and in a glob the longest leading folder path that exists is that folder
 you add `--overwrite`; an input is never replaced, also with
 `--overwrite`. A command that takes several files gives one result per
 file (`data.results`): one file that fails does not stop the others, and
-the exit code is that of the first that failed. Exit codes: 0 ok, 1 local
-failure, 2 invalid or usage, 3 not found, 4 unreachable or wrong password,
-5 denied, 6 approval needed, 7 timeout, 8 output exists.
+the exit code is that of the first that failed.
+
+Every failure answers with one error code (`error.code` in JSON), and each
+code has one exit code:
+
+| Exit | Meaning | Codes |
+|---|---|---|
+| 0 | ok | none |
+| 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED`, `COMMAND_FAILED` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID` |
+| 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
+| 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
+| 5 | denied | `HTTP_DENIED` |
+| 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
+| 7 | timeout | `HOST_TIMEOUT` (a host or DNS server did not answer in time) |
+| 8 | output exists | `OUTPUT_EXISTS` |
+
+A mistake in the arguments or flags is `USAGE`, before any work. A file
+that cannot be read is `READ_FAILED` and one that cannot be written is
+`WRITE_FAILED`, in every command.
 
 A write goes into a hidden staging folder beside its output
 (`.toolips-stage-*`) and is moved into place only when it is whole. Ctrl-C

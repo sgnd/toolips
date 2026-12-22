@@ -29,6 +29,8 @@ type CTResult struct {
 	Entries []CTEntry `json:"entries"`
 	Source  string    `json:"source"`
 	Error   string    `json:"error,omitempty"`
+	// Err is the error behind Error, for the caller to class it.
+	Err error `json:"-"`
 }
 
 func (c CTResult) Text() string {
@@ -89,13 +91,13 @@ func SearchCT(domain string, client *http.Client, baseURL string) CTResult {
 
 	resp, err := client.Get(u.String())
 	if err != nil {
-		res.Error = err.Error()
+		res.Error, res.Err = err.Error(), err
 		return res
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		res.Error = err.Error()
+		res.Error, res.Err = err.Error(), err
 		return res
 	}
 	if resp.StatusCode >= 400 {

@@ -3,6 +3,7 @@
 //
 //	e2e result OK CODE SEEN < out.json   # one JSON object; ok is OK (true or false); error.code is CODE ("-" for none); the command id is added to SEEN
 //	e2e missing SCHEMA SEEN              # print each command id of `toolips schema` (in SCHEMA) that SEEN lacks; exit 1 when one is missing
+//	e2e silent SECONDS                   # listen on TCP and UDP on 127.0.0.1 and never answer, for SECONDS; print "TCP_ADDR UDP_ADDR" first
 package main
 
 import (
@@ -11,8 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 func main() {
@@ -32,8 +37,66 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return appendLine(args[3], id)
 	case len(args) == 3 && args[0] == "missing":
 		return missing(args[1], args[2], stdout)
+	case len(args) == 2 && args[0] == "silent":
+		secs, err := strconv.Atoi(args[1])
+		if err != nil || secs < 1 {
+			return fmt.Errorf("SECONDS must be a whole number above 0, not %q", args[1])
+		}
+		return silent(time.Duration(secs)*time.Second, stdout)
 	}
-	return errors.New("usage: e2e result OK CODE SEEN | e2e missing SCHEMA SEEN")
+	return errors.New("usage: e2e result OK CODE SEEN | e2e missing SCHEMA SEEN | e2e silent SECONDS")
+}
+
+// silent is a host that never answers, for the timeout checks: a TCP
+// listener that accepts and keeps each connection without a word, and a
+// UDP socket that reads DNS questions and drops them. It prints both
+// addresses on one line, then holds them for d.
+func silent(d time.Duration, stdout io.Writer) error {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer pc.Close()
+	// The connections are held, and closed at the end, so none is closed
+	// before the client gives up.
+	var mu sync.Mutex
+	var held []net.Conn
+	defer func() {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range held {
+			c.Close()
+		}
+	}()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			held = append(held, c)
+			mu.Unlock()
+		}
+	}()
+	go func() {
+		buf := make([]byte, 512)
+		for {
+			if _, _, err := pc.ReadFrom(buf); err != nil {
+				return
+			}
+		}
+	}()
+	if _, err := fmt.Fprintln(stdout, ln.Addr().String(), pc.LocalAddr().String()); err != nil {
+		return err
+	}
+	time.Sleep(d)
+	return nil
 }
 
 // envelope is the part of every JSON answer of toolips that the check reads.

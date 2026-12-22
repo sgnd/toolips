@@ -170,13 +170,19 @@ func readSecretLine(cmd *cobra.Command, path, what, hint string, limit int64) (s
 	if path != "-" {
 		f, err := os.Open(path)
 		if err != nil {
-			return "", out.E(out.CodeInputNotFound, hint, "%s: no such file", path)
+			if e, ok := classify(err, path); ok {
+				return "", e.WithHint(hint)
+			}
+			return "", out.E(out.CodeReadFailed, hint, "read %s: %v", what, err)
 		}
 		defer f.Close()
 		r = f
 	}
 	line, err := bufio.NewReader(io.LimitReader(r, limit)).ReadString('\n')
 	if err != nil && err != io.EOF {
+		if e, ok := classify(err, path); ok {
+			return "", e.WithHint(hint)
+		}
 		return "", out.E(out.CodeReadFailed, hint, "read %s: %v", what, err)
 	}
 	v := strings.TrimRight(line, "\r\n")
