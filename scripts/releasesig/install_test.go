@@ -40,6 +40,16 @@ func withKey(t *testing.T, pub string) string {
 	return keysLine.ReplaceAllLiteralString(s, `KEYS="`+pub+`"`)
 }
 
+// withNewest is script with v as the newest release it knows, so that a test
+// does not change when the release steps raise that line.
+func withNewest(t *testing.T, script, v string) string {
+	t.Helper()
+	if !newestLine.MatchString(script) {
+		t.Fatal(`install.sh has no NEWEST="..." line`)
+	}
+	return newestLine.ReplaceAllLiteralString(script, `NEWEST="`+v+`"`)
+}
+
 // the programs install.sh may use, besides the one that checks a signature
 var installTools = []string{"sh", "tar", "gzip", "uname", "tr", "grep", "cut", "awk", "sed", "head", "wc", "cat",
 	"mktemp", "rm", "cp", "mv", "chmod", "mkdir", "sha256sum", "shasum", "env", "basename", "dirname"}
@@ -170,7 +180,7 @@ func TestInstallScriptChecksTheSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, other, _ := newKey()
-	script := withKey(t, pub)
+	script := withNewest(t, withKey(t, pub), "v0.5.0")
 	ran := 0
 	for _, checker := range checkers {
 		if !canCheck(checker) {
@@ -289,15 +299,12 @@ func TestInstallScriptOldReleases(t *testing.T) {
 		if ok || installed != "" || !strings.Contains(out, "does not match checksums.txt") {
 			t.Errorf("%s with its own checksums.txt: want the pin accepted and the archive refused (ok=%v):\n%s", v, ok, out)
 		}
-		// the same files served as the newest release: v0.4.0 passes the
-		// pin, an older one is refused before the archive is read
+		// the same files served as the newest release: refused as older
+		// than the newest release install.sh knows, before the archive is
+		// read
 		out, ok, installed = runInstall(t, script, rel, "no-such-program")
-		want := "older than v0.4.0"
-		if v == "v0.4.0" {
-			want = "does not match checksums.txt"
-		}
-		if ok || installed != "" || !strings.Contains(out, want) {
-			t.Errorf("%s as the newest release: want %q (ok=%v):\n%s", v, want, ok, out)
+		if want := "TOOLIPS_VERSION=" + v; ok || installed != "" || !strings.Contains(out, want) {
+			t.Errorf("%s as the newest release: want a refusal that says %q (ok=%v):\n%s", v, want, ok, out)
 		}
 		// the release's files replaced together: the pin refuses them
 		own := newRelease(t, v, "replaced")
@@ -333,53 +340,113 @@ func withPin(t *testing.T, script, version, sums string) string {
 	return pin.ReplaceAllLiteralString(script, version+" "+hex.EncodeToString(sum[:]))
 }
 
-// Until the first signed release, the newest release is v0.4.0, which has no
-// signature. It installs through its pinned checksums.txt whether a version
-// is asked for or not, with the release key on the KEYS line or without it.
-func TestInstallScriptNewestUnsignedRelease(t *testing.T) {
+// v0.4.0, which has no signature, asked for by version installs through its
+// pinned checksums.txt, with the release key on the KEYS line or without it.
+func TestInstallScriptInstallsTheNewestUnsignedReleaseAskedFor(t *testing.T) {
 	pub, _, _ := newKey()
 	rel := newRelease(t, "v0.4.0", "v0.4.0")
 	for name, keys := range map[string]string{"with a release key": pub, "without a release key": placeholderKey} {
 		script := withPin(t, withKey(t, keys), "v0.4.0", rel.sums)
-		for _, env := range [][]string{nil, {"TOOLIPS_VERSION=v0.4.0"}} {
-			out, ok, installed := runInstall(t, script, rel, "no-such-program", env...)
-			if !ok || !strings.Contains(installed, "echo v0.4.0") {
-				t.Errorf("%s, %v: not installed (ok=%v):\n%s", name, env, ok, out)
-			}
-			if !strings.Contains(out, "has no signature") {
-				t.Errorf("%s, %v: the install does not say the release has no signature:\n%s", name, env, out)
-			}
+		out, ok, installed := runInstall(t, script, rel, "no-such-program", "TOOLIPS_VERSION=v0.4.0")
+		if !ok || !strings.Contains(installed, "echo v0.4.0") {
+			t.Errorf("%s: not installed (ok=%v):\n%s", name, ok, out)
+		}
+		if !strings.Contains(out, "has no signature") {
+			t.Errorf("%s: the install does not say the release has no signature:\n%s", name, out)
 		}
 	}
 }
 
-// With no version asked for, the newest release must not be older than the
-// newest unsigned release install.sh knows: older files served as the newest
-// release are refused. Asked for by version, an older release installs.
-func TestInstallScriptRefusesAnOlderNewestRelease(t *testing.T) {
-	pub, priv, _ := newKey()
-	old := newRelease(t, "v0.2.0", "v0.2.0")
-	script := withPin(t, withKey(t, pub), "v0.2.0", old.sums)
-	out, ok, installed := runInstall(t, script, old, "no-such-program")
-	if ok || installed != "" || !strings.Contains(out, "older than v0.4.0") || !strings.Contains(out, "nothing was installed") {
-		t.Errorf("v0.2.0 served as the newest release: want a refusal (ok=%v):\n%s", ok, out)
-	}
-	out, ok, installed = runInstall(t, script, old, "no-such-program", "TOOLIPS_VERSION=v0.2.0")
-	if !ok || !strings.Contains(installed, "echo v0.2.0") {
-		t.Errorf("v0.2.0 asked for by version: not installed (ok=%v):\n%s", ok, out)
-	}
+// notNewest is the line an install of an older release asked for by version
+// prints.
+const notNewest = "is not the newest release"
+
+// Asked for by version, a release older than the newest release install.sh
+// knows installs: a signed one by its signature, v0.4.0 by its pinned
+// checksums.txt. Each says in one line that it is not the newest; the newest
+// asked for by version does not.
+func TestInstallScriptInstallsAnOlderReleaseAskedFor(t *testing.T) {
 	if !canCheck("perl") {
-		t.Skip("perl with Math::BigInt is not on this computer: the signed case was not run")
+		noChecker(t)
 	}
-	signedOld := signed(t, priv, newRelease(t, "v0.3.0", "signed v0.3.0"))
-	out, ok, installed = runInstall(t, withKey(t, pub), signedOld, "perl")
-	if ok || installed != "" || !strings.Contains(out, "older than v0.4.0") {
-		t.Errorf("a signed v0.3.0 served as the newest release: want a refusal (ok=%v):\n%s", ok, out)
+	pub, priv, _ := newKey()
+	script := withNewest(t, withKey(t, pub), "v0.6.0")
+	for _, c := range []struct {
+		tag   string
+		older bool
+	}{{"v0.5.0", true}, {"v0.6.0", false}} {
+		out, ok, installed := runInstall(t, script, signed(t, priv, newRelease(t, c.tag, c.tag)), "perl", "TOOLIPS_VERSION="+c.tag)
+		if !ok || !strings.Contains(installed, "echo "+c.tag) {
+			t.Errorf("a signed %s asked for by version: not installed (ok=%v):\n%s", c.tag, ok, out)
+		}
+		if got := strings.Count(out, notNewest); c.older && got != 1 || !c.older && got != 0 {
+			t.Errorf("a signed %s asked for by version: %d lines say %q:\n%s", c.tag, got, notNewest, out)
+		}
 	}
-	for _, tag := range []string{"v0.4.1", "v0.10.0", "v1.0.0"} {
-		out, ok, _ = runInstall(t, withKey(t, pub), signed(t, priv, newRelease(t, tag, tag)), "perl")
-		if !ok {
-			t.Errorf("a signed %s served as the newest release: not installed:\n%s", tag, out)
+	rel := newRelease(t, "v0.4.0", "v0.4.0")
+	out, ok, installed := runInstall(t, withPin(t, withNewest(t, withKey(t, pub), "v0.5.0"), "v0.4.0", rel.sums), rel, "no-such-program", "TOOLIPS_VERSION=v0.4.0")
+	if !ok || !strings.Contains(installed, "echo v0.4.0") {
+		t.Errorf("v0.4.0 asked for by version: not installed (ok=%v):\n%s", ok, out)
+	}
+	if strings.Count(out, notNewest) != 1 || !strings.Contains(out, "v0.4.0 "+notNewest+" (v0.5.0)") {
+		t.Errorf("v0.4.0 asked for by version: want one line that it is not the newest (v0.5.0):\n%s", out)
+	}
+}
+
+// refusedAsOlder: the install refused rel served as the newest release, and
+// said how to ask for version on purpose.
+func refusedAsOlder(t *testing.T, what, version, out string, ok bool, installed string) {
+	t.Helper()
+	if ok || installed != "" {
+		t.Errorf("%s served as the newest release: installed %q (ok=%v), want a refusal:\n%s", what, installed, ok, out)
+		return
+	}
+	for _, say := range []string{"older than", "nothing was installed", "TOOLIPS_VERSION=" + version + " sh"} {
+		if !strings.Contains(out, say) {
+			t.Errorf("%s served as the newest release: the refusal does not say %q:\n%s", what, say, out)
+		}
+	}
+}
+
+// With no version asked for, a release up to v0.4.0 (no signature) served as
+// the newest release is refused: each is older than the newest release
+// install.sh knows. The refusal names the line that installs it on purpose.
+func TestInstallScriptRefusesAnUnsignedNewestRelease(t *testing.T) {
+	pub, _, _ := newKey()
+	for _, v := range []string{"v0.0.1", "v0.4.0"} {
+		rel := newRelease(t, v, v)
+		for name, keys := range map[string]string{"with a release key": pub, "without a release key": placeholderKey} {
+			script := withPin(t, withKey(t, keys), v, rel.sums)
+			out, ok, installed := runInstall(t, script, rel, "no-such-program")
+			refusedAsOlder(t, v+", "+name, v, out, ok, installed)
+		}
+	}
+}
+
+// With no version asked for, a signed release older than the newest release
+// install.sh knows (the NEWEST line) is refused; one as new or newer installs.
+func TestInstallScriptRefusesAnOlderSignedNewestRelease(t *testing.T) {
+	if !canCheck("perl") {
+		noChecker(t)
+	}
+	pub, priv, _ := newKey()
+	// the install.sh of the repository: v0.4.1 comes before every signed
+	// release
+	out, ok, installed := runInstall(t, withKey(t, pub), signed(t, priv, newRelease(t, "v0.4.1", "v0.4.1")), "perl")
+	refusedAsOlder(t, "a signed v0.4.1", "v0.4.1", out, ok, installed)
+
+	script := withNewest(t, withKey(t, pub), "v0.6.0")
+	for _, tag := range []string{"v0.5.0", "v0.5.9", "v0.0.1"} {
+		out, ok, installed := runInstall(t, script, signed(t, priv, newRelease(t, tag, tag)), "perl")
+		refusedAsOlder(t, "a signed "+tag, tag, out, ok, installed)
+		if !strings.Contains(out, "older than v0.6.0") {
+			t.Errorf("a signed %s: the refusal does not name v0.6.0:\n%s", tag, out)
+		}
+	}
+	for _, tag := range []string{"v0.6.0", "v0.6.1", "v0.10.0", "v1.0.0"} {
+		out, ok, installed := runInstall(t, script, signed(t, priv, newRelease(t, tag, tag)), "perl")
+		if !ok || !strings.Contains(installed, "echo "+tag) {
+			t.Errorf("a signed %s served as the newest release: not installed (ok=%v):\n%s", tag, ok, out)
 		}
 	}
 }

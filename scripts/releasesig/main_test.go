@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -11,11 +12,19 @@ import (
 // installScript is the install.sh of this repository.
 const installScript = "../../install.sh"
 
-// installWith writes an install.sh into dir whose KEYS line is keys.
+// installWith writes an install.sh into dir whose KEYS line is keys and
+// whose NEWEST line is v0.5.0.
 func installWith(t *testing.T, dir, keys string) string {
 	t.Helper()
+	return installNewest(t, dir, keys, `NEWEST="v0.5.0"`)
+}
+
+// installNewest writes an install.sh into dir whose KEYS line is keys, with
+// newest as its NEWEST line ("" = none).
+func installNewest(t *testing.T, dir, keys, newest string) string {
+	t.Helper()
 	p := filepath.Join(dir, "install.sh")
-	if err := os.WriteFile(p, []byte("#!/bin/sh\nKEYS=\""+keys+"\"\necho hi\n"), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte("#!/bin/sh\nKEYS=\""+keys+"\"\n"+newest+"\necho hi\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -138,8 +147,45 @@ func TestVerifyRefuses(t *testing.T) {
 	}
 }
 
-// The install.sh of this repository holds a KEYS line that the script reads,
-// and the version line has the form the installer reads.
+// sign refuses a tag that is not the NEWEST line of install.sh: a newer tag
+// would be refused by no install.sh yet and a release step was forgotten; an
+// older tag, published as the latest release, would be refused by every
+// install without TOOLIPS_VERSION. Nothing is written then.
+func TestSignRefusesATagThatIsNotNewest(t *testing.T) {
+	dir := t.TempDir()
+	pub, priv, _ := newKey()
+	t.Setenv("RELEASE_SIGNING_KEY", priv)
+	for _, c := range []struct {
+		tag, newest, say string
+	}{
+		{"v0.5.1", `NEWEST="v0.5.0"`, "NEWEST line of"},
+		{"v0.6.0", `NEWEST="v0.5.0"`, "NEWEST line of"},
+		{"v0.4.9", `NEWEST="v0.5.0"`, "NEWEST line of"},
+		{"v0.5.0", "", `has no NEWEST="..." line`},
+	} {
+		sums := filepath.Join(dir, "checksums.txt")
+		if err := os.WriteFile(sums, []byte(versionLine(c.tag, "2026-12-22")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		err := run([]string{"sign", sums, c.tag, installNewest(t, dir, pub, c.newest)})
+		if err == nil || !strings.Contains(err.Error(), c.say) {
+			t.Errorf("tag %s, install.sh with %q: %v, want %q", c.tag, c.newest, err, c.say)
+		}
+		if _, err := os.Stat(sums + ".sig"); err == nil {
+			t.Fatalf("tag %s, install.sh with %q: wrote a signature", c.tag, c.newest)
+		}
+	}
+	sums := filepath.Join(dir, "checksums.txt")
+	if err := os.WriteFile(sums, []byte(versionLine("v0.5.1", "2026-12-22")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"sign", sums, "v0.5.1", installNewest(t, dir, pub, `NEWEST="v0.5.1"`)}); err != nil {
+		t.Errorf("tag v0.5.1, install.sh with NEWEST v0.5.1: %v", err)
+	}
+}
+
+// The install.sh of this repository holds a KEYS line and a NEWEST line that
+// the script reads, and the version line has the form the installer reads.
 func TestInstallScriptKeysLine(t *testing.T) {
 	b, err := os.ReadFile(installScript)
 	if err != nil {
@@ -147,6 +193,9 @@ func TestInstallScriptKeysLine(t *testing.T) {
 	}
 	if _, ok := keysOf(string(b)); !ok {
 		t.Fatal(`install.sh has no KEYS="..." line`)
+	}
+	if v, ok := newestOf(string(b)); !ok || !regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(v) {
+		t.Fatalf(`install.sh has no NEWEST="vX.Y.Z" line (%q)`, v)
 	}
 	if got := versionLine("v0.5.0", "2026-12-21"); got != "toolips-release v0.5.0 2026-12-21\n" {
 		t.Errorf("version line %q", got)

@@ -79,6 +79,30 @@ the merge commit, so git keeps the CLA record:
 CLA-Signed-By: <login> (#<number>, <YYYY-MM-DD>)
 ```
 
+## Make a release
+
+For maintainers. A release is a tag `vX.Y.Z` on main; the
+[release workflow](.github/workflows/release.yml) builds, signs and
+publishes it.
+
+1. In one pull request, give `CHANGELOG.md` its section
+   `## vX.Y.Z - YYYY-MM-DD` (the release notes are taken from it), and raise
+   the `NEWEST="..."` line of [`install.sh`](install.sh) to `vX.Y.Z`.
+   Without `TOOLIPS_VERSION`, `install.sh` refuses a release older than
+   that line, so nobody who can replace release files can send users back
+   to an older release. The signing step refuses a tag that is not on that
+   line, and publishes nothing.
+2. Merge it, then tag the merge commit and push the tag at once:
+
+   ```bash
+   git tag -a vX.Y.Z -m vX.Y.Z <merge commit>
+   git push origin vX.Y.Z
+   ```
+
+   Between the merge and the published release, the `install.sh` on main
+   refuses the release before it and tells the user to run the line again
+   soon, so keep that gap short.
+
 ## The release signing key
 
 For maintainers. [`install.sh`](install.sh) installs a release from v0.5.0

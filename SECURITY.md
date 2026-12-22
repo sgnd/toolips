@@ -48,10 +48,15 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
   archive and `install.sh`, and its first line names the version.
   [`install.sh`](install.sh) refuses a release whose signature does not
   match the public key written in it, or that names another version, and
-  then checks the archive against `checksums.txt`. Releases up to v0.4.0
-  have no signature; `install.sh` installs one only with the exact
-  `checksums.txt` it was released with, and, when no version is asked
-  for, refuses a newest release older than v0.4.0.
+  then checks the archive against `checksums.txt`.
+- Without `TOOLIPS_VERSION`, `install.sh` refuses a release older than the
+  newest release written in it (its `NEWEST` line, raised at every release;
+  the release workflow signs no other tag), so someone who can replace
+  release files cannot send users back to an older release. An older
+  release asked for by version installs, with a note that it is not the
+  newest. Releases up to v0.4.0 have no signature; `install.sh` installs
+  one only when asked for by version, and only with the exact
+  `checksums.txt` it was released with.
 - Every archive has build provenance from the release workflow. Check a
   download with
   `gh attestation verify toolips_linux_amd64.tar.gz --repo sgnd/toolips`

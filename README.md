@@ -40,11 +40,11 @@ curl -fsSL https://raw.githubusercontent.com/sgnd/toolips/main/install.sh | sh
 
 `install.sh` installs a release only when its `checksums.txt` is signed with
 the toolips release key and names the version asked for, and the archive
-matches it. It needs OpenSSL 3 or perl for that check. Releases up to v0.4.0
-have no signature: one installs only with the `checksums.txt` it was
-released with, and without `TOOLIPS_VERSION` the newest release must not be
-older than v0.4.0. Ask for an older one by version
-(`TOOLIPS_VERSION=v0.3.0`).
+matches it. It needs OpenSSL 3 or perl for that check. Without
+`TOOLIPS_VERSION` it refuses a release older than the newest release it
+knows. Ask for an older one by version (`TOOLIPS_VERSION=v0.3.0`); releases
+up to v0.4.0 have no signature, and one installs only with the
+`checksums.txt` it was released with.
 
 To check a download yourself, use the build provenance of the release
 workflow:

@@ -10,12 +10,13 @@
 # A release is installed only when its checksums.txt is signed with the
 # toolips project's key (checksums.txt.sig), names the version asked for,
 # and the archive matches it. The check needs OpenSSL 3 or perl; a computer
-# with neither installs nothing. A release up to v0.4.0 (they have no
-# signature) installs only with the checksums.txt it was released with,
-# which this script knows; without TOOLIPS_VERSION, the newest release must
-# not be older than v0.4.0. To check as well that an archive was built by
-# the toolips release workflow, download it and run
-# `gh attestation verify FILE --repo sgnd/toolips` (see SECURITY.md).
+# with neither installs nothing. Without TOOLIPS_VERSION, a release older
+# than NEWEST (below) is refused. A release up to v0.4.0 (they have no
+# signature) installs only when TOOLIPS_VERSION names it, and only with the
+# checksums.txt it was released with, which this script knows. To check as
+# well that an archive was built by the toolips release workflow, download
+# it and run `gh attestation verify FILE --repo sgnd/toolips` (see
+# SECURITY.md).
 set -eu
 
 REPO="sgnd/toolips"
@@ -25,6 +26,12 @@ REPO="sgnd/toolips"
 # the maintainer puts the key here, a signed release is refused, and the
 # release workflow stops before it publishes one.
 KEYS="U6yIX+7CBBtS77b66S9sMAZAElB+6erjeMo/Y3aumVU="
+# The newest release this script knows. Without TOOLIPS_VERSION, an older
+# release is refused, so nobody who can replace the release's files can send
+# a user back to an older release. Each release raises it to its own tag
+# before the tag is made; the release workflow signs nothing for another tag
+# (CONTRIBUTING.md, "Make a release").
+NEWEST="v0.5.1"
 
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 case "$os" in
@@ -107,8 +114,9 @@ sha256_of() {
 
 # The releases made before releases were signed (up to v0.4.0), oldest
 # first, each with the sha256 of the checksums.txt it was released with. One
-# of them installs only with exactly that file, so nobody can put other files
-# in its place. Any other version needs a signature.
+# of them installs only when asked for by version, and only with exactly that
+# file, so nobody can put other files in its place. Any other version needs a
+# signature.
 UNSIGNED="
 v0.0.1 56c72b67f985d4da727e1443106802101dedd11dd7328be1069fc4093c9ef32a
 v0.1.0 f4c17e2d79781e18dc41c7a4e8d896684b422760c98862c37f8643290bf76205
@@ -124,7 +132,7 @@ old_release() {
 }
 
 # old_version SHA256: the unsigned release whose checksums.txt has this
-# sha256, or nothing
+# sha256, or nothing (only to name it when it is refused as the newest)
 old_version() {
   printf '%s\n' "$UNSIGNED" | awk -v s="$1" '$2 == s { print $1 }'
 }
@@ -285,8 +293,18 @@ check_signature() {
   exit 1
 }
 
+# too_old VERSION: stop, because the newest release holds VERSION, which is
+# older than NEWEST, and say how to install it on purpose
+too_old() {
+  echo "The newest release holds toolips $1, older than $NEWEST, the newest release this install.sh knows; nothing was installed." >&2
+  echo "If $NEWEST came out minutes ago, run the line again soon. Otherwise someone may have replaced the release's files: report it privately at https://github.com/$REPO/security" >&2
+  echo "To install toolips $1 on purpose, ask for it by version:" >&2
+  echo "  curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | TOOLIPS_VERSION=$1 sh" >&2
+  exit 1
+}
+
 # check_version: stop unless the signed checksums.txt is the release asked
-# for: its first line names that version (any version for the newest).
+# for: its first line names that version (for the newest, NEWEST or later).
 # Without this the signed files of an older release, put under a newer
 # tag, would install.
 check_version() {
@@ -300,9 +318,8 @@ check_version() {
     echo "The release under $v holds toolips $2; $refused" >&2
     exit 1
   fi
-  if [ -z "$v" ] && older "$2" "$newest_unsigned"; then
-    echo "The newest release holds toolips $2, older than $newest_unsigned; $refused" >&2
-    exit 1
+  if [ -z "$v" ] && older "$2" "$NEWEST"; then
+    too_old "$2"
   fi
   echo "Installing toolips $2 (released $3)"
 }
@@ -311,32 +328,30 @@ echo "Downloading $file ..."
 get "$base/$file" "$tmp/$file"
 get "$base/checksums.txt" "$tmp/checksums.txt"
 
-# A release up to v0.4.0 has no signature and installs through the
-# checksums.txt it was released with: asked for by version, that version's;
-# as the newest release, any of them that is not older than the newest
-# unsigned release (until the first signed release, the newest is v0.4.0).
+# A release up to v0.4.0 has no signature. Asked for by version, it
+# installs through the checksums.txt it was released with; as the newest
+# release it is older than NEWEST, and refused.
 sum=$(sha256_of "$tmp/checksums.txt")
+pin=
 if [ -n "$v" ]; then
-  old=$v
   pin=$(old_release "$v")
 else
   old=$(old_version "$sum")
-  pin=$sum
+  if [ -n "$old" ]; then too_old "$old"; fi
 fi
-if [ -n "$pin" ] && [ -n "$old" ]; then
-  echo "Note: toolips $old has no signature (releases up to $newest_unsigned have none); its files are checked against the checksums it was released with."
+if [ -n "$pin" ]; then
+  echo "Note: toolips $v has no signature (releases up to $newest_unsigned have none); its files are checked against the checksums it was released with."
   if [ "$sum" != "$pin" ]; then
-    echo "This is not the checksums.txt toolips $old was released with; $refused" >&2
-    exit 1
-  fi
-  if [ -z "$v" ] && older "$old" "$newest_unsigned"; then
-    echo "The newest release holds toolips $old, older than $newest_unsigned; $refused" >&2
+    echo "This is not the checksums.txt toolips $v was released with; $refused" >&2
     exit 1
   fi
 else
   echo "Verifying signature ..."
   check_signature
   check_version
+fi
+if [ -n "$v" ] && older "$v" "$NEWEST"; then
+  echo "Note: toolips $v is not the newest release ($NEWEST); it installs because TOOLIPS_VERSION asks for it."
 fi
 
 echo "Verifying checksum ..."
