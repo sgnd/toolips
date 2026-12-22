@@ -31,7 +31,7 @@ KEYS="U6yIX+7CBBtS77b66S9sMAZAElB+6erjeMo/Y3aumVU="
 # a user back to an older release. Each release raises it to its own tag
 # before the tag is made; the release workflow signs nothing for another tag
 # (CONTRIBUTING.md, "Make a release").
-NEWEST="v0.5.1"
+NEWEST="v1.0.0"
 
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 case "$os" in
