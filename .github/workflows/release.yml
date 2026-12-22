@@ -60,7 +60,8 @@ jobs:
         run: sha256sum install.sh >> dist/checksums.txt
       # install.sh refuses a release whose checksums.txt is not signed with
       # the key on its KEYS line; the script checks the signature with that
-      # line before anything is published
+      # line before anything is published, and refuses a tag that is not on
+      # the NEWEST line of install.sh (CONTRIBUTING.md, "Make a release")
       - name: Sign checksums.txt
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}

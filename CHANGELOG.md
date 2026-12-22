@@ -2,6 +2,12 @@
 
 All notable changes to toolips are listed here.
 
+## v0.5.1 - 2026-12-22
+
+### Fixed
+
+- Security: install.sh refuses an older release unless one is asked for.
+
 ## v0.5.0 - 2026-12-21
 
 This release fixes behaviour before v1.0.0, when it becomes a promise. The

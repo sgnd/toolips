@@ -15,7 +15,8 @@
 // on the KEYS line of install.sh (INSTALL_SH, default install.sh), so a
 // release is never published with a signature that install.sh refuses. The
 // first line of CHECKSUMS must name TAG (`make dist` writes it), so the
-// signature covers the version.
+// signature covers the version, and the NEWEST line of install.sh must name
+// TAG, so install.sh never refuses the newest release as too old.
 package main
 
 import (
@@ -120,6 +121,13 @@ func sign(checksums, tag, installSh string) error {
 	if len(publicKeys(public)) == 0 {
 		return fmt.Errorf(`the release key is not set yet: the KEYS="..." line of %s holds no public key, so install.sh would refuse every signed release; put the public key of RELEASE_SIGNING_KEY there (CONTRIBUTING.md, "The release signing key")`, installSh)
 	}
+	newest, ok := newestOf(string(script))
+	if !ok {
+		return fmt.Errorf(`%s has no NEWEST="..." line`, installSh)
+	}
+	if newest != tag {
+		return fmt.Errorf(`the NEWEST line of %s names %s, not %s: without TOOLIPS_VERSION install.sh refuses a release older than that line, so it must name the tag being released; raise it to %s before the tag is made (CONTRIBUTING.md, "Make a release")`, installSh, newest, tag, tag)
+	}
 	var sig strings.Builder
 	for _, k := range keys {
 		line, err := signLine(k, sums)
@@ -143,6 +151,18 @@ func keysOf(script string) ([]string, bool) {
 		return nil, false
 	}
 	return strings.Fields(m[1]), true
+}
+
+var newestLine = regexp.MustCompile(`(?m)^NEWEST="([^"]*)"$`)
+
+// newestOf is the version on the NEWEST line of an install.sh: the newest
+// release it knows.
+func newestOf(script string) (string, bool) {
+	m := newestLine.FindStringSubmatch(script)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
 }
 
 // versionLine is the first line of checksums.txt for release tag, made on
