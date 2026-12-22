@@ -2,6 +2,12 @@
 
 All notable changes to toolips are listed here.
 
+## Unreleased
+
+### Added
+
+- CI runs the unit tests and a new end to end check (`make e2e`, `scripts/e2e.sh`) on Linux, macOS and Windows. The check builds the binary and runs every command on fixtures, with refusals, and needs no network.
+
 ## v0.5.1 - 2026-12-22
 
 ### Fixed
