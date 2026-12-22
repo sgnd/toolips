@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/signal"
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/sgnd/toolips/internal/filex"
 	"github.com/sgnd/toolips/internal/out"
 )
 
@@ -32,9 +36,61 @@ type exitCode int
 
 func (e exitCode) Error() string { return "exit " + strconv.Itoa(int(e)) }
 
-// Execute runs the CLI and returns a process exit code.
+// Execute runs the CLI and returns a process exit code. A run stopped by
+// Ctrl-C (SIGINT), SIGTERM or SIGHUP removes its unfinished output (see
+// stopOnSignal).
 func Execute() int {
+	stop := stopOnSignal()
+	defer stop()
 	return executeArgs(os.Args[1:])
+}
+
+// running is the id of the command that runs, for the answer to a signal.
+var running atomic.Value
+
+// stopOnSignal ends the process on the first SIGINT, SIGTERM or SIGHUP:
+// it removes the staging folders of the run (filex.Cancel waits for a move
+// that has begun), prints CANCELLED and exits with its code. A further
+// signal while it does so is ignored. A signal that was ignored when
+// toolips started (nohup, a background job of a script) stays ignored. The
+// returned function stops the catching.
+func stopOnSignal() func() {
+	var catch []os.Signal
+	for _, s := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
+		if !signal.Ignored(s) {
+			catch = append(catch, s)
+		}
+	}
+	if len(catch) == 0 {
+		return func() {}
+	}
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, catch...)
+	go func() {
+		s := <-sig
+		filex.Cancel()
+		name, _ := running.Load().(string)
+		if name == "" {
+			name = "toolips"
+		}
+		e := out.E(out.CodeCancelled, "wait until you want the result",
+			"stopped by %s before the end; the files that were not finished were removed", signalName(s))
+		os.Exit(out.P.Fail(name, e))
+	}()
+	return func() { signal.Stop(sig) }
+}
+
+// signalName is the usual short name of a signal: SIGINT, SIGTERM, SIGHUP.
+func signalName(s os.Signal) string {
+	switch s {
+	case os.Interrupt:
+		return "SIGINT (Ctrl-C)"
+	case syscall.SIGTERM:
+		return "SIGTERM"
+	case syscall.SIGHUP:
+		return "SIGHUP"
+	}
+	return s.String()
 }
 
 func executeArgs(args []string) int {
@@ -94,6 +150,7 @@ ask your DNS resolver, and "network domain list" asks crt.sh.`,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			running.Store(commandID(cmd))
 			out.P.Reset()
 			out.P.Version = Version
 			out.P.DryRun = g.dryRun

@@ -11,12 +11,14 @@ All notable changes to toolips are listed here.
 ### Changed
 
 - An argument of an image command or `file hash` that names a file or folder that exists is that file or folder, also when its name holds `*`, `?` or `[` (`scan [1].jpg`); only an argument that names nothing is read as a glob.
+- `image strip` keeps only the first picture of a JPG: a second one stored after it (a depth or gain map, the video of a motion photo) is left out.
+- A write goes into a staging folder named `.toolips-stage-*` beside its output. The next run that writes into a folder removes the staging folders there that are an hour old or older, which a killed run left behind. Folders named `.toolips-*` that earlier versions left behind are not removed: check them and remove them by hand.
 
 ### Fixed
 
 - Security: a fix in `image strip`.
-- Security: an image command never replaces a file it reads in the same run, also with `--overwrite`. An output that is one of the files of its folder or glob stops the run with `USAGE` (exit 2) before any write.
-- `image strip` keeps only the first picture of a JPG: a second one stored after it (a depth or gain map, the video of a motion photo) is left out.
+- Security: an image command never replaces a file it reads in the same run, also with `--overwrite`: such a run stops with `USAGE` (exit 2) before any write.
+- Security: a run stopped by Ctrl-C (SIGINT), SIGTERM or SIGHUP removes the files it had not finished and answers `CANCELLED` (exit 1).
 
 ## v0.5.1 - 2026-12-22
 

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 func TestWriteWritesTheWholeFile(t *testing.T) {
@@ -277,4 +278,93 @@ func TestStageDirWriteThatPanicsUnderAReadOnlyParent(t *testing.T) {
 		}
 		panic("boom")
 	})
+}
+
+// old makes the folder parent/name, with a file in it, last changed two
+// hours ago.
+func old(t *testing.T, parent, name string) string {
+	t.Helper()
+	dir := filepath.Join(parent, name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "half.png"), []byte("half"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	then := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(dir, then, then); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// A write sweeps the staging folders that a killed run left in the folder
+// it writes to: an old folder named as toolips names them. It leaves a
+// young one (a run may still use it), a folder of replaced files, any other
+// name, a link, and other folders.
+func TestAWriteSweepsOldStagingFolders(t *testing.T) {
+	parent, other := t.TempDir(), t.TempDir()
+	stale := old(t, parent, stagePrefix+"0123456789abcdef")
+	young := filepath.Join(parent, stagePrefix+"fedcba9876543210")
+	if err := os.Mkdir(young, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	kept := []string{
+		young,
+		old(t, parent, asidePrefix+"0123456789abcdef"),
+		old(t, parent, stagePrefix+"0123456789ABCDEE"), // upper case: not a name toolips makes
+		old(t, parent, stagePrefix+"notes"),
+		old(t, parent, ".toolips-0123456789abcdef"),
+		old(t, other, stagePrefix+"0123456789abcdef"),
+	}
+	target := old(t, other, "target")
+	link := filepath.Join(parent, stagePrefix+"aaaaaaaaaaaaaaaa")
+	if err := os.Symlink(target, link); err == nil {
+		kept = append(kept, link, filepath.Join(target, "half.png"))
+	}
+	if err := Write(filepath.Join(parent, "out.txt"), Mode, func(w io.Writer) error { _, err := io.WriteString(w, "x"); return err }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(stale); err == nil {
+		t.Errorf("%s was left", filepath.Base(stale))
+	}
+	for _, p := range kept {
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("%s was removed", p)
+		}
+	}
+}
+
+// The names of the staging folders are the ones the sweep takes.
+func TestStagingFoldersHaveTheSweptName(t *testing.T) {
+	parent := t.TempDir()
+	var seen []string
+	err := Stage(filepath.Join(parent, "a.txt"), func(tmp string) error {
+		seen = append(seen, filepath.Base(filepath.Dir(tmp)))
+		return os.WriteFile(tmp, []byte("a"), 0o600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = StageDir(filepath.Join(parent, "out"), func(dir string) error {
+		seen = append(seen, filepath.Base(dir))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, remove, err := Scratch(filepath.Join(parent, "b.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen = append(seen, filepath.Base(dir))
+	remove()
+	for _, name := range seen {
+		if !isStageName(name) {
+			t.Errorf("staging folder %q does not have the swept name", name)
+		}
+	}
+	if len(seen) != 3 {
+		t.Errorf("saw %d staging folders, want 3", len(seen))
+	}
 }

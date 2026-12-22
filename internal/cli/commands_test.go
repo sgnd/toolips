@@ -63,10 +63,10 @@ func TestPDFEditAppliesSeveralChanges(t *testing.T) {
 	if n := pageCount(t, dst); n != 2 {
 		t.Errorf("four pages at two a sheet gave %d sheets, want 2", n)
 	}
-	// The temporary folder between steps is gone.
+	// The staging folder between steps is gone.
 	ents, _ := os.ReadDir(dir)
 	for _, e := range ents {
-		if strings.HasPrefix(e.Name(), ".toolips-edit-") {
+		if strings.HasPrefix(e.Name(), ".toolips-") {
 			t.Errorf("left %s behind", e.Name())
 		}
 	}

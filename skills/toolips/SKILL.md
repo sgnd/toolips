@@ -148,7 +148,7 @@ next. A mistyped command name may come with `error.suggestion`.
 | Exit | Meaning |
 |---|---|
 | 0 | ok |
-| 1 | a local failure (`WRITE_FAILED`, `READ_FAILED`, `HASH_MISMATCH`) |
+| 1 | a local failure (`WRITE_FAILED`, `READ_FAILED`, `HASH_MISMATCH`), or the run was stopped (`CANCELLED`) |
 | 2 | invalid input or usage (`USAGE`, `PDF_INVALID`, `FORMAT_UNSUPPORTED`) |
 | 3 | not found (`INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND`) |
 | 4 | unreachable, TLS or password (`HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`) |

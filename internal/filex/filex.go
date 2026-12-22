@@ -1,5 +1,6 @@
 // Package filex writes output files and folders so that a write that fails
-// part of the way leaves nothing behind.
+// part of the way, or a run that is stopped (see Cancel), leaves nothing
+// behind.
 package filex
 
 import (
@@ -12,7 +13,120 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 )
+
+// A write happens in a staging folder beside its output, named stagePrefix
+// and 16 hex digits. A file that a write replaces waits in a folder named
+// asidePrefix and 16 hex digits until the write is done; when it cannot be
+// put back after a failure, that folder is kept and the error names it.
+const (
+	stagePrefix = ".toolips-stage-"
+	asidePrefix = ".toolips-aside-"
+)
+
+// staleAfter is the age from which a staging folder belongs to no live run:
+// one that a run left when it was killed. Tests change it.
+var staleAfter = time.Hour
+
+// mu guards staging and swept. It is held while a staging folder is made
+// and while files move out of one, so Cancel finds every staging folder and
+// never stops a move half done.
+var (
+	mu      sync.Mutex
+	staging = map[string]struct{}{} // the staging folders of this run
+	swept   = map[string]bool{}     // the folders swept in this run
+)
+
+// Cancel removes every staging folder of this run, for a run that is being
+// stopped by a signal. It returns with mu held, so no staging folder is
+// made and no move starts after it; the caller ends the process.
+func Cancel() {
+	mu.Lock()
+	for dir := range staging {
+		_ = os.RemoveAll(dir)
+	}
+}
+
+// newStage makes a staging folder with mode perm in parent and records it.
+// Before the first one in parent it sweeps parent (see sweep). An error
+// names meant, the output the folder is for.
+func newStage(parent, meant string, perm fs.FileMode) (string, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	if !swept[parent] {
+		swept[parent] = true
+		sweep(parent)
+	}
+	dir, err := mkdirIn(parent, meant, stagePrefix, perm)
+	if err == nil {
+		staging[dir] = struct{}{}
+	}
+	return dir, err
+}
+
+// dropStage removes a staging folder and forgets it.
+func dropStage(dir string) {
+	mu.Lock()
+	defer mu.Unlock()
+	delete(staging, dir)
+	_ = os.RemoveAll(dir)
+}
+
+// locked runs fn with mu held: a move that Cancel must not cut in half.
+func locked(fn func() error) error {
+	mu.Lock()
+	defer mu.Unlock()
+	return fn()
+}
+
+// sweep removes the staging folders in parent that a killed run left: a
+// folder (not a link) whose name is stagePrefix and 16 hex digits, last
+// changed staleAfter ago or longer. A younger one may belong to a run that
+// is still going. Folders of replaced files (asidePrefix) are never removed.
+// Errors are ignored: the sweep only tidies.
+func sweep(parent string) {
+	ents, err := os.ReadDir(parent)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if !isStageName(e.Name()) || e.Type()&fs.ModeType != fs.ModeDir {
+			continue
+		}
+		dir := filepath.Join(parent, e.Name())
+		fi, err := os.Lstat(dir)
+		if err != nil || !fi.IsDir() || time.Since(fi.ModTime()) < staleAfter {
+			continue
+		}
+		_ = os.RemoveAll(dir)
+	}
+}
+
+// isStageName says whether name is the name of a staging folder.
+func isStageName(name string) bool {
+	h, ok := strings.CutPrefix(name, stagePrefix)
+	if !ok || len(h) != 16 {
+		return false
+	}
+	_, err := hex.DecodeString(h)
+	return err == nil && strings.ToLower(h) == h
+}
+
+// Scratch makes a private staging folder beside out for files that a run
+// needs only while it runs, and returns it with the function that removes
+// it. Cancel removes it too.
+func Scratch(out string) (string, func(), error) {
+	if err := ensureParent(out); err != nil {
+		return "", nil, err
+	}
+	dir, err := newStage(filepath.Dir(out), out, 0o700)
+	if err != nil {
+		return "", nil, err
+	}
+	return dir, func() { dropStage(dir) }, nil
+}
 
 // Mode is the mode of a written file before the user's umask.
 const Mode fs.FileMode = 0o644
@@ -36,11 +150,11 @@ func Stage(outFile string, write func(tmp string) error) error {
 	if err := ensureParent(outFile); err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp(filepath.Dir(outFile), ".toolips-")
+	dir, err := newStage(filepath.Dir(outFile), outFile, 0o700)
 	if err != nil {
-		return &fs.PathError{Op: "write", Path: outFile, Err: errors.Unwrap(err)}
+		return err
 	}
-	defer os.RemoveAll(dir)
+	defer dropStage(dir)
 	tmp := filepath.Join(dir, filepath.Base(outFile))
 	if err := write(tmp); err != nil {
 		var pe *fs.PathError
@@ -49,7 +163,7 @@ func Stage(outFile string, write func(tmp string) error) error {
 		}
 		return err
 	}
-	return os.Rename(tmp, outFile)
+	return locked(func() error { return os.Rename(tmp, outFile) })
 }
 
 // Write is Stage for a writer: write puts the whole file into w. The file
@@ -92,11 +206,11 @@ func StageDir(outDir string, write func(dir string) error) error {
 	if fresh {
 		where = filepath.Dir(outDir)
 	}
-	dir, err := mkdirIn(where, outDir)
+	dir, err := newStage(where, outDir, 0o755)
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+	defer dropStage(dir)
 	if err := write(dir); err != nil {
 		var pe *fs.PathError
 		if errors.As(err, &pe) && strings.HasPrefix(pe.Path, dir) {
@@ -104,10 +218,12 @@ func StageDir(outDir string, write func(dir string) error) error {
 		}
 		return err
 	}
-	if fresh {
-		return os.Rename(dir, outDir)
-	}
-	return replaceFiles(dir, outDir)
+	return locked(func() error {
+		if fresh {
+			return os.Rename(dir, outDir)
+		}
+		return replaceFiles(dir, outDir)
+	})
 }
 
 // errFolderInTheWay is the error for a file whose name is a folder in the
@@ -136,7 +252,7 @@ func replaceFiles(dir, outDir string) (err error) {
 			return err
 		}
 	}
-	aside, err := mkdirIn(outDir, outDir)
+	aside, err := mkdirIn(outDir, outDir, asidePrefix, 0o755)
 	if err != nil {
 		return err
 	}
@@ -183,16 +299,17 @@ func replaceFiles(dir, outDir string) (err error) {
 // rename is os.Rename; tests replace it to make a move fail.
 var rename = os.Rename
 
-// mkdirIn makes a new, empty folder with a random hidden name in parent. An
-// error names meant, the output the folder is for.
-func mkdirIn(parent, meant string) (string, error) {
+// mkdirIn makes a new, empty folder with mode perm (less the umask) in
+// parent, named prefix and 16 random hex digits. An error names meant, the
+// output the folder is for.
+func mkdirIn(parent, meant, prefix string, perm fs.FileMode) (string, error) {
 	for range 10 {
 		b := make([]byte, 8)
 		if _, err := rand.Read(b); err != nil {
 			return "", err
 		}
-		dir := filepath.Join(parent, ".toolips-"+hex.EncodeToString(b))
-		err := os.Mkdir(dir, 0o755)
+		dir := filepath.Join(parent, prefix+hex.EncodeToString(b))
+		err := os.Mkdir(dir, perm)
 		if err == nil {
 			return dir, nil
 		}

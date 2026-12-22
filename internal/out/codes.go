@@ -69,7 +69,7 @@ var (
 	CodeWriteFailed   = def("WRITE_FAILED", ExitFailed)
 	CodeReadFailed    = def("READ_FAILED", ExitFailed)
 	CodeHashMismatch  = def("HASH_MISMATCH", ExitFailed)
-	CodeCancelled     = def("CANCELLED", ExitFailed) // reserved: Ctrl-C of a long run
+	CodeCancelled     = def("CANCELLED", ExitFailed) // a run stopped by Ctrl-C, SIGTERM or SIGHUP
 )
 
 // E builds a typed error. The exit code comes from the catalogue.
