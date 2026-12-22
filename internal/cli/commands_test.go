@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image/png"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -428,8 +429,8 @@ func TestEmailCheckCLIFailsLikeDNSShow(t *testing.T) {
 	pc.Close()
 	code, env := runFailure(t, []string{"network", "email", "check", "example.test", "--server", addr, "--timeout", "2s", "-o", "json"})
 	e, _ := env["error"].(map[string]any)
-	if code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
-		t.Errorf("exit %d error %v", code, e)
+	if wantExit, wantCode := deadDNSAnswer(); code != wantExit || e["code"] != wantCode {
+		t.Errorf("exit %d error %v, want exit %d %s", code, e, wantExit, wantCode)
 	}
 }
 
@@ -444,6 +445,107 @@ func TestFileCheckNeedsASumFile(t *testing.T) {
 	_ = os.WriteFile(bad, []byte("nonsense\n"), 0o644)
 	if code, env := runFailure(t, []string{"file", "check", "--sum-file", bad, "-o", "json"}); code != out.ExitInvalid {
 		t.Errorf("bad list: exit %d (%v), want 2", code, env["error"])
+	}
+}
+
+// An empty list, or one of blank lines, is SUM_FILE_INVALID (exit 2): a
+// check of no file is not a pass.
+func TestFileCheckRefusesAnEmptyList(t *testing.T) {
+	for name, body := range map[string]string{"empty": "", "blank lines": "\n \n\t\n"} {
+		list := filepath.Join(t.TempDir(), "list.txt")
+		_ = os.WriteFile(list, []byte(body), 0o644)
+		code, env := runFailure(t, []string{"file", "check", "--sum-file", list, "-o", "json"})
+		e, _ := env["error"].(map[string]any)
+		if code != out.ExitInvalid || e["code"] != "SUM_FILE_INVALID" || env["ok"] != false {
+			t.Errorf("%s list: exit %d, ok %v, error %v; want SUM_FILE_INVALID, exit 2", name, code, env["ok"], e)
+		}
+	}
+}
+
+// The checksums.txt of a toolips release checks the one archive a person
+// downloaded: naming it checks it alone. With no file named, the files of
+// the list that are not there fail the check.
+func TestFileCheckTheReleaseList(t *testing.T) {
+	list := filepath.Join("..", "hashx", "testdata", "v0.5.1", "checksums.txt")
+	inst := filepath.Join("..", "hashx", "testdata", "v0.5.1", "install.sh")
+	if code := runCaptured(t, []string{"file", "check", inst, "--sum-file", list, "-o", "json"}); code != 0 {
+		t.Errorf("named file: exit %d, want 0", code)
+	}
+	code, env := runFailure(t, []string{"file", "check", "--sum-file", list, "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	if code != out.ExitFailed || e["code"] != "HASH_MISMATCH" {
+		t.Errorf("whole list, one file present: exit %d, error %v; want HASH_MISMATCH, exit 1", code, e)
+	}
+	other := filepath.Join(t.TempDir(), "other.tar.gz")
+	_ = os.WriteFile(other, []byte("x"), 0o644)
+	code, env = runFailure(t, []string{"file", "check", other, "--sum-file", list, "-o", "json"})
+	e, _ = env["error"].(map[string]any)
+	if code != out.ExitFailed || e["code"] != "HASH_MISMATCH" {
+		t.Errorf("a file the list does not hold: exit %d, error %v; want HASH_MISMATCH, exit 1", code, e)
+	}
+}
+
+// A size over the limit of 100 megapixels is USAGE (exit 2) with one JSON
+// answer, before any picture is made: from the flags alone, or from one
+// flag and the shape of the input. Nothing is written.
+func TestResizeRefusesASizeOverTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	one := filepath.Join(dir, "one.png")
+	writePNG(t, one, 1, 1)
+	for i, size := range [][]string{
+		{"--width", "4000000000", "--height", "4000000000"},
+		{"--height", "9000000000000000000"},
+		{"--width", "60000"},
+		{"--width", "10001", "--height", "10000"},
+		{"--width", "-5"},
+		{"--width", "-5", "--height", "10"},
+	} {
+		to := filepath.Join(dir, fmt.Sprintf("out%d.png", i))
+		args := append(append([]string{"image", "resize", one, "--to", to}, size...), "-o", "json")
+		code, env := runFailure(t, args)
+		e, _ := env["error"].(map[string]any)
+		if code != out.ExitInvalid || e["code"] != "USAGE" {
+			t.Errorf("%v: exit %d, error %v; want USAGE, exit 2", size, code, e)
+		}
+		if _, err := os.Stat(to); err == nil {
+			t.Errorf("%v: wrote %s", size, to)
+		}
+	}
+}
+
+// One side at the limit and a shape that makes the other side huge: the
+// product of the two would overflow, so each side is refused on its own.
+func TestResizeRefusesASideOverTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	wide := filepath.Join(dir, "wide.png")
+	writePNG(t, wide, 1000, 1)
+	to := filepath.Join(dir, "out.png")
+	code, env := runFailure(t, []string{"image", "resize", wide, "--height", "100000000", "--to", to, "-o", "json"})
+	if e, _ := env["error"].(map[string]any); code != out.ExitInvalid || e["code"] != "USAGE" {
+		t.Errorf("exit %d, error %v; want USAGE, exit 2", code, e)
+	}
+	if _, err := os.Stat(to); err == nil {
+		t.Errorf("wrote %s", to)
+	}
+}
+
+// A side that the shape makes smaller than one pixel is one pixel.
+func TestResizeKeepsAtLeastOnePixel(t *testing.T) {
+	dir := t.TempDir()
+	wide := filepath.Join(dir, "wide.png")
+	writePNG(t, wide, 1000, 1)
+	to := filepath.Join(dir, "out.png")
+	if code := runCaptured(t, []string{"image", "resize", wide, "--width", "1", "--to", to, "-o", "json"}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	f, err := os.Open(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cfg, err := png.DecodeConfig(f)
+	if err != nil || cfg.Width != 1 || cfg.Height != 1 {
+		t.Errorf("got %dx%d (%v), want 1x1", cfg.Width, cfg.Height, err)
 	}
 }
 

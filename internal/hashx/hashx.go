@@ -8,10 +8,12 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -58,8 +60,16 @@ type Entry struct {
 	File string
 }
 
+// releaseWord starts the first line of the checksums.txt of a toolips
+// release: "toolips-release v1.0.0 2027-01-05", its tag and its day.
+const releaseWord = "toolips-release"
+
 // ParseSumFile reads "<hex>  <name>" lines (the sha256sum format; a "*"
-// before the name, for binary mode, is allowed). Blank lines are skipped.
+// before the name, for binary mode, is allowed). Blank lines, a byte order
+// mark and CR line ends are skipped, and so is a first line
+// "toolips-release TAG DAY", which the checksums.txt of a toolips release
+// starts with. A list with no line to check is an error: a check of no file
+// proves nothing, and a list cut short in a download would pass.
 func ParseSumFile(r io.Reader) ([]Entry, error) {
 	var out []Entry
 	sc := bufio.NewScanner(r)
@@ -67,6 +77,12 @@ func ParseSumFile(r io.Reader) ([]Entry, error) {
 	for sc.Scan() {
 		n++
 		line := strings.TrimRight(sc.Text(), "\r")
+		if n == 1 {
+			line = strings.TrimPrefix(line, "\ufeff")
+			if f := strings.Fields(line); len(f) == 3 && f[0] == releaseWord {
+				continue
+			}
+		}
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
@@ -77,7 +93,13 @@ func ParseSumFile(r io.Reader) ([]Entry, error) {
 		}
 		out = append(out, Entry{Sum: strings.ToLower(sum), File: name})
 	}
-	return out, sc.Err()
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, errors.New("the list holds no checksums")
+	}
+	return out, nil
 }
 
 // AlgoForLength picks the algorithm from a hex checksum's length.
@@ -101,18 +123,25 @@ const (
 	StatusOK       = "ok"
 	StatusMismatch = "mismatch"
 	StatusMissing  = "missing"
+	// StatusUnlisted is a file named to Verify that the list does not hold.
+	StatusUnlisted = "unlisted"
 )
 
 // Result is the outcome for one file in Verify.
 type Result struct {
 	File   string `json:"file"`
-	Algo   string `json:"algo"`
+	Algo   string `json:"algo,omitempty"`
 	Status string `json:"status"`
 }
 
-// Verify checks every entry of sumFile. File names are relative to the
-// folder that holds sumFile, as sha256sum writes them.
-func Verify(sumFile string) ([]Result, error) {
+// Verify checks the files of sumFile. File names in the list are relative
+// to the folder that holds it, as sha256sum writes them. With no files
+// named it checks every line of the list. Otherwise it checks the named
+// files only, each at the path given, against its line of the list: the
+// line of the same file on disk, else the line that writes the path as
+// given, else the one line with its file name; a named file that has no
+// line is StatusUnlisted.
+func Verify(sumFile string, files []string) ([]Result, error) {
 	f, err := os.Open(sumFile)
 	if err != nil {
 		return nil, err
@@ -123,25 +152,80 @@ func Verify(sumFile string) ([]Result, error) {
 		return nil, err
 	}
 	dir := filepath.Dir(sumFile)
-	results := make([]Result, 0, len(entries))
-	for _, e := range entries {
-		algo, err := AlgoForLength(len(e.Sum))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", e.File, err)
+	if len(files) == 0 {
+		results := make([]Result, 0, len(entries))
+		for _, e := range entries {
+			r, err := check(e, e.File, filepath.Join(dir, e.File))
+			if err != nil {
+				return nil, err
+			}
+			results = append(results, r)
 		}
-		r := Result{File: e.File, Algo: algo}
-		got, err := Sum(filepath.Join(dir, e.File), algo)
-		switch {
-		case err != nil:
-			r.Status = StatusMissing
-		case got == e.Sum:
-			r.Status = StatusOK
-		default:
-			r.Status = StatusMismatch
+		return results, nil
+	}
+	results := make([]Result, 0, len(files))
+	for _, name := range files {
+		e, ok := lineFor(entries, dir, name)
+		if !ok {
+			results = append(results, Result{File: name, Status: StatusUnlisted})
+			continue
+		}
+		r, err := check(e, name, name)
+		if err != nil {
+			return nil, err
 		}
 		results = append(results, r)
 	}
 	return results, nil
+}
+
+// check compares the file at path with the checksum of line e; shown is the
+// name the result gives.
+func check(e Entry, shown, path string) (Result, error) {
+	algo, err := AlgoForLength(len(e.Sum))
+	if err != nil {
+		return Result{}, fmt.Errorf("%s: %w", e.File, err)
+	}
+	r := Result{File: shown, Algo: algo}
+	got, err := Sum(path, algo)
+	switch {
+	case err != nil:
+		r.Status = StatusMissing
+	case got == e.Sum:
+		r.Status = StatusOK
+	default:
+		r.Status = StatusMismatch
+	}
+	return r, nil
+}
+
+// lineFor is the line of the list (in folder dir) for the file named name:
+// the line of the same file on disk, else the line that writes name as it
+// is given, else the one line whose file name is that of name.
+func lineFor(entries []Entry, dir, name string) (Entry, bool) {
+	if st, err := os.Stat(name); err == nil {
+		for _, e := range entries {
+			if lt, err := os.Stat(filepath.Join(dir, e.File)); err == nil && os.SameFile(st, lt) {
+				return e, true
+			}
+		}
+	}
+	given := filepath.ToSlash(filepath.Clean(name))
+	for _, e := range entries {
+		if path.Clean(filepath.ToSlash(e.File)) == given {
+			return e, true
+		}
+	}
+	var found []Entry
+	for _, e := range entries {
+		if path.Base(filepath.ToSlash(e.File)) == filepath.Base(name) {
+			found = append(found, e)
+		}
+	}
+	if len(found) == 1 {
+		return found[0], true
+	}
+	return Entry{}, false
 }
 
 func isHex(s string) bool {

@@ -18,16 +18,25 @@ const (
 
 // Code is one error code of the catalogue. A code is SUBJECT_OUTCOME, and one
 // code has one meaning and one exit code. Code values exist only here, so
-// no command can print a code that is not in the catalogue.
+// no command can print a code that is not in the catalogue. A reserved code
+// is kept for a command to come: no command answers with it yet, and the
+// README leaves it out.
 type Code struct {
-	Name string
-	Exit int
+	Name     string
+	Exit     int
+	Reserved bool
 }
 
 var catalogue []Code
 
 func def(name string, exit int) Code {
-	c := Code{name, exit}
+	c := Code{Name: name, Exit: exit}
+	catalogue = append(catalogue, c)
+	return c
+}
+
+func reserved(name string, exit int) Code {
+	c := Code{Name: name, Exit: exit, Reserved: true}
 	catalogue = append(catalogue, c)
 	return c
 }
@@ -47,21 +56,23 @@ var (
 
 	CodeInputNotFound  = def("INPUT_NOT_FOUND", ExitNotFound)
 	CodeDomainNotFound = def("DOMAIN_NOT_FOUND", ExitNotFound)
-	CodeEngineMissing  = def("ENGINE_MISSING", ExitNotFound) // reserved: the first engine arrives with video
-	CodeModelMissing   = def("MODEL_MISSING", ExitNotFound)  // reserved: the first model arrives in batch 3
+	CodeEngineMissing  = reserved("ENGINE_MISSING", ExitNotFound) // the first engine arrives with video
+	CodeModelMissing   = reserved("MODEL_MISSING", ExitNotFound)  // the first model arrives in batch 3
 
 	CodePDFPassword = def("PDF_PASSWORD_WRONG", ExitUnreachable) // the one authentication failure: a PDF that needs a password and is not opened, by the password given or because the command takes none
 
 	CodeHostUnreachable = def("HOST_UNREACHABLE", ExitUnreachable)
 	CodeTLSFailed       = def("TLS_FAILED", ExitUnreachable)
 
+	CodeHostTimeout = def("HOST_TIMEOUT", ExitTimeout) // a host or DNS server that did not answer in time
+
 	CodeHTTPDenied = def("HTTP_DENIED", ExitDenied) // used by `network domain list`
 
 	CodeNeedsPerson     = def("NEEDS_PERSON", ExitRequired)
 	CodeConfirmRequired = def("CONFIRM_REQUIRED", ExitRequired)
-	CodeSafetySetting   = def("SAFETY_SETTING", ExitRequired) // reserved: `update` to an older version
+	CodeSafetySetting   = reserved("SAFETY_SETTING", ExitRequired) // `update` to an older version
 
-	CodeRunWaitTimeout = def("RUN_WAIT_TIMEOUT", ExitTimeout) // reserved: long runs, v0.12.0
+	CodeRunWaitTimeout = reserved("RUN_WAIT_TIMEOUT", ExitTimeout) // long runs, v0.12.0
 
 	CodeOutputExists = def("OUTPUT_EXISTS", ExitExists)
 

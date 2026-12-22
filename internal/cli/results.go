@@ -11,12 +11,14 @@ import (
 
 // inputResult is what happened to one input of a command that takes several:
 // the input under the word of the command's type ({"image": "a.png"}),
-// whether it went well, the file written for it, and its error.
+// whether it went well, the file written for it, a note on how it was
+// written, and its error.
 type inputResult struct {
 	field  string
 	Input  string
 	OK     bool
 	Output string
+	Note   string
 	Error  *out.Error
 }
 
@@ -37,6 +39,13 @@ func (r inputResult) MarshalJSON() ([]byte, error) {
 			return nil, err
 		}
 		b.WriteString(`,"output":` + string(o))
+	}
+	if r.Note != "" {
+		n, err := marshalNoEscape(r.Note)
+		if err != nil {
+			return nil, err
+		}
+		b.WriteString(`,"note":` + string(n))
 	}
 	if r.Error != nil {
 		e, err := marshalNoEscape(r.Error)
@@ -94,8 +103,12 @@ func resultsText(rs []inputResult) string {
 		switch {
 		case r.Error != nil:
 			fmt.Fprintf(&b, "failed  %s  %s: %s\n", out.SafeText(r.Input), r.Error.Code, out.SafeText(r.Error.Message))
+		case r.Output != "" && r.Note != "":
+			fmt.Fprintf(&b, "ok      %s  %s  (%s)\n", out.SafeText(r.Input), out.SafeText(r.Output), r.Note)
 		case r.Output != "":
 			fmt.Fprintf(&b, "ok      %s  %s\n", out.SafeText(r.Input), out.SafeText(r.Output))
+		case r.Note != "":
+			fmt.Fprintf(&b, "ok      %s  (%s)\n", out.SafeText(r.Input), r.Note)
 		default:
 			fmt.Fprintf(&b, "ok      %s\n", out.SafeText(r.Input))
 		}

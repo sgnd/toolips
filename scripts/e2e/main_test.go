@@ -1,10 +1,14 @@
 package main
 
 import (
+	"fmt"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The check passes only one JSON object whose ok and error code are the ones
@@ -61,5 +65,40 @@ func TestMissing(t *testing.T) {
 	write(schema, `{"ok":true,"data":{"commands":[]}}`)
 	if err := missing(schema, seen, &out); err == nil {
 		t.Error("an empty schema passed")
+	}
+}
+
+// silent prints a TCP and a UDP address that take a connection and a
+// packet and answer nothing.
+func TestSilent(t *testing.T) {
+	r, w := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- silent(2*time.Second, w); w.Close() }()
+	var tcp, udp string
+	if _, err := fmt.Fscan(r, &tcp, &udp); err != nil {
+		t.Fatal(err)
+	}
+	c, err := net.DialTimeout("tcp", tcp, time.Second)
+	if err != nil {
+		t.Fatalf("tcp %s: %v", tcp, err)
+	}
+	defer c.Close()
+	_ = c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if n, err := c.Read(make([]byte, 1)); n != 0 || err == nil {
+		t.Errorf("tcp answered: %d bytes, %v", n, err)
+	}
+	u, err := net.Dial("udp", udp)
+	if err != nil {
+		t.Fatalf("udp %s: %v", udp, err)
+	}
+	defer u.Close()
+	_, _ = u.Write([]byte("question"))
+	_ = u.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if n, err := u.Read(make([]byte, 1)); n != 0 || err == nil {
+		t.Errorf("udp answered: %d bytes, %v", n, err)
+	}
+	go io.Copy(io.Discard, r)
+	if err := <-done; err != nil {
+		t.Error(err)
 	}
 }

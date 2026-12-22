@@ -215,7 +215,7 @@ func KeepPages(ctx context.Context, inFile, outFile, sel string) (err error) {
 	}
 	nrs, err := api.PagesForPageCollection(c.PageCount, pages)
 	if err != nil {
-		return err
+		return argError(fmt.Sprintf("page selection %q does not fit a PDF of %d pages: %v", sel, c.PageCount, err))
 	}
 	return writePages(ctx, c, nrs, outFile)
 }
@@ -234,7 +234,7 @@ func RemovePages(ctx context.Context, inFile, outFile, sel string) (err error) {
 	}
 	set, err := api.RemainingPagesForRemoval(c.PageCount, pages)
 	if err != nil {
-		return err
+		return argError(fmt.Sprintf("page selection %q does not fit a PDF of %d pages: %v", sel, c.PageCount, err))
 	}
 	var nrs []int
 	for n, keep := range set {
@@ -243,7 +243,7 @@ func RemovePages(ctx context.Context, inFile, outFile, sel string) (err error) {
 		}
 	}
 	if len(nrs) == 0 {
-		return fmt.Errorf("no pages remaining: %w", pdfcpu.ErrMissingPageNumbers)
+		return argError(fmt.Sprintf("page selection %q chooses every page, and a PDF keeps at least one", sel))
 	}
 	slices.Sort(nrs)
 	return writePages(ctx, c, nrs, outFile)
@@ -305,11 +305,17 @@ func writePages(ctx context.Context, c *model.Context, nrs []int, outFile string
 	return filex.Stage(outFile, func(tmp string) error { return writeContextFile(ctx, dest, tmp) })
 }
 
+// pageList checks and parses a page selection; every mistake in it is
+// ErrPageArg.
 func pageList(sel string) ([]string, error) {
 	if strings.TrimSpace(sel) == "" {
-		return nil, fmt.Errorf("page selection is empty")
+		return nil, argError("page selection is empty")
 	}
-	return parsePages(sel)
+	pages, err := parsePages(sel)
+	if err != nil && !errors.Is(err, ErrPageArg) {
+		return nil, argError(fmt.Sprintf("page selection %q is not valid: %v", sel, err))
+	}
+	return pages, err
 }
 
 // NumberPositions are the places a page number can go: bottom or top, then

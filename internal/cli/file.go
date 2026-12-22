@@ -86,11 +86,22 @@ func fileCheck() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Check files against a sha256sum-style list, such as a release's checksums.txt.
 
-Each line is "<checksum>  <file>", with file names relative to the list's
-folder. The algorithm follows from the checksum length (SHA-256, SHA-512,
-SHA-1 or MD5). Every file is reported as ok, mismatch or missing; the
-command fails (HASH_MISMATCH, exit 1) when any file is not ok.`,
-		Args: cobra.NoArgs,
+Each line is "<checksum>  <file>" ("<checksum> *<file>" too), with file
+names relative to the list's folder; a first line "toolips-release TAG DAY",
+as in the checksums.txt of a toolips release, is skipped. The algorithm
+follows from the checksum length (SHA-256, SHA-512, SHA-1 or MD5).
+
+With no FILE, every file of the list is checked. With FILEs, only those are
+checked, each at the path given: use this for the one file you downloaded.
+A FILE is found in the list as the same file, by its path as the list
+writes it, or by its name when one line has that name.
+
+Every file is reported as ok, mismatch, missing or unlisted (a FILE the list
+does not hold); the command fails (HASH_MISMATCH, exit 1) when any file is
+not ok. A list with no checksum is SUM_FILE_INVALID (exit 2).`,
+		Example: `  toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt   # the archive you downloaded
+  toolips file check --sum-file checksums.txt                                # every file of the list`,
+		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if sumFile == "" {
 				return out.Usage("--sum-file is required")
@@ -98,8 +109,11 @@ command fails (HASH_MISMATCH, exit 1) when any file is not ok.`,
 			if err := requireFiles([]string{sumFile}); err != nil {
 				return err
 			}
-			results, err := hashx.Verify(sumFile)
+			results, err := hashx.Verify(sumFile, args)
 			if err != nil {
+				if e, ok := classify(err, sumFile); ok {
+					return e
+				}
 				return out.E(out.CodeSumFileInvalid, "check that the list is in the sha256sum format", "%v", err)
 			}
 			res := verifyOut{Files: results}
@@ -111,7 +125,7 @@ command fails (HASH_MISMATCH, exit 1) when any file is not ok.`,
 				}
 			}
 			if res.Failed > 0 {
-				e := out.E(out.CodeHashMismatch, "download the changed or missing files again and run "+rerun()+" once more", "%d of %d files did not match", res.Failed, len(results))
+				e := out.E(out.CodeHashMismatch, "download the files that are not ok again, or check that the list is theirs, and run "+rerun()+" once more", "%d of %d files did not match", res.Failed, len(results))
 				return softFail(cmd, res, e)
 			}
 			return done(cmd, res)

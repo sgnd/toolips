@@ -28,6 +28,8 @@ type TLSResult struct {
 	ChainLen       int      `json:"chain_len,omitempty"`
 	VerifiedChains int      `json:"verified_chains,omitempty"`
 	Error          string   `json:"error,omitempty"`
+	// Err is the error behind Error, for the caller to class it.
+	Err error `json:"-"`
 	// Dial is true when the connection itself failed, before any TLS talk.
 	Dial bool `json:"-"`
 }
@@ -65,6 +67,7 @@ func CheckTLSWithRoots(host, port string, timeout time.Duration, roots *x509.Cer
 	conn, err := tls.DialWithDialer(dialer, "tcp", addr, cfg)
 	if err != nil {
 		res.Error = err.Error()
+		res.Err = err
 		var op *net.OpError
 		res.Dial = errors.As(err, &op) && op.Op == "dial"
 		return res
