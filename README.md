@@ -234,7 +234,8 @@ script, and fails when one is over.
    ```
 
    If you chose another folder, or built from source, `command -v toolips`
-   shows where it is. On Windows, delete `toolips.exe` where you put it.
+   shows where it is. On Windows, delete `toolips.exe` where you put it, or run
+   `scoop uninstall toolips` when Scoop installed it.
 2. Remove the skill folders that `toolips agent skill install` wrote, with
    the `.bak` copies in them:
 
