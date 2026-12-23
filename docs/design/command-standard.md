@@ -24,8 +24,7 @@
   say it.
 - `-` is not taken as `--to` or `--to-dir`, by any command: standard output
   carries the result (JSON or text), so a file there would break it. It is
-  `USAGE` (exit 2), before any work. Writing a file to standard output may
-  come later as a new choice; until then no command makes a file named `-`.
+  `USAGE` (exit 2), before any work. No command makes a file named `-`.
 - `--pages`: a page selection, one or more items split by commas: a page
   (`3`), a range with one dash (`2-5`, `2-`, `-5`), `l` for the last page,
   `even` or `odd`, each may start with `!` to leave pages out. Anything else

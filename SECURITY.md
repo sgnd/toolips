@@ -7,10 +7,8 @@ or token given on a file or stdin, or trust a bad TLS answer.
 
 ## Report a problem
 
-Please don't open a public issue for a security problem. Report it privately instead:
-
-1. Open the [Security tab](https://github.com/sgnd/toolips/security) of this repo.
-2. Click **Report a vulnerability**.
+Please don't open a public issue for a security problem. Report it privately
+by mail to hi@efolusi.com, with "toolips security" in the subject.
 
 Include what you found, how to reproduce it, and what an attacker could do
 with it. You get an answer within a week. Once it is fixed, a new release
@@ -41,8 +39,11 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
   starts toolips from a process that left the tree (it forked, and its
   parent exited) is not above toolips any more, so the walk cannot see it;
   the other two checks still apply.
-- If toolips later stores secrets on disk, they must be encrypted at rest
-  and never printed in agent output (same spirit as komando’s vault).
+- toolips stores nothing on disk besides the files you ask it to write
+  (and, while it writes them, a staging folder beside them): no settings,
+  cache, log or secret. A PDF password is read from a file or
+  stdin (`--password-file`), and a token for `security jwt show` from a file
+  or stdin, never from the command line.
 - Releases are signed. The release workflow signs `checksums.txt` with the
   project's Ed25519 key (`checksums.txt.sig`); `checksums.txt` lists every
   archive and `install.sh`, and its first line names the version.

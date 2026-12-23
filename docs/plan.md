@@ -1,18 +1,18 @@
-# Roadmap
+# What toolips does
 
-Where toolips is going, what works today, and what comes next. The command
-line in this repository is free and open source. The paid plan will add the
-apps and the hosted service, in separate private repositories.
+What toolips does today and what is coming soon. The command line in this
+repository is free and open source. The paid plan adds the apps and the
+hosted service, in separate private repositories.
 
 ## Goal
 
 toolips is built to do the jobs people upload files to websites for, on your
 own computer, so the file never leaves it: convert, compress, merge, split,
 trim and read PDFs, Office files, images, video, audio, archives, data and
-text. Today it works on PDFs and images, makes QR codes and checks file
-hashes; "Works today" lists every command. You and your AI agent use the same
-command. Every command that writes has a dry run, and none replaces a file by
-accident.
+text. Today it works on PDFs and images, makes QR codes, checks file hashes
+and looks up a host, a domain or a token; "Works today" lists every command.
+You and your AI agent use the same command. Every command that writes has a
+dry run, and none replaces a file by accident.
 
 toolips looks up and converts one thing you name (a file, a token, a
 domain) and shows what it found; judging whether code, dependencies,
@@ -28,12 +28,12 @@ TinyPNG and file converters. Every command follows one grammar:
 | Self-hosted, for ownership | Every command runs on your machine, with no account. Only the `network` commands connect to other hosts. |
 | Private, for protection | `document`, `image`, `file` and `security` commands never use the network. |
 | Secure, for trust | PDF and image inputs have size limits. An existing file is kept unless you add `--overwrite`. |
-| Cloud, for convenience | The paid plan will run heavy jobs on a server, if you choose it. |
-| Commercial, for sustainability | A commercial license for the CLI, and later the paid plan, pay for the work. |
+| Cloud, for convenience | Coming soon: the paid plan runs heavy jobs on a server, if you choose it. |
+| Commercial, for sustainability | A commercial license for the CLI, and the paid plan, pay for the work. |
 
 ## Works today
 
-As of v0.5.0. `toolips schema` prints every command with its flags as JSON.
+As of v1.0.0. `toolips schema` prints every command with its flags as JSON.
 
 | Type | Commands |
 |---|---|
@@ -46,11 +46,9 @@ As of v0.5.0. `toolips schema` prints every command with its flags as JSON.
 | Security | `security jwt show` (the header and claims of a token) |
 | Agents | `agent skill install` writes the toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint. A command that takes several files answers one result per file, and one failure does not stop the others |
 | Built in | `list`, `version`, `schema`, `completion` |
-| Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux) or the release page |
+| Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux), Scoop (Windows) or the release page |
 
-## Comes next
-
-The planned order; it can change.
+## Coming soon
 
 | Step | Commands |
 |---|---|
@@ -61,42 +59,41 @@ The planned order; it can change.
 | Images | `image show`: what an image file holds, as `document pdf show` does for a PDF |
 | Network | CAA records in `network dns show` |
 | Agents | `agent skill uninstall`, a local MCP server (`agent mcp start`, `stop`), `doctor` and `update` |
-| Engines | `engine install`, `uninstall`, `list`, `test`. Some jobs need an outside program (ffmpeg, LibreOffice). toolips will use the one on your machine, or install it when a person says yes, after showing its name, source, size, license and checksum. Long jobs will be able to run in the background, and `status` will list them |
+| Engines | `engine install`, `uninstall`, `list`, `test`. Some jobs need an outside program (ffmpeg, LibreOffice). toolips uses the one on your machine, or installs it when a person says yes, after showing its name, source, size, license and checksum. Long jobs run in the background, and `status` lists them |
 | Video | `video convert`, `compress`, `trim`, `extract`, `show` (ffmpeg) |
 | Audio | `audio convert`, `compress`, `trim` (ffmpeg) |
 | Office | `document word convert`, `sheet convert`, `slide convert`, and PDF to Word (LibreOffice) |
-
-Later, in groups:
 
 | Group | What it adds |
 |---|---|
 | More file kinds | OCR for scanned PDFs and images; PDF pages to images; WebP output; HEIC and AVIF; ebooks, Markdown, HTML and mail files; the rest of the PDF, image, video and audio tools (split, merge, crop, subtitles and more) |
 | More data and text | XML, TOML, SQL and SQLite; text editing and queries; time and number conversion |
 | Saved chains | `snippet`: save a chain of commands and run it on every new file in a folder |
-| AI models on your machine | Transcribe audio and video, read text aloud, remove an image background, upscale an image. A model will download only when a person says yes, after the size and checksum are shown |
+| AI models on your machine | Transcribe audio and video, read text aloud, remove an image background, upscale an image. A model downloads only when a person says yes, after the size and checksum are shown |
 
-## Paid plan
+## Paid plan: coming soon
 
-No CLI command will need an account. The paid plan will add windows and a
-server. It will live in separate private repositories: `efolusi/toolips-apps`
-(Mac, iPhone and iPad) and `efolusi/toolips-cloud` (the hosted service and the
-web app). Every app will use the same core as the CLI.
+No CLI command needs an account. The paid plan adds windows and a server. It
+lives in separate private repositories: `efolusi/toolips-apps` (Mac, iPhone
+and iPad) and `efolusi/toolips-cloud` (the hosted service and the web app).
+Every app uses the same core as the CLI.
 
-| What you will get | Where |
+| What you get | Where |
 |---|---|
-| A web app where the tools will run in your browser, so files stay on your device. The simple tools, one file at a time, will be free | Web app |
+| A web app where the tools run in your browser, so files stay on your device. The simple tools, one file at a time, are free | Web app |
 | Drag and drop, previews, and editors for the jobs that need a view: crop, trim, page order, compare, redact, sign, form filling | Mac, iPhone and iPad apps; web app |
-| Large files, batches and offline work on the desktop | Mac app (Windows and Linux later) |
-| Later: heavy work such as AI models on a server, for devices without a strong graphics chip | Cloud |
-| Later: a hosted API, sync and teams | Cloud |
-| Later: the cloud service on your own server | Cloud, self-hosted |
+| Large files, batches and offline work on the desktop | Mac app; Windows and Linux apps coming soon |
+| Heavy work such as AI models on a server, for devices without a strong graphics chip | Cloud |
+| A hosted API, sync and teams | Cloud |
+| The cloud service on your own server | Cloud, self-hosted |
 | Sign in with your Efolusi account, the same one other Efolusi products use | Efolusi account and billing |
 
-None of the paid plan is built yet. Its design comes first. Login and billing
-will come from the shared Efolusi account and billing service; toolips does
-not build its own.
+Login and billing come from the shared Efolusi account and billing service;
+toolips does not build its own.
 
 ## How this file is kept
 
-An item moves to "Works today" in the release that ships it. An item that
-is put off stays here with the reason. The history of this file is in git.
+An item moves from "Coming soon" to "Works today" in the release that ships
+it, and that release raises the version under "Works today" (a test holds it
+to the `NEWEST` line of `install.sh`). An item that is put off stays here with
+the reason. The history of this file is in git.

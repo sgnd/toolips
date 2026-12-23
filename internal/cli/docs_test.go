@@ -250,3 +250,64 @@ func TestReadmeUninstallNamesWhatToolipsWrites(t *testing.T) {
 		}
 	}
 }
+
+// sweptDocs are the files a reader of the repository meets first.
+var sweptDocs = [][]string{
+	{"README.md"}, {"CONTRIBUTING.md"}, {"SECURITY.md"}, {"AGENTS.md"},
+	{"skills", "toolips", "SKILL.md"}, {"docs", "plan.md"},
+	{"docs", "design", "principles.md"}, {"docs", "design", "command-standard.md"},
+	{"docs", "design", "code-layout.md"},
+}
+
+// "Coming soon" is the one word for what is not built yet. These words
+// hedge about the state of the product, and a stable release has no use
+// for them.
+func TestDocsUseNoHedgingWords(t *testing.T) {
+	re := regexp.MustCompile(`(?i)\b(planned|in testing|beta|early|preview|not yet|no date|roadmap)\b`)
+	for _, file := range sweptDocs {
+		for n, line := range strings.Split(repoFile(t, file...), "\n") {
+			if m := re.FindString(line); m != "" {
+				t.Errorf("%s:%d says %q; write what ships, and \"Coming soon\" for what does not", filepath.Join(file...), n+1, m)
+			}
+		}
+	}
+}
+
+// Every link from these files to another file of the repository finds it.
+func TestDocsLinksResolve(t *testing.T) {
+	re := regexp.MustCompile(`\]\(([^)\s]+)\)`)
+	found := 0
+	for _, file := range sweptDocs {
+		dir := filepath.Join(append([]string{"..", ".."}, file[:len(file)-1]...)...)
+		for _, m := range re.FindAllStringSubmatch(repoFile(t, file...), -1) {
+			target, _, _ := strings.Cut(m[1], "#")
+			if target == "" || strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") {
+				continue
+			}
+			found++
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(target))); err != nil {
+				t.Errorf("%s links to %s, which is not in the repository", filepath.Join(file...), m[1])
+			}
+		}
+	}
+	if found < 10 {
+		t.Fatalf("only %d links found; is the pattern still right?", found)
+	}
+}
+
+// The "Works today" section of docs/plan.md names the newest release, the
+// one on the NEWEST line of install.sh, so it does not go stale.
+func TestPlanNamesTheNewestRelease(t *testing.T) {
+	newest := regexp.MustCompile(`(?m)^NEWEST="(v[0-9.]+)"$`).FindStringSubmatch(repoFile(t, "install.sh"))
+	if newest == nil {
+		t.Fatal("install.sh has no NEWEST line")
+	}
+	plan := repoFile(t, "docs", "plan.md")
+	i := strings.Index(plan, "\n## Works today\n")
+	if i < 0 {
+		t.Fatal("docs/plan.md has no \"## Works today\" section")
+	}
+	if want := "As of " + newest[1] + "."; !strings.HasPrefix(strings.TrimSpace(plan[i+len("\n## Works today\n"):]), want) {
+		t.Errorf("the \"Works today\" section of docs/plan.md does not start with %q", want)
+	}
+}
