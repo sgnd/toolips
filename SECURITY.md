@@ -7,8 +7,12 @@ or token given on a file or stdin, or trust a bad TLS answer.
 
 ## Report a problem
 
-Please don't open a public issue for a security problem. Report it privately
-by mail to hi@efolusi.com, with "toolips security" in the subject.
+Please don't open a public issue for a security problem. Report it privately:
+
+1. Open the [Security tab](https://github.com/sgnd/toolips/security) of this repo.
+2. Click **Report a vulnerability**.
+
+Or mail hi@efolusi.com, with "toolips security" in the subject.
 
 Include what you found, how to reproduce it, and what an attacker could do
 with it. You get an answer within a week. Once it is fixed, a new release
