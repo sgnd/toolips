@@ -9,15 +9,18 @@ set -eu
 tag=$1
 sums=$2
 # the tag goes into URLs and JSON strings: nothing but vX.Y.Z
-printf '%s\n' "$tag" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' || {
+# (awk matches the whole value: grep would pass a second line after a good one)
+TAG=$tag awk 'BEGIN { exit ENVIRON["TAG"] !~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ }' || {
   echo "scoop-manifest: $tag is not vX.Y.Z" >&2
   exit 2
 }
 
 # sha prints the SHA-256 of one archive, as checksums.txt names it.
+# (awk checks the whole value: grep would pass a second sum line after a
+# good one; a length test, because not every awk knows {64})
 sha() {
   s=$(awk -v f="$1" '$2 == f { print $1 }' "$sums")
-  if printf '%s\n' "$s" | grep -Eqx '[0-9a-f]{64}'; then
+  if S=$s awk 'BEGIN { s = ENVIRON["S"]; exit !(length(s) == 64 && s !~ /[^0-9a-f]/) }'; then
     echo "$s"
     return
   fi

@@ -101,17 +101,21 @@ func TestTheManifestTakesEachSumFromChecksums(t *testing.T) {
 	}
 }
 
-// A tag that is not vX.Y.Z, or a checksums.txt without a good sum for one
-// of the two archives, writes no manifest.
+// A tag that is not vX.Y.Z (also one with a second line), or a
+// checksums.txt without one good sum for each of the two archives, writes
+// no manifest.
 func TestTheManifestRefusesABadTagOrAMissingSum(t *testing.T) {
-	if out, err := manifest(t, `v1.2.3"`, scoopSums); err == nil || strings.Contains(out, `"version"`) {
-		t.Errorf("a bad tag gave a manifest:\n%s", out)
+	for _, tag := range []string{`v1.2.3"`, "v1.2.3\nv1.2.4"} {
+		if out, err := manifest(t, tag, scoopSums); err == nil || strings.Contains(out, `"version"`) {
+			t.Errorf("the tag %q gave a manifest:\n%s", tag, out)
+		}
 	}
 	for name, text := range map[string]string{
 		"a missing sum":       strings.Replace(scoopSums, "toolips_windows_arm64.zip", "other.zip", 1),
 		"a sum that is short": strings.Replace(scoopSums, strings.Repeat("5", 64), "555", 1),
 		"a sum not hex":       strings.Replace(scoopSums, strings.Repeat("6", 64), strings.Repeat("6", 63)+"z", 1),
 		"an upper-case sum":   strings.Replace(scoopSums, strings.Repeat("6", 64), strings.Repeat("6", 63)+"A", 1),
+		"a second sum":        scoopSums + strings.Repeat("8", 64) + "  toolips_windows_arm64.zip\n",
 	} {
 		if text == scoopSums {
 			t.Fatalf("%s: the case changed nothing", name)
