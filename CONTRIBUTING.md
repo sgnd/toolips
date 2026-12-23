@@ -10,8 +10,8 @@ sentence in the pull request description (every commit author signs), and a
 check looks for it. You keep the copyright of what you wrote.
 
 toolips is one command line, for people and AI agents, for the jobs people
-upload files to websites for, done on their own machine: today PDFs, images,
-QR codes, checksums, and lookups of a host, a domain or a token. One static
+upload files to websites for, done on their own machine: PDFs, images, QR
+codes, checksums, and lookups of a host, a domain or a token. One static
 binary, no menus, no accounts.
 
 ## Report a bug or suggest a feature
@@ -20,7 +20,7 @@ Open a GitHub issue. For a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Before you add something
 
-- It fits the goal in the [roadmap](docs/plan.md): a job people upload files
+- It fits the goal in [docs/plan.md](docs/plan.md): a job people upload files
   to websites for, or a lookup of one thing you name. toolips shows; it does
   not judge whether something is safe (that is the job of cops).
 - It works as `toolips TYPE [KIND] [AREA] VERB INPUT [flags]`, for a person
@@ -66,9 +66,9 @@ when a command of `toolips schema` was not run.
 2. If users will notice, add a line to [`CHANGELOG.md`](CHANGELOG.md),
    under `## Unreleased` and there under Added, Changed, Removed or Fixed.
    The release pull request turns that section into `## vX.Y.Z - YYYY-MM-DD`.
-3. Open the pull request. CI runs lint on Linux, the unit tests and
-   `make e2e` on Linux, macOS and Windows, a cross build for Linux, macOS
-   and Windows, and the size and memory budgets below.
+3. Open the pull request. CI runs lint and `make security` on Linux, the
+   unit tests and `make e2e` on Linux, macOS and Windows, a cross build for
+   Linux, macOS and Windows, and the size and memory budgets below.
 
 ## Size and memory budgets
 
@@ -121,8 +121,10 @@ publishes it.
 1. In one pull request, give `CHANGELOG.md` its section
    `## vX.Y.Z - YYYY-MM-DD` (the release notes are taken from it, and the
    workflow adds a `Rollback:` line that installs the newest tag before this
-   one), and raise
-   the `NEWEST="..."` line of [`install.sh`](install.sh) to `vX.Y.Z`.
+   one), raise
+   the `NEWEST="..."` line of [`install.sh`](install.sh) to `vX.Y.Z`, and
+   raise the version under "Works today" in [docs/plan.md](docs/plan.md)
+   with it (a test checks that the two agree).
    Without `TOOLIPS_VERSION`, `install.sh` refuses a release older than
    that line, so nobody who can replace release files can send users back
    to an older release. The signing step refuses a tag that is not on that

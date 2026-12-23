@@ -22,7 +22,7 @@ instead.
 3. Before any write, run once with `--dry-run`. Writes use `--to` (file) or
    `--to-dir` (many results). An existing output stops with exit 8 unless
    `--overwrite` is given. Global `-o` is only the output *format*
-   (text|json).
+   (`text`, `json` or `auto`).
 4. `document pdf image extract` saves the pictures a PDF holds; it does not
    draw pages as pictures (that would need CGO).
 5. Image commands read JPG, PNG, GIF, WebP, BMP and TIFF, and write JPG,
@@ -42,8 +42,9 @@ instead.
    (exit 6); `--project` writes into the current folder and is allowed.
 8. Exit codes: 0 ok, 1 local failure, 2 invalid or usage, 3 not found,
    4 unreachable or wrong password, 5 denied or failed on the far side,
-   6 approval needed, 7 timeout, 8 output exists. A host or DNS server that does not answer in time is
-   `HOST_TIMEOUT` (exit 7): try again, or raise `--timeout`. `--yes` is for a person's yes: add it only after the
+   6 approval needed, 7 timeout, 8 output exists. A host or DNS server
+   that does not answer in time is `HOST_TIMEOUT` (exit 7): try again, or
+   raise `--timeout`. `--yes` is for a person's yes: add it only after the
    human agreed (for example to move the pages of a signed PDF, which makes
    its signatures invalid).
 
@@ -86,7 +87,17 @@ Run `toolips TYPE [KIND] [AREA] VERB --help` for the flags of each, or
 
 ## Setup for the human
 
+On macOS and Linux:
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sgnd/toolips/main/install.sh | sh
+toolips version
+```
+
+On Windows, with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add sgnd https://github.com/sgnd/scoop-bucket
+scoop install sgnd/toolips
 toolips version
 ```

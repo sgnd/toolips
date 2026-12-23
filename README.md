@@ -34,6 +34,8 @@ Web: [toolips.efolusi.com](https://toolips.efolusi.com).
 
 ## Install
 
+On macOS and Linux (amd64 and arm64):
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sgnd/toolips/main/install.sh | sh
 ```
