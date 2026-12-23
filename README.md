@@ -46,6 +46,15 @@ knows. Ask for an older one by version (`TOOLIPS_VERSION=v0.3.0`); releases
 up to v0.4.0 have no signature, and one installs only with the
 `checksums.txt` it was released with.
 
+On Windows, with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add sgnd https://github.com/sgnd/scoop-bucket
+scoop install sgnd/toolips
+```
+
+Updates come with `scoop update`, then `scoop update toolips`.
+
 To check a download yourself, use the build provenance of the release
 workflow:
 
