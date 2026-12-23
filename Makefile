@@ -4,6 +4,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/sgnd/toolips/internal/cli.Version=$(VERSION)
 
 STATICCHECK := v0.8.2
+GOVULNCHECK := v1.11.0
 # Keep tool caches inside the repo so sandbox/CI can write them.
 XDG_CACHE_HOME ?= $(CURDIR)/.cache
 STATICCHECK_CACHE ?= $(XDG_CACHE_HOME)/staticcheck
@@ -13,7 +14,7 @@ export STATICCHECK_CACHE
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 export PLATFORMS
 
-.PHONY: help build install test e2e lint dist bins clean
+.PHONY: help build install test e2e lint security dist bins clean
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -35,6 +36,9 @@ lint: ## gofmt + go vet + staticcheck
 	go vet ./...
 	@mkdir -p "$(STATICCHECK_CACHE)"
 	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK) ./...
+
+security: ## Known vulnerabilities in the code and its modules (govulncheck)
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK) ./...
 
 GOBUILD = CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)"
 OUT ?= bins

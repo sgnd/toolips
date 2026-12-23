@@ -40,6 +40,7 @@ make build    # compile ./bin/toolips
 make test     # unit tests
 make e2e      # build, then run every command on fixtures (no network)
 make lint     # gofmt, go vet, staticcheck
+make security # govulncheck: known vulnerabilities in the code and its modules
 ```
 
 `make e2e` runs [`scripts/e2e.sh`](scripts/e2e.sh), in POSIX `sh` (Git Bash
