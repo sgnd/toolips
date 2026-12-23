@@ -137,6 +137,40 @@ publishes it.
    refuses the release before it and tells the user to run the line again
    soon, so keep that gap short.
 
+## The Scoop manifest
+
+For maintainers. `scoop install sgnd/toolips` reads `bucket/toolips.json`
+in [sgnd/scoop-bucket](https://github.com/sgnd/scoop-bucket). The
+[release workflow](.github/workflows/release.yml) writes that file on
+every release, right after it publishes it, with
+[`scripts/scoop-manifest.sh`](scripts/scoop-manifest.sh) and the
+`checksums.txt` it has just signed. Every release is the latest: the
+signing step refuses a tag that is not on the `NEWEST` line of
+`install.sh`. Before it pushes, it runs
+[`scripts/scoop-bucket-check.sh`](scripts/scoop-bucket-check.sh), the
+same commands as the bucket's own Manifests check without the install
+(valid JSON with only the keys the check allows, so no install script
+and no dependency, only release archives of `sgnd/toolips` at the
+manifest's version, one url and one SHA-256 in each architecture); a
+manifest that fails is not pushed. The bucket's check then
+installs it with Scoop on Windows and runs `toolips version`. When the
+bucket's check changes, change that script with it.
+
+The push uses a deploy key that can write to the bucket only. Its private
+half is the secret `SCOOP_BUCKET_DEPLOY_KEY` of the environment
+`release`. Until that secret exists, the step writes a warning and does
+nothing else, so the manifest stays at the version it has. Nobody edits
+the manifest by hand. The workflow tries the clone and the push three
+times, each from a fresh clone; when all three fail, the release is out
+but the manifest is not. Then, in a clone of sgnd/scoop-bucket, write the
+manifest with
+`scripts/scoop-manifest.sh vX.Y.Z checksums.txt >bucket/toolips.json`
+from that release's `checksums.txt` and open a pull request on the
+bucket, where its own check runs. To make a new key: `ssh-keygen -t ed25519 -N "" -f KEY`,
+add `KEY.pub` as a deploy key with write access on the bucket, store `KEY`
+with `gh secret set SCOOP_BUCKET_DEPLOY_KEY --repo sgnd/toolips --env release < KEY`,
+then delete both files.
+
 ## The release signing key
 
 For maintainers. [`install.sh`](install.sh) installs a release from v0.5.0
