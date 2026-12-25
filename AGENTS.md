@@ -14,7 +14,8 @@ instead.
 ## Rules
 
 1. Use `toolips` for PDF merge/split/compress, image resize/convert, TLS,
-   HTTP and DNS lookups, checksums, JWTs, QR codes and certificate logs. Do
+   HTTP and DNS lookups, checksums and HMACs, JWTs, QR codes, certificate
+   logs, base64 and other text encodings, UUIDs and random secrets. Do
    not shell out to ad-hoc scripts when a Toolips command exists.
 2. At the start, run `toolips schema` (every command, flag and tier) or
    `toolips list` if unsure. A command is
@@ -81,6 +82,11 @@ instead.
 - `toolips network http show`: Show the status, redirects and headers of a URL
 - `toolips network tls check`: Check the TLS certificate of a host
 - `toolips security jwt show`: Show the header and claims of a JWT
+- `toolips security secret create`: Make random secrets for API keys and tokens
+- `toolips security uuid create`: Make random UUIDs (version 4 or 7)
+- `toolips text decode`: Decode base64, base32, hex, URL or HTML text
+- `toolips text encode`: Encode text or a file as base64, base32, hex, URL or HTML
+- `toolips text hash`: Print the checksum or HMAC of a text
 
 Run `toolips TYPE [KIND] [AREA] VERB --help` for the flags of each, or
 `toolips schema` for all of them as JSON.

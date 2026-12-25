@@ -7,7 +7,9 @@
 | `internal/out` | Envelope, errors, exit codes |
 | `internal/pdfx` | pdfcpu wrappers |
 | `internal/imgx` | stdlib + `x/image` transforms |
-| `internal/secx` | TLS, HTTP, DNS, JWT, CT |
+| `internal/secx` | TLS, HTTP, DNS, JWT, CT, UUIDs and random bytes |
+| `internal/hashx` | Checksums and HMACs of files and text, sha256sum-style lists |
+| `internal/textx` | base64, base32, hex, URL and HTML encoding and decoding |
 | `internal/filex` | Staged writes: an output file or folder appears whole or not at all |
 | `internal/procx` | Whether an AI agent started Toolips: agent variables and the processes above it |
 

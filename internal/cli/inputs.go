@@ -180,9 +180,14 @@ func readSecretLine(cmd *cobra.Command, path, what, hint string, limit int64) (s
 	}
 	// Every failure here is a read of the secret, from a file or from
 	// standard input, whose error may name /dev/stdin or another path.
-	line, err := bufio.NewReader(io.LimitReader(r, limit)).ReadString('\n')
+	line, err := bufio.NewReader(io.LimitReader(r, limit+1)).ReadString('\n')
 	if err != nil && err != io.EOF {
 		return "", out.E(out.CodeReadFailed, hint, "cannot read the %s: %v", what, err)
+	}
+	// A first line longer than the limit is refused, never cut short: a
+	// shorter secret than the one in the file would give a wrong result.
+	if int64(len(strings.TrimRight(line, "\r\n"))) > limit {
+		return "", out.E(out.CodeInputTooLarge, hint, "the %s is over %d bytes", what, limit)
 	}
 	v := strings.TrimRight(line, "\r\n")
 	if v == "" {

@@ -26,7 +26,7 @@ TinyPNG and file converters. Every command follows one grammar:
 |---|---|
 | Open source, for transparency | The CLI is AGPL. What happens to your file is code you can read. |
 | Self-hosted, for ownership | Every command runs on your machine, with no account. Only the `network` commands connect to other hosts. |
-| Private, for protection | `document`, `image`, `file` and `security` commands never use the network. |
+| Private, for protection | `document`, `image`, `file`, `security` and `text` commands never use the network. |
 | Secure, for trust | PDF and image inputs have size limits. An existing file is kept unless you add `--overwrite`. |
 | Cloud, for convenience | Coming soon: the paid plan runs heavy jobs on a server, if you choose it. |
 | Commercial, for sustainability | A commercial license for the CLI, and the paid plan, pay for the work. |
@@ -41,9 +41,10 @@ As of v1.0.0. `toolips schema` prints every command with its flags as JSON.
 | PDF pages | `document pdf page list`, `move`, `extract`, `delete`. All four read PDFs of up to 10,000 pages; `move` keeps bookmarks and links with their pages |
 | Images | `image compress`, `resize`, `convert`, `crop`, `rotate`, `edit` (watermark, grayscale) on many files, a folder or a glob. Reads JPG, PNG, GIF, WebP, BMP, TIFF; writes JPG, PNG, GIF. `image strip` removes EXIF and GPS data from JPG and PNG without re-encoding. `image merge` puts images into one PDF |
 | QR codes | `image qr create` makes a QR code PNG from a text or a URL |
-| Files | `file hash` (SHA-256 and others) and `file check` against a `checksums.txt` |
+| Files | `file hash` (SHA-256 and others, or an HMAC with `--key-file`) and `file check` against a `checksums.txt` |
 | Network | `network tls check`, `http show`, `dns show`, `email check`, `domain list`. `tls check` and `http show` connect to the host you name, and `http show` follows redirects to other hosts; `dns show` and `email check` ask your DNS resolver or `--server`; `domain list` asks crt.sh, a public certificate log service. `http show` and `domain list` use `HTTP_PROXY` or `HTTPS_PROXY` when set. `http show` reads at most 64 KiB of response headers and shows at most 100 values of up to 2048 bytes each, with names of up to 256 bytes |
-| Security | `security jwt show` (the header and claims of a token) |
+| Security | `security jwt show` (the header and claims of a token); `security secret create` (random secrets) and `security uuid create` (UUID version 4 and 7) |
+| Text | `text encode` and `decode` (base64, base64url, base32, hex, URL, HTML entities), `text hash` (a checksum or HMAC of a text) |
 | Agents | `agent skill install` writes the Toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint. A command that takes several files answers one result per file, and one failure does not stop the others |
 | Built in | `list`, `version`, `schema`, `completion` |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux), Scoop (Windows) or the release page |
@@ -54,7 +55,7 @@ As of v1.0.0. `toolips schema` prints every command with its flags as JSON.
 |---|---|
 | Read documents | `document pdf read`, `document word read`, `document sheet read`: the text and tables of a PDF, a Word file or a spreadsheet |
 | Archives | `archive create`, `extract`, `list` for zip, tar, gz and zstd |
-| Text | `text compare`, `show`, `convert`, `encode`, `decode` |
+| Text | `text compare`, `show`, `convert` |
 | Data | `data json format`, `check`, `convert`; `data csv show`, `convert`; `data yaml convert` |
 | Images | `image show`: what an image file holds, as `document pdf show` does for a PDF |
 | Network | CAA records in `network dns show` |

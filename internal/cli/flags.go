@@ -32,6 +32,10 @@ var flagDict = map[string]flagDef{
 	"after":         {"int", "put the pages just after this page number of the input; 0 puts them first"},
 	"degrees":       {"int", "clockwise rotation in degrees, a multiple of 90 (90, 180, 270; -90 turns left)"},
 	"timeout":       {"duration", "how long the command may run"},
+	"file":          {"string", "read the input from this file instead of TEXT or stdin"},
+	"key-file":      {"string", "file holding the HMAC key (first line), or - for standard input; the key is never printed"},
+	"encoding":      {"string", "the text encoding: "},
+	"count":         {"int", "how many to make, 1 to 1000"},
 }
 
 func addTo(cmd *cobra.Command)    { cmd.Flags().String("to", "", flagDict["to"].usage) }
