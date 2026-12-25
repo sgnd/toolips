@@ -127,6 +127,18 @@ run 0 true - text decode --file photo.b64 --to photo-again.png
 cmp photo.png photo-again.png || { echo "e2e: FAIL: text encode then decode changed photo.png" >&2; exit 1; }
 run 0 true - text hash abc --key-file password.txt
 
+# Data: JSON, YAML and CSV to each other; JSON to YAML to JSON keeps it.
+printf '{"id":12345678901234567890,"name":"a, b","tags":["x"]}\n' >data.json
+printf 'name,city\nann,"New\nYork"\n' >data.csv
+run 0 true - data json format data.json --sort-keys
+run 0 true - data json check data.json
+run 0 true - data json convert data.json --to data.yaml
+run 0 true - data yaml convert data.yaml --to data-again.json --minify
+cmp data.json data-again.json || { echo "e2e: FAIL: data json to yaml to json changed data.json" >&2; exit 1; }
+run 0 true - data csv convert data.csv --to data-csv.json
+run 0 true - data json convert data-csv.json --to data-again.csv
+cmp data.csv data-again.csv || { echo "e2e: FAIL: data csv to json to csv changed data.csv" >&2; exit 1; }
+
 # Agent skill, into this folder only.
 run 0 true - agent skill install --project
 exists .claude/skills/toolips/SKILL.md .agents/skills/toolips/SKILL.md
@@ -174,6 +186,8 @@ run 3 false INPUT_NOT_FOUND security jwt show missing.jwt
 run 2 false ENCODING_INVALID text decode 'not base64!'
 run 2 false USAGE text decode AP8=
 run 3 false INPUT_NOT_FOUND text encode --file missing.txt
+run 2 false JSON_INVALID data json check data.csv
+run 2 false DATA_UNSUPPORTED data json convert data.json --format csv
 run 6 false CONFIRM_REQUIRED document pdf split four.pdf --to-dir parts --overwrite
 run 0 true - document pdf split four.pdf --to-dir parts --overwrite --yes
 run 6 false NEEDS_PERSON agent skill install

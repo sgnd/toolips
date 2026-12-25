@@ -44,6 +44,7 @@ As of v1.0.0. `toolips schema` prints every command with its flags as JSON.
 | Files | `file hash` (SHA-256 and others, or an HMAC with `--key-file`) and `file check` against a `checksums.txt` |
 | Network | `network tls check`, `http show`, `dns show`, `email check`, `domain list`. `tls check` and `http show` connect to the host you name, and `http show` follows redirects to other hosts; `dns show` and `email check` ask your DNS resolver or `--server`; `domain list` asks crt.sh, a public certificate log service. `http show` and `domain list` use `HTTP_PROXY` or `HTTPS_PROXY` when set. `http show` reads at most 64 KiB of response headers and shows at most 100 values of up to 2048 bytes each, with names of up to 256 bytes |
 | Security | `security jwt show` (the header and claims of a token); `security secret create` (random secrets) and `security uuid create` (UUID version 4 and 7) |
+| Data | `data json format`, `check` and `convert`, `data yaml convert`, `data csv convert`: JSON, YAML and CSV to each other |
 | Text | `text encode` and `decode` (base64, base64url, base32, hex, URL, HTML entities), `text hash` (a checksum or HMAC of a text) |
 | Agents | `agent skill install` writes the Toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint. A command that takes several files answers one result per file, and one failure does not stop the others |
 | Built in | `list`, `version`, `schema`, `completion` |
@@ -56,7 +57,7 @@ As of v1.0.0. `toolips schema` prints every command with its flags as JSON.
 | Read documents | `document pdf read`, `document word read`, `document sheet read`: the text and tables of a PDF, a Word file or a spreadsheet |
 | Archives | `archive create`, `extract`, `list` for zip, tar, gz and zstd |
 | Text | `text compare`, `show`, `convert` |
-| Data | `data json format`, `check`, `convert`; `data csv show`, `convert`; `data yaml convert` |
+| Data | `data csv show` |
 | Images | `image show`: what an image file holds, as `document pdf show` does for a PDF |
 | Network | CAA records in `network dns show` |
 | Agents | `agent skill uninstall`, a local MCP server (`agent mcp start`, `stop`), `doctor` and `update` |

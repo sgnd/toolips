@@ -92,6 +92,12 @@ func init() {
 		{Type: "text", Verb: "decode", Use: "[TEXT]", Short: "Decode base64, base32, hex, URL or HTML text", Batch: 1, Make: textDecode},
 		{Type: "text", Verb: "hash", Use: "[TEXT]", Short: "Print the checksum or HMAC of a text", Batch: 1, Make: textHash},
 
+		{Type: "data", Kind: "json", Verb: "format", Use: "[FILE]", Short: "Pretty-print or minify JSON, and sort its keys", Batch: 1, Make: dataJSONFormat},
+		{Type: "data", Kind: "json", Verb: "check", Use: "[FILE]", Short: "Check that a file is valid JSON", Batch: 1, Make: dataJSONCheck},
+		{Type: "data", Kind: "json", Verb: "convert", Use: "[FILE]", Short: "Convert JSON to YAML or CSV", Batch: 1, Make: dataJSONConvert},
+		{Type: "data", Kind: "yaml", Verb: "convert", Use: "[FILE]", Short: "Convert YAML to JSON or CSV", Batch: 1, Make: dataYAMLConvert},
+		{Type: "data", Kind: "csv", Verb: "convert", Use: "[FILE]", Short: "Convert CSV to JSON or YAML", Batch: 1, Make: dataCSVConvert},
+
 		{Type: "file", Verb: "hash", Use: "FILE [FILE...]", Short: "Print the checksum of files", Batch: 1, Results: true, Make: fileHash},
 		{Type: "file", Verb: "check", Use: "[FILE...] --sum-file FILE", Short: "Compare files with a list of checksums", Batch: 1, Make: fileCheck},
 
@@ -122,6 +128,10 @@ var nodes = map[string]node{
 	"security jwt":       {"JSON Web Tokens", "toolips security jwt show token.txt", ""},
 	"security secret":    {"Random secrets", "toolips security secret create --bytes 32", ""},
 	"security uuid":      {"UUIDs", "toolips security uuid create --version 7", ""},
+	"data":               {"Format, check and convert JSON, YAML and CSV", "toolips data json format a.json", "types"},
+	"data json":          {"JSON files", "toolips data json format a.json --minify", ""},
+	"data yaml":          {"YAML files", "toolips data yaml convert a.yaml --format json", ""},
+	"data csv":           {"CSV files", "toolips data csv convert a.csv --format json", ""},
 	"text":               {"Encode, decode and hash text", "toolips text encode \"hello world\"", "types"},
 	"network":            {"Look up hosts, domains and mail setup (connects over the network)", "toolips network tls check example.com", "types"},
 	"network tls":        {"TLS certificates", "toolips network tls check example.com", ""},
@@ -205,6 +215,7 @@ var tiers = map[string]tier{
 	"security show": tierRead, "security create": tierRead,
 	"text encode": tierChange, "text decode": tierChange, "text hash": tierRead,
 	"file hash": tierRead, "file check": tierRead,
+	"data format": tierChange, "data check": tierRead, "data convert": tierChange,
 
 	// The home-wide install is for a person; --project lowers it to change.
 	"agent install": tierPerson,

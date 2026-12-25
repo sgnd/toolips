@@ -54,7 +54,12 @@ var (
 	CodeJWTInvalid     = def("JWT_INVALID", ExitInvalid)
 	CodeSumFileInvalid = def("SUM_FILE_INVALID", ExitInvalid)
 	CodeEncodingBad    = def("ENCODING_INVALID", ExitInvalid) // text that is not valid in the encoding `text decode` was given
-	CodeInputTooLarge  = def("INPUT_TOO_LARGE", ExitInvalid)  // a text input, key or password over its limit
+	CodeInputTooLarge  = def("INPUT_TOO_LARGE", ExitInvalid)  // a text or data input, key or password over its limit
+	CodeJSONInvalid    = def("JSON_INVALID", ExitInvalid)     // input that is not one valid JSON value
+	CodeYAMLInvalid    = def("YAML_INVALID", ExitInvalid)     // input that is not valid YAML
+	CodeCSVInvalid     = def("CSV_INVALID", ExitInvalid)      // input that is not valid CSV, or a header that names a column twice
+	CodeDataComplex    = def("DATA_TOO_COMPLEX", ExitInvalid) // data nested too deep, or YAML aliases that expand too far
+	CodeDataUnsupp     = def("DATA_UNSUPPORTED", ExitInvalid) // data the target format cannot hold
 
 	CodeInputNotFound  = def("INPUT_NOT_FOUND", ExitNotFound)
 	CodeDomainNotFound = def("DOMAIN_NOT_FOUND", ExitNotFound)

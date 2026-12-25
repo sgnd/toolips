@@ -12,7 +12,7 @@ machine, with one command that you and an AI agent (Claude Code, Codex,
 Cursor, Gemini CLI, your own bot) can both use:
 
 - **Your files stay on your machine.** `document`, `image`, `file`,
-  `security` and `text` commands never use the network. `network` commands connect to
+  `data`, `security` and `text` commands never use the network. `network` commands connect to
   the host you name: `network http show` follows redirects to other hosts,
   `network dns show` and `network email check` ask your DNS resolver (or
   `--server`), and `network domain list` asks crt.sh, a public certificate
@@ -130,6 +130,11 @@ use [AGENTS.md](AGENTS.md).
 | `security uuid create` | Random UUIDs, version 4 or 7 (`--version`, `--count` up to 1000) |
 | `text encode / decode` | base64, base64url, base32, hex, URL (percent) encoding and HTML entities, for TEXT, stdin or `--file` (at most 16 MiB); bytes that are not text are written with `--to` |
 | `text hash` | SHA-256 (or SHA-512, SHA-1, MD5) of a text from an argument, stdin or `--file`, or its HMAC with `--key-file`; the key is never printed |
+| `data json format` | Pretty-print JSON (`--indent` 1 to 8, default 2), or `--minify` it to one line; `--sort-keys` sorts the keys of every object. Keys keep their order and numbers their digits (experimental) |
+| `data json check` | Check that the input is one valid JSON value; a mistake is `JSON_INVALID` with its line and column (experimental) |
+| `data json convert` | JSON to YAML or CSV: the target is the extension of `--to` or `--format`. No number is rounded. CSV takes a list of objects (a header of every key) or of lists; `--delimiter`, `--no-header` (experimental) |
+| `data yaml convert` | YAML to JSON or CSV. Anchors and merge keys are expanded within a limit: a "billion laughs" file is `DATA_TOO_COMPLEX` (experimental) |
+| `data csv convert` | CSV to JSON or YAML, one object per row keyed by the header (or one list per row with `--no-header`); cells stay text. Every `data` command reads FILE or stdin, at most 16 MiB and 512 levels deep (experimental) |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files, or their HMAC with `--key-file` |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
 | `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips |
@@ -155,7 +160,7 @@ code has one exit code:
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED`, `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |
@@ -208,7 +213,10 @@ release may change: the text output for people, help text, and the words of
 A command added after v1.0.0 is experimental in its first minor release:
 this section and the changelog say so, and that command may still change in
 the next minor release. Then it joins this promise. No command is
-experimental in v1.0.0.
+experimental in v1.0.0. Experimental in the next minor release: `text
+encode`, `decode` and `hash`, `security secret create` and `uuid create`,
+`file hash --key-file`, and the `data` commands (`data json format`,
+`check` and `convert`, `data yaml convert`, `data csv convert`).
 
 ## Size and memory
 
