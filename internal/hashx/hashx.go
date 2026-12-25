@@ -3,6 +3,7 @@ package hashx
 
 import (
 	"bufio"
+	"crypto/hmac"
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -39,8 +40,12 @@ func newHash(algo string) (hash.Hash, error) {
 
 // Sum returns the hex checksum of the file at path, read as a stream.
 func Sum(path, algo string) (string, error) {
-	h, err := newHash(algo)
-	if err != nil {
+	return SumFile(path, algo, nil)
+}
+
+// SumFile is Sum, or the HMAC of the file under key when key is not nil.
+func SumFile(path, algo string, key []byte) (string, error) {
+	if _, err := newHash(algo); err != nil {
 		return "", err
 	}
 	f, err := os.Open(path)
@@ -48,7 +53,21 @@ func Sum(path, algo string) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	if _, err := io.Copy(h, f); err != nil {
+	return SumReader(f, algo, key)
+}
+
+// SumReader returns the hex checksum of everything r holds, or its HMAC
+// under key when key is not nil. An empty key is an HMAC with an empty key.
+// The key is never part of an error.
+func SumReader(r io.Reader, algo string, key []byte) (string, error) {
+	h, err := newHash(algo)
+	if err != nil {
+		return "", err
+	}
+	if key != nil {
+		h = hmac.New(func() hash.Hash { n, _ := newHash(algo); return n }, key)
+	}
+	if _, err := io.Copy(h, r); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil

@@ -197,3 +197,43 @@ func TestParseSumFileCommonForms(t *testing.T) {
 		t.Errorf("got %+v", e)
 	}
 }
+
+// RFC 4231 test case 2 (HMAC-SHA-256 and HMAC-SHA-512) and RFC 2202 test
+// case 2 (HMAC-SHA-1 and HMAC-MD5): key "Jefe".
+func TestSumReaderHMACKnownValues(t *testing.T) {
+	want := map[string]string{
+		"sha256": "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+		"sha512": "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737",
+		"sha1":   "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79",
+		"md5":    "750c783e6ab0b503eaa86e310a5db738",
+	}
+	for algo, sum := range want {
+		got, err := hashx.SumReader(strings.NewReader("what do ya want for nothing?"), algo, []byte("Jefe"))
+		if err != nil || got != sum {
+			t.Errorf("hmac %s = %s, %v; want %s", algo, got, err, sum)
+		}
+	}
+}
+
+func TestSumReaderPlainMatchesSum(t *testing.T) {
+	got, err := hashx.SumReader(strings.NewReader("abc"), "sha256", nil)
+	if err != nil || got != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {
+		t.Errorf("got %s, %v", got, err)
+	}
+	if _, err := hashx.SumReader(strings.NewReader("abc"), "crc32", nil); err == nil {
+		t.Error("an unknown algorithm was taken")
+	}
+}
+
+// The key never shows in an error.
+func TestSumFileKeepsTheKeyOutOfErrors(t *testing.T) {
+	_, err := hashx.SumFile(filepath.Join(t.TempDir(), "none"), "sha256", []byte("k3y-s3cret"))
+	if err == nil || strings.Contains(err.Error(), "k3y-s3cret") {
+		t.Errorf("got %v", err)
+	}
+	p := filepath.Join(t.TempDir(), "a")
+	_ = os.WriteFile(p, []byte("what do ya want for nothing?"), 0o644)
+	if s, err := hashx.SumFile(p, "sha256", []byte("Jefe")); err != nil || s != "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843" {
+		t.Errorf("file hmac %s, %v", s, err)
+	}
+}

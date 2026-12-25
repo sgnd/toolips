@@ -20,7 +20,7 @@ There are no accounts, billing gates or feature flags in the CLI.
 toolips TYPE [KIND] [AREA] VERB INPUT [flags]
 ```
 
-Types: `document`, `image`, `file`, `security`, `network`, and `agent` for
+Types: `document`, `image`, `file`, `security`, `text`, `network`, and `agent` for
 Toolips' own setup, plus `list`, `version`, `schema` and `completion`. The
 verbs come from one closed list. `toolips schema` prints every command; the
 capability table in `internal/cli/table.go` is where they are written.

@@ -1,6 +1,6 @@
 ---
 name: toolips
-description: Merge, split, compress, rotate, watermark and number PDFs, list, move, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save the pictures inside them; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, show the status, redirects and response headers of a URL, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC); show a JWT without sending it anywhere; checksum files or compare them with a checksums.txt, all locally through the Toolips CLI. Use whenever a task needs one of these, or when the user mentions Toolips, a PDF, an image file, a certificate, HTTP headers or redirects, DNS, SPF, DMARC, a checksum, a JWT or a QR code.
+description: Merge, split, compress, rotate, watermark and number PDFs, list, move, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save the pictures inside them; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, show the status, redirects and response headers of a URL, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC); show a JWT without sending it anywhere; make random secrets and UUIDs (v4, v7); encode and decode base64, base32, hex, URL and HTML text; hash text or files, with HMAC; checksum files or compare them with a checksums.txt, all locally through the Toolips CLI. Use whenever a task needs one of these, or when the user mentions Toolips, a PDF, an image file, a certificate, HTTP headers or redirects, DNS, SPF, DMARC, a checksum, an HMAC, base64, a UUID, a random token, a JWT or a QR code.
 ---
 
 # Toolips
@@ -68,7 +68,11 @@ command line.
 7. **Secrets go in a file or on stdin.** `toolips document pdf encrypt` and
    `decrypt` read the password from `--password-file FILE` (or `-` for
    stdin), and `toolips security jwt show` reads the token from a file
-   argument or stdin. Never echo them, and do not leave the file behind.
+   argument or stdin. An HMAC key goes in `--key-file FILE` (or `-` for
+   stdin) of `toolips text hash` and `toolips file hash`; it is never printed.
+   Never echo them, and do not leave the file behind. A secret from
+   `toolips security secret create` is printed once: store it where the
+   human says, not in the chat.
 8. **Some steps are for a person.** `toolips agent skill install` writes this
    skill into the human's home folder; an agent gets `NEEDS_PERSON` (exit 6)
    and tells the human the command to run. `--project` (the current folder)
@@ -114,6 +118,11 @@ command line.
 - `toolips network http show`: Show the status, redirects and headers of a URL
 - `toolips network tls check`: Check the TLS certificate of a host
 - `toolips security jwt show`: Show the header and claims of a JWT
+- `toolips security secret create`: Make random secrets for API keys and tokens
+- `toolips security uuid create`: Make random UUIDs (version 4 or 7)
+- `toolips text decode`: Decode base64, base32, hex, URL or HTML text
+- `toolips text encode`: Encode text or a file as base64, base32, hex, URL or HTML
+- `toolips text hash`: Print the checksum or HMAC of a text
 
 ## Examples
 
@@ -136,6 +145,11 @@ toolips network email check example.com
 toolips file check toolips_linux_amd64.tar.gz --sum-file checksums.txt
 toolips security jwt show token.txt
 toolips image qr create https://example.com --to site.png
+toolips text encode "hello world"
+toolips text decode --file logo.b64 --to logo.png
+toolips text hash "payload" --key-file webhook.key
+toolips security uuid create --version 7
+toolips security secret create --bytes 32
 ```
 
 ## Reading the output
@@ -149,7 +163,7 @@ next. A mistyped command name may come with `error.suggestion`.
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED` (the run was stopped), `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |

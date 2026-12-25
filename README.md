@@ -11,8 +11,8 @@ upload the file to a website. Toolips does the same jobs on your own
 machine, with one command that you and an AI agent (Claude Code, Codex,
 Cursor, Gemini CLI, your own bot) can both use:
 
-- **Your files stay on your machine.** `document`, `image`, `file` and
-  `security` commands never use the network. `network` commands connect to
+- **Your files stay on your machine.** `document`, `image`, `file`,
+  `security` and `text` commands never use the network. `network` commands connect to
   the host you name: `network http show` follows redirects to other hosts,
   `network dns show` and `network email check` ask your DNS resolver (or
   `--server`), and `network domain list` asks crt.sh, a public certificate
@@ -126,7 +126,11 @@ use [AGENTS.md](AGENTS.md).
 | `network dns show` | A, AAAA, MX, SPF and DMARC records |
 | `network email check` | MX, SPF and DMARC records, and which are missing, more than one SPF record, or a DMARC policy of p=none |
 | `security jwt show` | A token's header and claims, with readable times; the token is read from a file or stdin |
-| `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files |
+| `security secret create` | Random secrets for API keys and tokens: `--bytes` (16 to 1024, default 32) from the system's secure random source, as base64url, base64, base32 or hex (`--count` up to 1000) |
+| `security uuid create` | Random UUIDs, version 4 or 7 (`--version`, `--count` up to 1000) |
+| `text encode / decode` | base64, base64url, base32, hex, URL (percent) encoding and HTML entities, for TEXT, stdin or `--file` (at most 16 MiB); bytes that are not text are written with `--to` |
+| `text hash` | SHA-256 (or SHA-512, SHA-1, MD5) of a text from an argument, stdin or `--file`, or its HMAC with `--key-file`; the key is never printed |
+| `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files, or their HMAC with `--key-file` |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
 | `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips |
 | `version` / `list` / `schema` / `completion` | About Toolips, the command list, the full command table as JSON, shell completion |
@@ -151,7 +155,7 @@ code has one exit code:
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED`, `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |
