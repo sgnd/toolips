@@ -13,7 +13,7 @@ These commands are experimental in their first minor release (see the README sec
 - `file hash --key-file`: the HMAC of files; `data.hmac` says whether the sums are HMACs.
 - `security uuid create`: UUIDs of version 4 or 7. `security secret create`: random secrets from the system's secure random source.
 - `data json format` (pretty-print, `--minify`, `--sort-keys`, `--indent`) and `data json check`.
-- `data json convert`, `data yaml convert` and `data csv convert`: JSON, YAML and CSV to each other, from a file or stdin (at most 16 MiB). Keys keep their order and numbers keep their digits; YAML anchors and merge keys are expanded within a limit; CSV cells stay text.
+- `data json convert`, `data yaml convert` and `data csv convert`: JSON, YAML and CSV to each other, from a file or stdin (at most 16 MiB). Keys keep their order and numbers keep their digits; YAML anchors and merge keys are expanded within a limit; CSV cells stay text. A key written twice in one JSON object or YAML mapping is refused, and so are YAML keys that would become the same JSON string.
 - Five error codes at exit 2 for the `data` commands: `JSON_INVALID`, `YAML_INVALID` and `CSV_INVALID` (input that is not valid, with the line), `DATA_TOO_COMPLEX` (nesting deeper than 512 levels, or YAML aliases that expand too far) and `DATA_UNSUPPORTED` (data the target format cannot hold, such as an object as CSV or `.inf` as JSON).
 - Two error codes at exit 2: `ENCODING_INVALID` (input that `text decode` cannot read in its encoding) and `INPUT_TOO_LARGE` (a `text` input over 16 MiB).
 

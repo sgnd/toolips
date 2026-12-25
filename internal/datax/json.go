@@ -111,6 +111,9 @@ func (p jsonParser) object(depth int) (*Value, error) {
 		if !ok {
 			return nil, p.at(int(p.dec.InputOffset()), "an object key must be a string")
 		}
+		if v.has(key) {
+			return nil, p.at(int(p.dec.InputOffset())-1, fmt.Sprintf("the key %q is written twice in one object", key))
+		}
 		item, err := p.value(depth)
 		if err != nil {
 			return nil, err

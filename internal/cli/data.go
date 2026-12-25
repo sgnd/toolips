@@ -29,7 +29,7 @@ it on one line with --minify. --sort-keys sorts the keys of every object.
 ` + dataInputHelp + `
 
 ` + dataNumbersHelp + `
-A key that appears twice keeps its first place and its last value.
+A key written twice in one object is JSON_INVALID (exit 2).
 
 The result is printed, or written to --to. Input that is not valid JSON is
 JSON_INVALID (exit 2), with the line and column.`,
@@ -137,7 +137,10 @@ func dataYAMLConvert() *cobra.Command {
 expanded; an input whose aliases would expand past about a million values
 (a "billion laughs" file) is DATA_TOO_COMPLEX (exit 2), as is nesting
 deeper than 512 levels. The input must be one YAML document. .inf and .nan
-have no JSON form and are DATA_UNSUPPORTED (exit 2).
+have no JSON form and are DATA_UNSUPPORTED (exit 2). Timestamps and !!binary
+values pass through as their text. A key written twice in one mapping is
+YAML_INVALID (exit 2); keys that differ in YAML but are the same JSON string
+(1 and "1", null and "null") are DATA_UNSUPPORTED (exit 2).
 
 ` + dataInputHelp + `
 

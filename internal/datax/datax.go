@@ -67,7 +67,7 @@ type Value struct {
 }
 
 // set gives key the value v. A key that is there already keeps its place
-// and takes the new value, as encoding/json reads a repeated key.
+// and takes the new value; the parsers refuse a repeated key before that.
 func (o *Value) set(key string, v *Value) {
 	if o.index == nil {
 		o.index = map[string]int{}

@@ -126,6 +126,7 @@ func (c *yamlConv) node(n *yaml.Node, depth int) (*Value, error) {
 func (c *yamlConv) mapping(n *yaml.Node, depth int) (*Value, error) {
 	v := &Value{Kind: Object}
 	var merges []*yaml.Node
+	written := map[string]*yaml.Node{} // the key node each key text came from
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, val := n.Content[i], n.Content[i+1]
 		if k.Kind == yaml.ScalarNode && k.ShortTag() == "!!merge" {
@@ -134,6 +135,9 @@ func (c *yamlConv) mapping(n *yaml.Node, depth int) (*Value, error) {
 		}
 		key, err := keyText(k)
 		if err != nil {
+			return nil, err
+		}
+		if err := keyClash(written, key, k); err != nil {
 			return nil, err
 		}
 		item, err := c.node(val, depth)
@@ -166,6 +170,21 @@ func (c *yamlConv) mapping(n *yaml.Node, depth int) (*Value, error) {
 		}
 	}
 	return v, nil
+}
+
+// keyClash refuses a key that the mapping has already: written twice is
+// not valid YAML; two keys that differ in YAML (1 and "1") but are the same
+// JSON string cannot both be kept.
+func keyClash(written map[string]*yaml.Node, key string, k *yaml.Node) error {
+	first, ok := written[key]
+	if !ok {
+		written[key] = k
+		return nil
+	}
+	if first.ShortTag() == k.ShortTag() && first.Value == k.Value {
+		return &SyntaxError{Line: k.Line, Column: k.Column, Msg: fmt.Sprintf("the key %q is written twice in one mapping (first on line %d)", key, first.Line)}
+	}
+	return fmt.Errorf("%w: the keys on lines %d and %d are both %q as a JSON string", ErrUnsupported, first.Line, k.Line, key)
 }
 
 func keyText(k *yaml.Node) (string, error) {

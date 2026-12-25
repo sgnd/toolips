@@ -52,12 +52,57 @@ func TestParseJSONErrorNamesLineAndColumn(t *testing.T) {
 	}
 }
 
-// The last value of a key that appears twice wins, in the place the key
-// first stood, as encoding/json reads it.
+// A key that appears twice in one object is refused: keeping one value
+// would drop the other without a word.
 func TestParseJSONDuplicateKeys(t *testing.T) {
-	v := mustJSON(t, `{"a":1,"b":2,"a":3}`)
-	if got := string(FormatJSON(v, Style{Minify: true})); got != `{"a":3,"b":2}`+"\n" {
-		t.Errorf("got %q", got)
+	_, err := ParseJSON([]byte("{\"a\":1,\n\"b\":2,\"a\":3}"))
+	var se *SyntaxError
+	if !errors.As(err, &se) || se.Line != 2 || !strings.Contains(se.Msg, `"a"`) {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestYAMLDuplicateKeys(t *testing.T) {
+	_, err := ParseYAML([]byte("a: 1\nb: 2\na: 3\n"))
+	var se *SyntaxError
+	if !errors.As(err, &se) || se.Line != 3 {
+		t.Errorf("written twice: got %v", err)
+	}
+}
+
+// Keys that are not strings become strings in JSON; two that become the
+// same string are refused.
+func TestYAMLKeysThatCollideAsStrings(t *testing.T) {
+	for _, in := range []string{"1: b\n\"1\": c\n", "null: a\n\"null\": b\n", "true: a\n'true': b\n", "0x1: a\n0x1: b\n"} {
+		_, err := ParseYAML([]byte(in))
+		var se *SyntaxError
+		if !errors.Is(err, ErrUnsupported) && !errors.As(err, &se) {
+			t.Errorf("%q: got %v", in, err)
+		}
+	}
+	if _, err := ParseYAML([]byte("1: b\n\"1\": c\n")); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("1 and \"1\": got %v, want ErrUnsupported", err)
+	}
+	v, err := ParseYAML([]byte("1: a\ntrue: b\nnull: c\n"))
+	if err != nil || string(FormatJSON(v, Style{Minify: true})) != `{"1":"a","true":"b","null":"c"}`+"\n" {
+		t.Errorf("distinct keys: %v", err)
+	}
+}
+
+// Each alias budget stops an input on its own: many small values, or few
+// values with much text.
+func TestYAMLAliasBudgets(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("a: &a [" + strings.TrimSuffix(strings.Repeat("x,", 1000), ",") + "]\nb: [")
+	b.WriteString(strings.TrimSuffix(strings.Repeat("*a,", 1100), ",") + "]\n")
+	if _, err := ParseYAML([]byte(b.String())); !errors.Is(err, ErrTooComplex) {
+		t.Errorf("count: got %v", err)
+	}
+	b.Reset()
+	b.WriteString("a: &a " + strings.Repeat("y", 1<<20) + "\nb: [")
+	b.WriteString(strings.TrimSuffix(strings.Repeat("*a,", 70), ",") + "]\n")
+	if _, err := ParseYAML([]byte(b.String())); !errors.Is(err, ErrTooComplex) {
+		t.Errorf("bytes: got %v", err)
 	}
 }
 
