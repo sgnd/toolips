@@ -117,6 +117,15 @@ run 0 true - file hash photo.png
 run 0 true - file check --sum-file sums.txt
 run 0 true - file check photo.png --sum-file sums.txt
 run 0 true - security jwt show token.jwt
+run 0 true - file hash photo.png --key-file password.txt
+run 0 true - security secret create --bytes 16 --count 2
+run 0 true - security uuid create --version 7
+run 0 true - text encode "hello world"
+run 0 true - text decode aGVsbG8gd29ybGQ=
+run 0 true - text encode --file photo.png --to photo.b64
+run 0 true - text decode --file photo.b64 --to photo-again.png
+cmp photo.png photo-again.png || { echo "e2e: FAIL: text encode then decode changed photo.png" >&2; exit 1; }
+run 0 true - text hash abc --key-file password.txt
 
 # Agent skill, into this folder only.
 run 0 true - agent skill install --project
@@ -162,6 +171,9 @@ run 2 false USAGE network tls check ""
 run 2 false USAGE network dns show ""
 run 3 false INPUT_NOT_FOUND document pdf show missing.pdf
 run 3 false INPUT_NOT_FOUND security jwt show missing.jwt
+run 2 false ENCODING_INVALID text decode 'not base64!'
+run 2 false USAGE text decode //79
+run 3 false INPUT_NOT_FOUND text encode --file missing.txt
 run 6 false CONFIRM_REQUIRED document pdf split four.pdf --to-dir parts --overwrite
 run 0 true - document pdf split four.pdf --to-dir parts --overwrite --yes
 run 6 false NEEDS_PERSON agent skill install

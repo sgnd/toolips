@@ -85,6 +85,12 @@ func init() {
 		{Type: "network", Kind: "email", Verb: "check", Use: "DOMAIN", Short: "Check the MX, SPF and DMARC setup of a domain", Batch: 1, Make: emailCheck},
 
 		{Type: "security", Kind: "jwt", Verb: "show", Use: "[FILE]", Short: "Show the header and claims of a JWT", Batch: 1, Make: jwtShow},
+		{Type: "security", Kind: "secret", Verb: "create", Short: "Make random secrets for API keys and tokens", Batch: 1, Make: secretCreate},
+		{Type: "security", Kind: "uuid", Verb: "create", Short: "Make random UUIDs (version 4 or 7)", Batch: 1, Make: uuidCreate},
+
+		{Type: "text", Verb: "encode", Use: "[TEXT]", Short: "Encode text or a file as base64, base32, hex, URL or HTML", Batch: 1, Make: textEncode},
+		{Type: "text", Verb: "decode", Use: "[TEXT]", Short: "Decode base64, base32, hex, URL or HTML text", Batch: 1, Make: textDecode},
+		{Type: "text", Verb: "hash", Use: "[TEXT]", Short: "Print the checksum or HMAC of a text", Batch: 1, Make: textHash},
 
 		{Type: "file", Verb: "hash", Use: "FILE [FILE...]", Short: "Print the checksum of files", Batch: 1, Results: true, Make: fileHash},
 		{Type: "file", Verb: "check", Use: "[FILE...] --sum-file FILE", Short: "Compare files with a list of checksums", Batch: 1, Make: fileCheck},
@@ -112,8 +118,11 @@ var nodes = map[string]node{
 	"image":              {"Work with pictures", "toolips image compress photo.jpg", "types"},
 	"image qr":           {"QR codes", "toolips image qr create https://example.com --to qr.png", ""},
 	"file":               {"Work with files and folders", "toolips file hash release.tar.gz", "types"},
-	"security":           {"Read security tokens", "toolips security jwt show token.txt", "types"},
+	"security":           {"Read security tokens and make secrets and UUIDs", "toolips security jwt show token.txt", "types"},
 	"security jwt":       {"JSON Web Tokens", "toolips security jwt show token.txt", ""},
+	"security secret":    {"Random secrets", "toolips security secret create --bytes 32", ""},
+	"security uuid":      {"UUIDs", "toolips security uuid create --version 7", ""},
+	"text":               {"Encode, decode and hash text", "toolips text encode \"hello world\"", "types"},
 	"network":            {"Look up hosts, domains and mail setup (connects over the network)", "toolips network tls check example.com", "types"},
 	"network tls":        {"TLS certificates", "toolips network tls check example.com", ""},
 	"network http":       {"Web servers", "toolips network http show https://example.com", ""},
@@ -193,8 +202,9 @@ var tiers = map[string]tier{
 	"image strip": tierChange, "image merge": tierChange, "image create": tierChange,
 
 	"network check": tierRead, "network show": tierRead, "network list": tierRead,
-	"security show": tierRead,
-	"file hash":     tierRead, "file check": tierRead,
+	"security show": tierRead, "security create": tierRead,
+	"text encode": tierChange, "text decode": tierChange, "text hash": tierRead,
+	"file hash": tierRead, "file check": tierRead,
 
 	// The home-wide install is for a person; --project lowers it to change.
 	"agent install": tierPerson,

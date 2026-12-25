@@ -2,6 +2,18 @@
 
 All notable changes to Toolips are listed here.
 
+## Unreleased
+
+### Added
+
+These commands are experimental in their first minor release (see the README section "Stability").
+
+- `text encode` and `text decode`: base64, base64url, base32, hex, URL (percent) encoding and HTML entities, for a text, stdin or a file (`--file`, at most 16 MiB). Bytes that are not text are written with `--to`.
+- `text hash`: the SHA-256 (or SHA-512, SHA-1, MD5) of a text, or its HMAC with `--key-file`.
+- `file hash --key-file`: the HMAC of files; `data.hmac` says whether the sums are HMACs.
+- `security uuid create`: UUIDs of version 4 or 7. `security secret create`: random secrets from the system's secure random source.
+- Two error codes at exit 2: `ENCODING_INVALID` (input that `text decode` cannot read in its encoding) and `INPUT_TOO_LARGE` (a `text` input over 16 MiB).
+
 ## v1.0.0 - 2026-12-22
 
 v1.0.0 is the first stable release. The commands, flags, JSON fields, error

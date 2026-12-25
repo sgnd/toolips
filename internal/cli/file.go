@@ -12,9 +12,10 @@ import (
 )
 
 func fileHash() *cobra.Command {
-	var algo string
+	var algo, keyFile string
 	cmd := &cobra.Command{
-		Long: `Print the checksum of files (SHA-256 by default).
+		Long: `Print the checksum of files (SHA-256 by default), or their HMAC with
+--key-file.
 
 Takes several files, a folder (one level deep) or a quoted glob; a file
 that exists is taken as named, also when its name holds *, ? or [, and
@@ -27,15 +28,19 @@ security use.`,
 			if !slices.Contains(hashx.Algos, algo) {
 				return out.Usage("--algo must be one of %s", strings.Join(hashx.Algos, ", "))
 			}
+			key, err := readKey(cmd, keyFile)
+			if err != nil {
+				return err
+			}
 			ins := expandInputs(args, anyFile, "files", "check the file paths")
 			rs := newResults(cmd, paths(ins))
-			res := sumOut{Algo: algo, Files: []sumLine{}}
+			res := sumOut{Algo: algo, HMAC: key != nil, Files: []sumLine{}}
 			for i, in := range ins {
 				if in.err != nil {
 					rs[i].Error = in.err
 					continue
 				}
-				s, err := hashx.Sum(in.path, algo)
+				s, err := hashx.SumFile(in.path, algo, key)
 				if err != nil {
 					rs[i].Error = out.E(out.CodeReadFailed, "check that the file can be read", "%s: %v", in.path, err)
 					continue
@@ -48,6 +53,7 @@ security use.`,
 		},
 	}
 	cmd.Flags().StringVar(&algo, "algo", "sha256", "sha256, sha512, sha1 or md5")
+	cmd.Flags().StringVar(&keyFile, "key-file", "", flagDict["key-file"].usage)
 	return cmd
 }
 
@@ -58,6 +64,7 @@ type sumLine struct {
 
 type sumOut struct {
 	Algo    string        `json:"algo"`
+	HMAC    bool          `json:"hmac"`
 	Files   []sumLine     `json:"files"`
 	Results []inputResult `json:"results"`
 }
