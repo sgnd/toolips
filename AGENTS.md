@@ -52,6 +52,11 @@ instead.
 ## Commands
 
 - `toolips agent skill install`: Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips
+- `toolips data csv convert`: Convert CSV to JSON or YAML
+- `toolips data json check`: Check that a file is valid JSON
+- `toolips data json convert`: Convert JSON to YAML or CSV
+- `toolips data json format`: Pretty-print or minify JSON, and sort its keys
+- `toolips data yaml convert`: Convert YAML to JSON or CSV
 - `toolips document pdf compress`: Make a PDF smaller
 - `toolips document pdf decrypt`: Remove the password from a PDF
 - `toolips document pdf edit`: Add a watermark or page numbers, or put pages on sheets

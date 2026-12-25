@@ -36,6 +36,11 @@ var flagDict = map[string]flagDef{
 	"key-file":      {"string", "file holding the HMAC key (first line), or - for standard input; the key is never printed"},
 	"encoding":      {"string", "the text encoding: "},
 	"count":         {"int", "how many to make, 1 to 1000"},
+	"indent":        {"int", "spaces per level of JSON, 1 to 8"},
+	"minify":        {"bool", "write JSON on one line"},
+	"sort-keys":     {"bool", "sort the keys of every JSON object"},
+	"delimiter":     {"string", "the character between CSV fields: one character, or tab"},
+	"no-header":     {"bool", "the CSV has no header row: rows are lists, not objects"},
 }
 
 func addTo(cmd *cobra.Command)    { cmd.Flags().String("to", "", flagDict["to"].usage) }

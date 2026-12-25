@@ -16,7 +16,7 @@ import (
 	"github.com/sgnd/toolips/internal/textx"
 )
 
-// maxTextInput is the most bytes a `text` command reads from an argument,
+// maxTextInput is the most bytes a `text` or `data` command reads from an argument,
 // a file or stdin. A variable so a test can lower it.
 var maxTextInput int64 = 16 << 20
 
@@ -176,18 +176,31 @@ func encodingUsage() error {
 // textResult prints b, or writes it to --to. Bytes that are not UTF-8 text
 // are never printed: JSON would change them.
 func textResult(cmd *cobra.Command, enc string, b []byte) error {
+	if to, _ := outTarget(cmd); to == "" && !utf8.Valid(b) {
+		return out.Usage("the result is bytes, not text: write it to a file with --to")
+	}
+	return writeOrPrint(cmd, b, func(files []string, note string) any {
+		t := textOut{Encoding: enc, Bytes: len(b), Files: files, Note: note}
+		if files == nil && note == "" {
+			t.Result = string(b)
+		}
+		return t
+	})
+}
+
+// writeOrPrint prints the result of a command, or writes b to --to (not
+// over a file that exists, unless --overwrite). result makes the data: with
+// no files and no note it is the printed result.
+func writeOrPrint(cmd *cobra.Command, b []byte, result func(files []string, note string) any) error {
 	to, _ := outTarget(cmd)
 	if to == "" {
-		if !utf8.Valid(b) {
-			return out.Usage("the result is bytes, not text: write it to a file with --to")
-		}
-		return done(cmd, textOut{Encoding: enc, Bytes: len(b), Result: string(b)})
+		return done(cmd, result(nil, ""))
 	}
 	if err := refuseOverwrite(cmd, to); err != nil {
 		return err
 	}
 	if g.dryRun {
-		return done(cmd, textOut{Encoding: enc, Bytes: len(b), Note: "would write " + to})
+		return done(cmd, result(nil, "would write "+to))
 	}
 	if err := filex.Write(to, filex.Mode, func(w io.Writer) error {
 		_, err := w.Write(b)
@@ -198,7 +211,7 @@ func textResult(cmd *cobra.Command, enc string, b []byte) error {
 		}
 		return out.E(out.CodeWriteFailed, "check that you may write to this folder", "write %s: %v", to, err)
 	}
-	return done(cmd, textOut{Encoding: enc, Bytes: len(b), Files: []string{to}})
+	return done(cmd, result([]string{to}, ""))
 }
 
 // readTextInput reads the input of a `text` command: the argument, the file

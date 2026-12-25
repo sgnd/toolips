@@ -88,6 +88,11 @@ command line.
 ## Commands
 
 - `toolips agent skill install`: Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips
+- `toolips data csv convert`: Convert CSV to JSON or YAML
+- `toolips data json check`: Check that a file is valid JSON
+- `toolips data json convert`: Convert JSON to YAML or CSV
+- `toolips data json format`: Pretty-print or minify JSON, and sort its keys
+- `toolips data yaml convert`: Convert YAML to JSON or CSV
 - `toolips document pdf compress`: Make a PDF smaller
 - `toolips document pdf decrypt`: Remove the password from a PDF
 - `toolips document pdf edit`: Add a watermark or page numbers, or put pages on sheets
@@ -148,6 +153,9 @@ toolips image qr create https://example.com --to site.png
 toolips text encode "hello world"
 toolips text decode --file logo.b64 --to logo.png
 toolips text hash "payload" --key-file webhook.key
+toolips data json format response.json --sort-keys
+toolips data yaml convert config.yaml --format json
+toolips data csv convert users.csv --to users.json
 toolips security uuid create --version 7
 toolips security secret create --bytes 32
 ```
@@ -163,7 +171,7 @@ next. A mistyped command name may come with `error.suggestion`.
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED` (the run was stopped), `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |
