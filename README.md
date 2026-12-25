@@ -4,7 +4,7 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![toolips.efolusi.com](https://img.shields.io/badge/web-toolips.efolusi.com-0a7ea4)](https://toolips.efolusi.com)
 
-**One local command line for your PDFs, images, QR codes and TLS checks. For you and your AI agent.**
+**One local command line for your PDFs, images, QR codes, JSON, YAML and CSV files, and TLS checks. For you and your AI agent.**
 
 To merge two PDFs, shrink a photo or check a certificate, most people
 upload the file to a website. Toolips does the same jobs on your own

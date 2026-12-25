@@ -1,5 +1,5 @@
 name: Bug report
-description: A toolips command did not work as expected
+description: A Toolips command did not work as expected
 labels: [bug]
 body:
   - type: markdown
@@ -22,9 +22,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: toolips version
+      label: Toolips version
       description: Run `toolips version`
-      placeholder: v0.0.1
+      placeholder: the line toolips version prints
     validations:
       required: true
   - type: input

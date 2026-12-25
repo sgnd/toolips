@@ -1,5 +1,5 @@
 name: Suggest a feature
-description: A task you want toolips to do for you or your AI agent
+description: A task you want Toolips to do for you or your AI agent
 labels: [enhancement]
 body:
   - type: textarea
@@ -19,15 +19,15 @@ body:
   - type: textarea
     id: idea
     attributes:
-      label: How could toolips help?
+      label: How could Toolips help?
       description: Optional. A command you imagine, like `toolips document pdf compress in.pdf --to out.pdf`.
   - type: checkboxes
     id: rules
     attributes:
-      label: Does it fit toolips?
+      label: Does it fit Toolips?
       description: See [CONTRIBUTING.md](https://github.com/sgnd/toolips/blob/main/CONTRIBUTING.md#before-you-add-something).
       options:
-        - label: It is everyday PDF, image or security-check work people run locally
+        - label: It is everyday file, data or lookup work people run on their own machine
           required: true
         - label: It can work as a plain command, for a person and for an AI agent (no windows)
           required: true
