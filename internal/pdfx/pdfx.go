@@ -61,7 +61,7 @@ var (
 )
 
 // ErrStructure is what a function answers when pdfcpu panics on a file.
-var ErrStructure = errors.New("the PDF has a structure that toolips cannot read")
+var ErrStructure = errors.New("the PDF has a structure that Toolips cannot read")
 
 // recoverPDF turns a panic inside the PDF library into an error. A damaged or
 // hostile PDF can make pdfcpu fail with a panic (an index out of range in the

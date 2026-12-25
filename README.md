@@ -1,4 +1,4 @@
-# toolips
+# Toolips
 
 [![CI](https://github.com/sgnd/toolips/actions/workflows/ci.yml/badge.svg)](https://github.com/sgnd/toolips/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
@@ -7,7 +7,7 @@
 **One local command line for your PDFs, images, QR codes and TLS checks. For you and your AI agent.**
 
 To merge two PDFs, shrink a photo or check a certificate, most people
-upload the file to a website. toolips does the same jobs on your own
+upload the file to a website. Toolips does the same jobs on your own
 machine, with one command that you and an AI agent (Claude Code, Codex,
 Cursor, Gemini CLI, your own bot) can both use:
 
@@ -23,7 +23,7 @@ Cursor, Gemini CLI, your own bot) can both use:
   to the host and port of a proxy, unless the first request was answered
   from such an address. Through a proxy it refuses a redirect to such an
   address, but any other host name is resolved by the proxy, not by
-  toolips, and is not checked.
+  Toolips, and is not checked.
 - **Nothing is replaced by accident.** `--dry-run` shows what a command
   would write, and an existing file is kept unless you add `--overwrite`.
 - **Readable text for you, JSON for an agent**, with an exit code and a
@@ -41,7 +41,7 @@ curl -fsSL https://raw.githubusercontent.com/sgnd/toolips/main/install.sh | sh
 ```
 
 `install.sh` installs a release only when its `checksums.txt` is signed with
-the toolips release key and names the version asked for, and the archive
+the Toolips release key and names the version asked for, and the archive
 matches it. It needs OpenSSL 3 or perl for that check. Without
 `TOOLIPS_VERSION` it refuses a release older than the newest release it
 knows. Ask for an older one by version (`TOOLIPS_VERSION=v0.3.0`); releases
@@ -95,10 +95,10 @@ toolips agent skill install --project  # only for the folder you are in
 toolips agent skill install --dry-run  # show where it would write
 ```
 
-It writes the toolips skill to `~/.claude/skills/toolips/SKILL.md` (Claude
+It writes the Toolips skill to `~/.claude/skills/toolips/SKILL.md` (Claude
 Code) and `~/.agents/skills/toolips/SKILL.md` (Codex, Cursor, Gemini CLI and
 others), and nothing else. It sends nothing anywhere. It adds no guard
-hook, because toolips holds no secrets to guard. Only a person may install for
+hook, because Toolips holds no secrets to guard. Only a person may install for
 the whole computer: an AI agent gets `NEEDS_PERSON` (exit 6) and should ask you
 to run it; `--project` and `--dry-run` are open to an agent. Run it again after an
 update: a changed file is kept as `.bak`. Agents that read no skills can
@@ -127,9 +127,9 @@ use [AGENTS.md](AGENTS.md).
 | `network email check` | MX, SPF and DMARC records, and which are missing, more than one SPF record, or a DMARC policy of p=none |
 | `security jwt show` | A token's header and claims, with readable times; the token is read from a file or stdin |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files |
-| `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
-| `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use toolips |
-| `version` / `list` / `schema` / `completion` | About toolips, the command list, the full command table as JSON, shell completion |
+| `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
+| `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips |
+| `version` / `list` / `schema` / `completion` | About Toolips, the command list, the full command table as JSON, shell completion |
 
 Global flags: `-o text\|json\|auto`, `--pretty`, `--dry-run` (writes), `--yes`
 (a person's yes; an agent adds it only after you agreed).
@@ -167,11 +167,11 @@ A write goes into a hidden staging folder beside its output
 (`.toolips-stage-*`) and is moved into place only when it is whole. Ctrl-C
 (SIGINT), SIGTERM or SIGHUP stops a run: it removes the files it had not
 finished and answers `CANCELLED` (exit 1); a signal that was ignored when
-toolips started (as `nohup` does) stays ignored. On Windows Ctrl-C and
+Toolips started (as `nohup` does) stays ignored. On Windows Ctrl-C and
 Ctrl-Break do the same, but a file that is still open cannot be removed
-there: when toolips cannot close it first (a PDF that is being written),
+there: when Toolips cannot close it first (a PDF that is being written),
 the answer names the staging folder that is left. Closing the console
-window, logging off or ending the process from outside can stop toolips
+window, logging off or ending the process from outside can stop Toolips
 before it removes anything. A staging folder that a stopped run left
 behind is removed by the next run that writes into the same folder, once
 the staging folder is an hour old.
@@ -193,7 +193,7 @@ comes only in v2.0.0. Scripts and agents can rely on it.
 | Errors | Each error code in the table of [Commands](#commands) keeps its meaning and its exit code, and the exit codes 0 to 8 keep their meaning |
 | Files | An output file that exists is replaced only with `--overwrite`, and an input never; `agent skill install` alone updates its skill file and keeps the old one as `.bak`. `file check` reads `checksums.txt` files as it does now |
 | Agent skill | `agent skill install` writes to the places it names now (see [Connect your AI agent](#connect-your-ai-agent)) |
-| Settings | toolips reads no configuration file |
+| Settings | Toolips reads no configuration file |
 
 What a minor release (1.1.0, 1.2.0) may add: a command, a flag, a field of
 `data` or `meta`, an error code at one of the exit codes 0 to 8. What any
@@ -247,7 +247,7 @@ script, and fails when one is over.
 
    For an install with `--project`, run the same line without `~/` in that
    project folder. On Windows the folders are in `%USERPROFILE%`.
-3. toolips keeps no settings, cache or log. A run that was stopped can leave
+3. Toolips keeps no settings, cache or log. A run that was stopped can leave
    a staging folder named `.toolips-stage-*` beside the file it was
    writing; remove it by hand.
 
@@ -267,13 +267,13 @@ CI runs the unit tests and `make e2e` on Linux, macOS and Windows.
 
 ## License
 
-toolips is free and open source under the
+Toolips is free and open source under the
 [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). You can use it
-for any purpose, at home or at work. If you change toolips and give it to
+for any purpose, at home or at work. If you change Toolips and give it to
 others, or let them use it over a network, you must share the source code
 of your version under the same license.
 
-Want to build toolips into a closed-source product, or does your company
+Want to build Toolips into a closed-source product, or does your company
 not allow AGPL software? A [commercial license](COMMERCIAL_LICENSE.md) is
 available. Contributors sign a short
 [Contributor License Agreement](CLA.md) once.

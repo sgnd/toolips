@@ -88,7 +88,7 @@ func fileCheck() *cobra.Command {
 
 Each line is "<checksum>  <file>" ("<checksum> *<file>" too), with file
 names relative to the list's folder; a first line "toolips-release TAG DAY",
-as in the checksums.txt of a toolips release, is skipped. The algorithm
+as in the checksums.txt of a Toolips release, is skipped. The algorithm
 follows from the checksum length (SHA-256, SHA-512, SHA-1 or MD5).
 
 With no FILE, every file of the list is checked. With FILEs, only those are

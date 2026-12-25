@@ -1,6 +1,6 @@
 # Contributor License Agreement
 
-Thank you for contributing to toolips. This agreement explains what
+Thank you for contributing to Toolips. This agreement explains what
 happens to your contribution. Please read it before you send a pull
 request. You sign it in the description of each pull request
 (see [How to sign](#how-to-sign)).
@@ -9,9 +9,9 @@ request. You sign it in the description of each pull request
 
 - **You keep the copyright** of what you wrote.
 - You give the maintainer permission to use your contribution, including
-  in the [commercially licensed](COMMERCIAL_LICENSE.md) version of toolips.
-  This is what keeps toolips funded.
-- **toolips stays open source.** Every contribution will always also be
+  in the [commercially licensed](COMMERCIAL_LICENSE.md) version of Toolips.
+  This is what keeps Toolips funded.
+- **Toolips stays open source.** Every contribution will always also be
   available under the AGPL-3.0 or another open-source licence approved by
   the [Open Source Initiative](https://opensource.org/licenses).
 - You confirm that you are allowed to give your contribution.
@@ -21,28 +21,28 @@ The full text below is what counts.
 ## Agreement
 
 **1. Who.** "You" means the person or the company signing this agreement.
-"The Maintainer" means Sugeng Agung Suganda, and anyone toolips's
+"The Maintainer" means Sugeng Agung Suganda, and anyone Toolips's
 copyright is later transferred to, such as a company. "Contribution" means
-any code, documentation or other work you submit to toolips, for example
+any code, documentation or other work you submit to Toolips, for example
 in a pull request, an issue or a patch.
 
 **2. Copyright licence.** You give the Maintainer, and everyone who
-receives toolips from the Maintainer, a permanent, worldwide,
+receives Toolips from the Maintainer, a permanent, worldwide,
 non-exclusive, free of charge, irrevocable licence to use, copy, change,
 publish, distribute and sublicense your Contribution and works based on
 it, under any licence terms, including the AGPL-3.0 and commercial
 licences.
 
 **3. Patent licence.** If you own patents that your Contribution uses, you
-give the Maintainer, and everyone who receives toolips, a permanent,
+give the Maintainer, and everyone who receives Toolips, a permanent,
 worldwide, non-exclusive, free of charge, irrevocable licence under those
 patents to make, use, sell and distribute your Contribution, alone or as
-part of toolips. If anyone sues claiming that toolips or your
+part of Toolips. If anyone sues claiming that Toolips or your
 Contribution infringes a patent, the patent licences they received under
 this agreement end on the day the suit is filed.
 
 **4. Open-source promise.** The Maintainer promises that every
-Contribution accepted into toolips will also stay available to the public
+Contribution accepted into Toolips will also stay available to the public
 under the AGPL-3.0 or another licence approved by the Open Source
 Initiative.
 

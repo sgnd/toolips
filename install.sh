@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the latest toolips release.
+# Install the latest Toolips release.
 #
 #   curl -fsSL https://raw.githubusercontent.com/sgnd/toolips/main/install.sh | sh
 #
@@ -8,19 +8,19 @@
 # Install one version with TOOLIPS_VERSION=v0.5.0.
 #
 # A release is installed only when its checksums.txt is signed with the
-# toolips project's key (checksums.txt.sig), names the version asked for,
+# Toolips project's key (checksums.txt.sig), names the version asked for,
 # and the archive matches it. The check needs OpenSSL 3 or perl; a computer
 # with neither installs nothing. Without TOOLIPS_VERSION, a release older
 # than NEWEST (below) is refused. A release up to v0.4.0 (they have no
 # signature) installs only when TOOLIPS_VERSION names it, and only with the
 # checksums.txt it was released with, which this script knows. To check as
-# well that an archive was built by the toolips release workflow, download
+# well that an archive was built by the Toolips release workflow, download
 # it and run `gh attestation verify FILE --repo sgnd/toolips` (see
 # SECURITY.md).
 set -eu
 
 REPO="sgnd/toolips"
-# The toolips project's release keys: Ed25519 public keys in base64, with a
+# The Toolips project's release keys: Ed25519 public keys in base64, with a
 # space between two. The release workflow signs with the private key and
 # checks the signature with this line before it publishes anything. Until
 # the maintainer puts the key here, a signed release is refused, and the
@@ -41,13 +41,13 @@ case "$os" in
     echo "toolips_windows_amd64.zip (or _arm64.zip) from https://github.com/$REPO/releases," >&2
     echo "or run this line inside WSL." >&2
     exit 1 ;;
-  *) echo "toolips supports Linux, macOS and Windows; there is no release for $os." >&2; exit 1 ;;
+  *) echo "Toolips supports Linux, macOS and Windows; there is no release for $os." >&2; exit 1 ;;
 esac
 
 case "$(uname -m)" in
   x86_64 | amd64) arch=amd64 ;;
   arm64 | aarch64) arch=arm64 ;;
-  *) echo "There is no toolips release for this CPU ($(uname -m)): amd64 and arm64 only." >&2; exit 1 ;;
+  *) echo "There is no Toolips release for this CPU ($(uname -m)): amd64 and arm64 only." >&2; exit 1 ;;
 esac
 for tool in curl tar; do
   command -v "$tool" >/dev/null 2>&1 || { echo "The installer needs $tool. Install it, then run the line again." >&2; exit 1; }
@@ -76,7 +76,7 @@ v=
 if [ -n "${TOOLIPS_VERSION:-}" ]; then
   case "$TOOLIPS_VERSION" in
     *[!A-Za-z0-9.+-]* | *..* | .* | -*)
-      echo "TOOLIPS_VERSION=$TOOLIPS_VERSION is not a toolips version. Write it as v0.5.0; see https://github.com/$REPO/releases" >&2
+      echo "TOOLIPS_VERSION=$TOOLIPS_VERSION is not a Toolips version. Write it as v0.5.0; see https://github.com/$REPO/releases" >&2
       exit 1 ;;
     v*) v=$TOOLIPS_VERSION ;;
     *) v=v$TOOLIPS_VERSION ;;
@@ -96,9 +96,9 @@ fetch() {
 get() {
   if fetch "$1" "$2"; then return 0; fi
   if [ -n "$v" ]; then
-    echo "Could not download toolips $v. Is there such a version? See https://github.com/$REPO/releases" >&2
+    echo "Could not download Toolips $v. Is there such a version? See https://github.com/$REPO/releases" >&2
   else
-    echo "Could not download toolips. Check the internet connection (and HTTPS_PROXY), then run the line again." >&2
+    echo "Could not download Toolips. Check the internet connection (and HTTPS_PROXY), then run the line again." >&2
   fi
   exit 1
 }
@@ -262,7 +262,7 @@ check_signature() {
   fetch "$base/checksums.txt.sig" "$tmp/checksums.txt.sig" 2>/dev/null || rc=$?
   # curl ends with 22 when the release has no such file
   if [ "$rc" -eq 22 ]; then
-    echo "This release has no signature (checksums.txt.sig), so the installer cannot tell it comes from the toolips project; $refused" >&2
+    echo "This release has no signature (checksums.txt.sig), so the installer cannot tell it comes from the Toolips project; $refused" >&2
     exit 1
   elif [ "$rc" -ne 0 ]; then
     echo "Could not download the release's signature (checksums.txt.sig), so nothing was installed. Check the internet connection (and HTTPS_PROXY), then run the line again." >&2
@@ -271,7 +271,7 @@ check_signature() {
   # a signature is 64 bytes: 88 characters of base64, one signature a line
   sigs=$(tr -d '\r' <"$tmp/checksums.txt.sig" | head -n 8 | grep -E '^[A-Za-z0-9+/]{86}==$' || true)
   if [ -z "$sigs" ]; then
-    echo "This release has no signature (its checksums.txt.sig holds none), so the installer cannot tell it comes from the toolips project; $refused" >&2
+    echo "This release has no signature (its checksums.txt.sig holds none), so the installer cannot tell it comes from the Toolips project; $refused" >&2
     exit 1
   fi
   able=
@@ -285,20 +285,20 @@ check_signature() {
     done
   done
   if [ -z "$able" ]; then
-    echo "The installer checks that a release is signed by the toolips project, and needs OpenSSL 3 or perl (with Math::BigInt) for that. This computer has neither, so nothing was installed." >&2
+    echo "The installer checks that a release is signed by the Toolips project, and needs OpenSSL 3 or perl (with Math::BigInt) for that. This computer has neither, so nothing was installed." >&2
     echo "Install one (the package is named openssl or perl), then run the line again." >&2
     exit 1
   fi
-  echo "This release is not signed with the toolips project's key; $refused" >&2
+  echo "This release is not signed with the Toolips project's key; $refused" >&2
   exit 1
 }
 
 # too_old VERSION: stop, because the newest release holds VERSION, which is
 # older than NEWEST, and say how to install it on purpose
 too_old() {
-  echo "The newest release holds toolips $1, older than $NEWEST, the newest release this install.sh knows; nothing was installed." >&2
+  echo "The newest release holds Toolips $1, older than $NEWEST, the newest release this install.sh knows; nothing was installed." >&2
   echo "If $NEWEST came out minutes ago, run the line again soon. Otherwise someone may have replaced the release's files: report it privately at https://github.com/$REPO/security" >&2
-  echo "To install toolips $1 on purpose, ask for it by version:" >&2
+  echo "To install Toolips $1 on purpose, ask for it by version:" >&2
   echo "  curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | TOOLIPS_VERSION=$1 sh" >&2
   exit 1
 }
@@ -315,13 +315,13 @@ check_version() {
     exit 1
   fi
   if [ -n "$v" ] && [ "$2" != "$v" ]; then
-    echo "The release under $v holds toolips $2; $refused" >&2
+    echo "The release under $v holds Toolips $2; $refused" >&2
     exit 1
   fi
   if [ -z "$v" ] && older "$2" "$NEWEST"; then
     too_old "$2"
   fi
-  echo "Installing toolips $2 (released $3)"
+  echo "Installing Toolips $2 (released $3)"
 }
 
 echo "Downloading $file ..."
@@ -340,9 +340,9 @@ else
   if [ -n "$old" ]; then too_old "$old"; fi
 fi
 if [ -n "$pin" ]; then
-  echo "Note: toolips $v has no signature (releases up to $newest_unsigned have none); its files are checked against the checksums it was released with."
+  echo "Note: Toolips $v has no signature (releases up to $newest_unsigned have none); its files are checked against the checksums it was released with."
   if [ "$sum" != "$pin" ]; then
-    echo "This is not the checksums.txt toolips $v was released with; $refused" >&2
+    echo "This is not the checksums.txt Toolips $v was released with; $refused" >&2
     exit 1
   fi
 else
@@ -351,7 +351,7 @@ else
   check_version
 fi
 if [ -n "$v" ] && older "$v" "$NEWEST"; then
-  echo "Note: toolips $v is not the newest release ($NEWEST); it installs because TOOLIPS_VERSION asks for it."
+  echo "Note: Toolips $v is not the newest release ($NEWEST); it installs because TOOLIPS_VERSION asks for it."
 fi
 
 echo "Verifying checksum ..."
@@ -391,7 +391,7 @@ hash -r 2>/dev/null || true
 now=$(command -v toolips 2>/dev/null || true)
 if [ -n "$now" ] && [ "$now" != "$dir/toolips" ]; then
   echo
-  echo "Note: your terminal runs another toolips first: $now"
+  echo "Note: your terminal runs another Toolips first: $now"
   echo "Remove that one, or install into its folder:"
   echo "  curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | TOOLIPS_INSTALL_DIR=${now%/*} sh"
 fi

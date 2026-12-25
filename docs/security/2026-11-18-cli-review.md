@@ -8,7 +8,7 @@ The plan item numbers in this review refer to `docs/plan.md` at commit `e2acd308
 
 ## Trust model
 
-The person or agent running toolips is trusted and names every input. The
+The person or agent running Toolips is trusted and names every input. The
 untrusted parts are the content of input files (images, PDFs, scanned
 files, their names) and network replies (`tls`, `headers`, `ct`).
 
@@ -35,7 +35,7 @@ files, their names) and network replies (`tls`, `headers`, `ct`).
 
 | Item | Status |
 |---|---|
-| PDF decompression bombs | fixed (row 5). This review first said pdfcpu has no cap we can set; that was wrong: pdfcpu 0.16 has `ResourceLimits`, and toolips now sets them |
+| PDF decompression bombs | fixed (row 5). This review first said pdfcpu has no cap we can set; that was wrong: pdfcpu 0.16 has `ResourceLimits`, and Toolips now sets them |
 | Writes replace an existing file without warning (e.g. default `merged.pdf`) | fixed after the review: `--force` (plan item 1.12) |
 
 ## Fuzz run (plan item 1.13)

@@ -90,7 +90,7 @@ func cmdSchema() *cobra.Command {
 				}
 				leaf, _, err := root.Find(words)
 				if err != nil || leaf == nil {
-					return out.E(out.CodeCommandFailed, "this is a bug in toolips; report it", "the table names %q, but the tree has no such command", c.path())
+					return out.E(out.CodeCommandFailed, "this is a bug in Toolips; report it", "the table names %q, but the tree has no such command", c.path())
 				}
 				t, _ := tierOf(c)
 				res.Commands = append(res.Commands, schemaCommand{

@@ -55,11 +55,11 @@ Then restart the agent.
 
 It adds the toolips skill (toolips/SKILL.md) to the folders AI agents read
 skills from: ~/.claude/skills (Claude Code) and ~/.agents/skills (Codex,
-Cursor, Gemini CLI and others). The agent then uses toolips by itself when a
+Cursor, Gemini CLI and others). The agent then uses Toolips by itself when a
 task needs a PDF, image, checksum, QR code, JWT, TLS, HTTP or DNS lookup.
 
 It writes only those two files and sends nothing anywhere. It adds no guard
-hook, because toolips holds no secrets to guard. Safe to run again, for
+hook, because Toolips holds no secrets to guard. Safe to run again, for
 example after an update: a changed file is kept as .bak.
 
 Only a person may install for the whole computer. An AI agent gets
@@ -150,7 +150,7 @@ func backupName(path string, now time.Time) string {
 func writeAtomic(path string, b []byte, mode os.FileMode, replace bool) error {
 	if !replace {
 		if _, err := os.Lstat(path); err == nil {
-			return fmt.Errorf("%s appeared while toolips wrote it; nothing was changed, run it again", path)
+			return fmt.Errorf("%s appeared while Toolips wrote it; nothing was changed, run it again", path)
 		}
 	}
 	return filex.Write(path, mode, func(w io.Writer) error {
@@ -179,7 +179,7 @@ func noLinksUnder(base string, paths []string) error {
 				return err
 			}
 			if fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 { // Irregular: a Windows junction
-				return fmt.Errorf("%s is a link, and toolips does not follow links in a project folder; nothing was changed", cur)
+				return fmt.Errorf("%s is a link, and Toolips does not follow links in a project folder; nothing was changed", cur)
 			}
 		}
 	}

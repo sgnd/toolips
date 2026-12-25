@@ -1,4 +1,4 @@
-# The toolips command standard
+# The Toolips command standard
 
 ## Grammar
 
@@ -69,12 +69,12 @@
   where `--yes` is needed.
 - The caller is an agent when an agent variable is set (`CLAUDECODE`,
   `CODEX_SANDBOX` and the others in `internal/procx`), when standard input
-  is not a terminal, or when a process above toolips is an agent's: it holds
+  is not a terminal, or when a process above Toolips is an agent's: it holds
   an agent variable, or its name or command line names an agent harness
   (`claude`, `codex`, `node .../claude-code/cli.js`). The process walk runs
   on Linux, macOS and Windows (Windows reads names and command lines, not
   the variables of other processes); elsewhere the first two checks decide.
-  More than 64 processes above toolips count as an agent. A process that
+  More than 64 processes above Toolips count as an agent. A process that
   left the tree (it forked, and its parent exited) has nothing of its
   starter above it, so the walk cannot see that starter.
 
@@ -85,7 +85,7 @@
   answers `CANCELLED` (exit 1). It closes the files it holds open first;
   a folder it still cannot remove (on Windows, a file that a library holds
   open) is named in the answer instead. A signal that was ignored when
-  toolips started (`nohup`) stays ignored. The first write into a folder
+  Toolips started (`nohup`) stays ignored. The first write into a folder
   removes the staging folders there that are an hour old or older: a run
   that was killed left them. A folder of files that a write replaced
   (`.toolips-aside-`) is never removed that way.

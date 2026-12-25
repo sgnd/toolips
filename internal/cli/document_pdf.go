@@ -148,7 +148,7 @@ func pdfImageExtract() *cobra.Command {
 		Long: `Save the pictures inside a PDF into a folder.
 
 This saves the pictures the PDF holds. It does not draw the pages as pictures:
-that needs CGO, and toolips stays CGO_ENABLED=0.`,
+that needs CGO, and Toolips stays CGO_ENABLED=0.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -206,7 +206,7 @@ func pdfErr(hint string, err error, inputs ...string) *out.Error {
 	}
 	if pdfx.IsTooLarge(err) {
 		return out.E(out.CodePDFTooLarge,
-			fmt.Sprintf("toolips reads PDFs up to %d MiB with streams up to %d MiB each", pdfx.Limits.InputBytes>>20, pdfx.Limits.DecodeBytes>>20),
+			fmt.Sprintf("Toolips reads PDFs up to %d MiB with streams up to %d MiB each", pdfx.Limits.InputBytes>>20, pdfx.Limits.DecodeBytes>>20),
 			"the PDF or one of its streams is too large; it may be a PDF bomb")
 	}
 	if pdfx.IsLocked(err) {
