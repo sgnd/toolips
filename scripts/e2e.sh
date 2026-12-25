@@ -172,7 +172,7 @@ run 2 false USAGE network dns show ""
 run 3 false INPUT_NOT_FOUND document pdf show missing.pdf
 run 3 false INPUT_NOT_FOUND security jwt show missing.jwt
 run 2 false ENCODING_INVALID text decode 'not base64!'
-run 2 false USAGE text decode //79
+run 2 false USAGE text decode AP8=
 run 3 false INPUT_NOT_FOUND text encode --file missing.txt
 run 6 false CONFIRM_REQUIRED document pdf split four.pdf --to-dir parts --overwrite
 run 0 true - document pdf split four.pdf --to-dir parts --overwrite --yes

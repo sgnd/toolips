@@ -54,7 +54,7 @@ var (
 	CodeJWTInvalid     = def("JWT_INVALID", ExitInvalid)
 	CodeSumFileInvalid = def("SUM_FILE_INVALID", ExitInvalid)
 	CodeEncodingBad    = def("ENCODING_INVALID", ExitInvalid) // text that is not valid in the encoding `text decode` was given
-	CodeInputTooLarge  = def("INPUT_TOO_LARGE", ExitInvalid)  // a text input over the limit of the `text` commands
+	CodeInputTooLarge  = def("INPUT_TOO_LARGE", ExitInvalid)  // a text input, key or password over its limit
 
 	CodeInputNotFound  = def("INPUT_NOT_FOUND", ExitNotFound)
 	CodeDomainNotFound = def("DOMAIN_NOT_FOUND", ExitNotFound)

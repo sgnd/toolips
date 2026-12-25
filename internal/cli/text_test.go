@@ -210,6 +210,15 @@ func TestTextHashHMAC(t *testing.T) {
 	empty := filepath.Join(dir, "empty")
 	_ = os.WriteFile(empty, nil, 0o600)
 	wantCode(t, []string{"text", "hash", "a", "--key-file", empty}, "USAGE")
+	// A key at the limit is used whole; one byte more is refused, never cut short.
+	atLimit := filepath.Join(dir, "at-limit")
+	_ = os.WriteFile(atLimit, []byte(strings.Repeat("k", maxKeyFile)), 0o600)
+	if code, env := runFailure(t, []string{"text", "hash", "a", "--key-file", atLimit}); code != 0 {
+		t.Errorf("key at the limit: exit %d, %v", code, env)
+	}
+	over := filepath.Join(dir, "over")
+	_ = os.WriteFile(over, []byte(strings.Repeat("k", maxKeyFile+1)), 0o600)
+	wantCode(t, []string{"text", "hash", "a", "--key-file", over}, "INPUT_TOO_LARGE")
 }
 
 // The key never shows in the output or an error.
