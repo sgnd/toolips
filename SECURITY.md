@@ -1,6 +1,6 @@
 # Security
 
-toolips edits local files (PDFs and images) and makes outbound requests
+Toolips edits local files (PDFs and images) and makes outbound requests
 for its `network` commands: TLS, HTTP (which follows redirects), DNS and the
 crt.sh certificate log. A security bug can overwrite a file, leak a password
 or token given on a file or stdin, or trust a bad TLS answer.
@@ -12,7 +12,7 @@ Please don't open a public issue for a security problem. Report it privately:
 1. Open the [Security tab](https://github.com/sgnd/toolips/security) of this repo.
 2. Click **Report a vulnerability**.
 
-Or mail hi@efolusi.com, with "toolips security" in the subject.
+Or mail hi@efolusi.com, with "Toolips security" in the subject.
 
 Include what you found, how to reproduce it, and what an attacker could do
 with it. You get an answer within a week. Once it is fixed, a new release
@@ -24,26 +24,26 @@ says what changed.
   or follow more than 4 redirects.
 - Path traversal or unexpected overwrite from `--to` / `--to-dir`.
 - Accepting a TLS connection that Go's verifier would reject, without an
-  explicit insecure flag (toolips has none on purpose).
+  explicit insecure flag (Toolips has none on purpose).
 - Anything that lets an AI agent read more than the user asked for from a
   file or network call.
 
 A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
 
-## How toolips keeps you safe
+## How Toolips keeps you safe
 
 - Pure Go (`CGO_ENABLED=0`); no account, billing or feature gates in the CLI.
 - Write commands support `--dry-run`.
 - Output for agents is one JSON envelope (`-o json`), and nothing is
   forwarded anywhere.
-- Steps that need a person stop an AI agent. toolips counts its caller as
+- Steps that need a person stop an AI agent. Toolips counts its caller as
   an agent when an agent variable is set, when standard input is not a
   terminal, or when a process above it is an agent's (more than 64
   processes above count as an agent too). One limit stays: a program that
-  starts toolips from a process that left the tree (it forked, and its
-  parent exited) is not above toolips any more, so the walk cannot see it;
+  starts Toolips from a process that left the tree (it forked, and its
+  parent exited) is not above Toolips any more, so the walk cannot see it;
   the other two checks still apply.
-- toolips stores nothing on disk besides the files you ask it to write
+- Toolips stores nothing on disk besides the files you ask it to write
   (and, while it writes them, a staging folder beside them): no settings,
   cache, log or secret. A PDF password is read from a file or
   stdin (`--password-file`), and a token for `security jwt show` from a file

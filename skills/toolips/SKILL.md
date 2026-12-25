@@ -1,11 +1,11 @@
 ---
 name: toolips
-description: Merge, split, compress, rotate, watermark and number PDFs, list, move, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save the pictures inside them; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, show the status, redirects and response headers of a URL, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC); show a JWT without sending it anywhere; checksum files or compare them with a checksums.txt, all locally through the toolips CLI. Use whenever a task needs one of these, or when the user mentions toolips, a PDF, an image file, a certificate, HTTP headers or redirects, DNS, SPF, DMARC, a checksum, a JWT or a QR code.
+description: Merge, split, compress, rotate, watermark and number PDFs, list, move, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save the pictures inside them; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, show the status, redirects and response headers of a URL, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC); show a JWT without sending it anywhere; checksum files or compare them with a checksums.txt, all locally through the Toolips CLI. Use whenever a task needs one of these, or when the user mentions Toolips, a PDF, an image file, a certificate, HTTP headers or redirects, DNS, SPF, DMARC, a checksum, a JWT or a QR code.
 ---
 
-# toolips
+# Toolips
 
-toolips is one command line for everyday file and web checks that people
+Toolips is one command line for everyday file and web checks that people
 usually do on websites. It runs on this machine: PDFs, images and other
 files never leave it. Use it instead of ad-hoc scripts or online tools.
 
@@ -25,7 +25,7 @@ If `toolips` is not installed, stop and ask the human to install it:
 
 ## You get no questions
 
-toolips never asks an agent anything. Give every argument and flag on the
+Toolips never asks an agent anything. Give every argument and flag on the
 command line.
 
 ## Rules
@@ -76,14 +76,14 @@ command line.
    with `--overwrite` needs `--yes`, and so does moving the pages of a signed
    PDF (it makes every signature invalid). You add `--yes` only after the
    human agreed (`CONFIRM_REQUIRED`, exit 6).
-9. **toolips shows, it does not judge.** It looks up and converts the one
+9. **Toolips shows, it does not judge.** It looks up and converts the one
    thing you name and shows what it found. To find secrets in files, or to
    judge whether code, dependencies, configuration or a running service is
-   safe, use cops.
+   safe, use Cops.
 
 ## Commands
 
-- `toolips agent skill install`: Teach Claude Code, Codex, Cursor and Gemini CLI to use toolips
+- `toolips agent skill install`: Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips
 - `toolips document pdf compress`: Make a PDF smaller
 - `toolips document pdf decrypt`: Remove the password from a PDF
 - `toolips document pdf edit`: Add a watermark or page numbers, or put pages on sheets

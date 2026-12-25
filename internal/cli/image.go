@@ -582,7 +582,7 @@ To split a PDF again, use "toolips document pdf split".`,
 					return e
 				}
 				if errors.Is(err, pdfx.ErrStructure) {
-					return out.E(out.CodeCommandFailed, "check that the images open elsewhere; if they do, report it as a bug in toolips", "the PDF library failed while it put the images into a PDF")
+					return out.E(out.CodeCommandFailed, "check that the images open elsewhere; if they do, report it as a bug in Toolips", "the PDF library failed while it put the images into a PDF")
 				}
 				return out.E(out.CodeImageInvalid, "check the input images", "%v", err)
 			}

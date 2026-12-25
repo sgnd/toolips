@@ -32,7 +32,7 @@ func (e argError) Is(target error) bool { return target == ErrPageArg }
 type PageLimitError struct{ Pages, Limit int }
 
 func (e *PageLimitError) Error() string {
-	return fmt.Sprintf("the PDF has %d pages and toolips reads up to %d", e.Pages, e.Limit)
+	return fmt.Sprintf("the PDF has %d pages and Toolips reads up to %d", e.Pages, e.Limit)
 }
 
 // readPDF reads and validates inFile under Limits, including the page limit.

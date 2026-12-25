@@ -1,12 +1,12 @@
-# What toolips does
+# What Toolips does
 
-What toolips does today and what is coming soon. The command line in this
+What Toolips does today and what is coming soon. The command line in this
 repository is free and open source. The paid plan adds the apps and the
 hosted service, in separate private repositories.
 
 ## Goal
 
-toolips is built to do the jobs people upload files to websites for, on your
+Toolips is built to do the jobs people upload files to websites for, on your
 own computer, so the file never leaves it: convert, compress, merge, split,
 trim and read PDFs, Office files, images, video, audio, archives, data and
 text. Today it works on PDFs and images, makes QR codes, checks file hashes
@@ -14,15 +14,15 @@ and looks up a host, a domain or a token; "Works today" lists every command.
 You and your AI agent use the same command. Every command that writes has a
 dry run, and none replaces a file by accident.
 
-toolips looks up and converts one thing you name (a file, a token, a
+Toolips looks up and converts one thing you name (a file, a token, a
 domain) and shows what it found; judging whether code, dependencies,
-secrets, configuration or a running service is safe is the job of cops.
+secrets, configuration or a running service is safe is the job of Cops.
 
-The online tools toolips is built to replace are sites such as iLovePDF,
+The online tools Toolips is built to replace are sites such as iLovePDF,
 TinyPNG and file converters. Every command follows one grammar:
 `toolips TYPE [KIND] [AREA] VERB INPUT [flags]`.
 
-| Value | What it means for toolips |
+| Value | What it means for Toolips |
 |---|---|
 | Open source, for transparency | The CLI is AGPL. What happens to your file is code you can read. |
 | Self-hosted, for ownership | Every command runs on your machine, with no account. Only the `network` commands connect to other hosts. |
@@ -44,7 +44,7 @@ As of v1.0.0. `toolips schema` prints every command with its flags as JSON.
 | Files | `file hash` (SHA-256 and others) and `file check` against a `checksums.txt` |
 | Network | `network tls check`, `http show`, `dns show`, `email check`, `domain list`. `tls check` and `http show` connect to the host you name, and `http show` follows redirects to other hosts; `dns show` and `email check` ask your DNS resolver or `--server`; `domain list` asks crt.sh, a public certificate log service. `http show` and `domain list` use `HTTP_PROXY` or `HTTPS_PROXY` when set. `http show` reads at most 64 KiB of response headers and shows at most 100 values of up to 2048 bytes each, with names of up to 256 bytes |
 | Security | `security jwt show` (the header and claims of a token) |
-| Agents | `agent skill install` writes the toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint. A command that takes several files answers one result per file, and one failure does not stop the others |
+| Agents | `agent skill install` writes the Toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint. A command that takes several files answers one result per file, and one failure does not stop the others |
 | Built in | `list`, `version`, `schema`, `completion` |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux), Scoop (Windows) or the release page |
 
@@ -59,7 +59,7 @@ As of v1.0.0. `toolips schema` prints every command with its flags as JSON.
 | Images | `image show`: what an image file holds, as `document pdf show` does for a PDF |
 | Network | CAA records in `network dns show` |
 | Agents | `agent skill uninstall`, a local MCP server (`agent mcp start`, `stop`), `doctor` and `update` |
-| Engines | `engine install`, `uninstall`, `list`, `test`. Some jobs need an outside program (ffmpeg, LibreOffice). toolips uses the one on your machine, or installs it when a person says yes, after showing its name, source, size, license and checksum. Long jobs run in the background, and `status` lists them |
+| Engines | `engine install`, `uninstall`, `list`, `test`. Some jobs need an outside program (ffmpeg, LibreOffice). Toolips uses the one on your machine, or installs it when a person says yes, after showing its name, source, size, license and checksum. Long jobs run in the background, and `status` lists them |
 | Video | `video convert`, `compress`, `trim`, `extract`, `show` (ffmpeg) |
 | Audio | `audio convert`, `compress`, `trim` (ffmpeg) |
 | Office | `document word convert`, `sheet convert`, `slide convert`, and PDF to Word (LibreOffice) |
@@ -89,7 +89,7 @@ Every app uses the same core as the CLI.
 | Sign in with your Efolusi account, the same one other Efolusi products use | Efolusi account and billing |
 
 Login and billing come from the shared Efolusi account and billing service;
-toolips does not build its own.
+Toolips does not build its own.
 
 ## How this file is kept
 

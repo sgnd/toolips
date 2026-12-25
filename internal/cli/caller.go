@@ -50,7 +50,7 @@ func guardTier(cmd *cobra.Command) error {
 		}
 		t, ok := tierOf(c)
 		if !ok {
-			return out.E(out.CodeCommandFailed, "report it as a bug in toolips", "the table has no tier for %q", path)
+			return out.E(out.CodeCommandFailed, "report it as a bug in Toolips", "the table has no tier for %q", path)
 		}
 		if t != tierPerson {
 			return nil

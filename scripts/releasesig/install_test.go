@@ -221,12 +221,12 @@ func TestInstallScriptChecksTheSignature(t *testing.T) {
 			{"a signed release asked for by version", good, []string{"TOOLIPS_VERSION=v0.5.0"}, true, ""},
 			{"one signature of two is ours", two, nil, true, ""},
 			{"Windows line ends", crlf, nil, true, ""},
-			{"archive and checksums.txt replaced together", replaced, nil, false, "not signed with the toolips project's key"},
-			{"signed by another key", foreign, nil, false, "not signed with the toolips project's key"},
+			{"archive and checksums.txt replaced together", replaced, nil, false, "not signed with the Toolips project's key"},
+			{"signed by another key", foreign, nil, false, "not signed with the Toolips project's key"},
 			{"no signature file", unsigned, nil, false, "has no signature"},
 			{"an unsigned release asked for by version", unsigned, []string{"TOOLIPS_VERSION=v0.5.0"}, false, "has no signature"},
 			{"a signature file without a signature", junk, nil, false, "has no signature"},
-			{"a signed release under another version", older, []string{"TOOLIPS_VERSION=v0.6.0"}, false, "holds toolips v0.5.0"},
+			{"a signed release under another version", older, []string{"TOOLIPS_VERSION=v0.6.0"}, false, "holds Toolips v0.5.0"},
 			{"a signed release that names no version", noVersion, nil, false, "does not name its version"},
 		} {
 			t.Run(checker+"/"+c.name, func(t *testing.T) {
@@ -309,7 +309,7 @@ func TestInstallScriptOldReleases(t *testing.T) {
 		// the release's files replaced together: the pin refuses them
 		own := newRelease(t, v, "replaced")
 		out, ok, installed = runInstall(t, script, own, "no-such-program", "TOOLIPS_VERSION="+v)
-		if ok || installed != "" || !strings.Contains(out, "is not the checksums.txt toolips "+v) {
+		if ok || installed != "" || !strings.Contains(out, "is not the checksums.txt Toolips "+v) {
 			t.Errorf("%s with another checksums.txt: want a refusal (ok=%v):\n%s", v, ok, out)
 		}
 	}
@@ -321,7 +321,7 @@ func TestInstallScriptRefusesAStrangeVersion(t *testing.T) {
 	rel := signed(t, priv, newRelease(t, "v0.5.0", "good"))
 	for _, v := range []string{"../v0.5.0", "v0.5.0/x", "-v1", "v1 2"} {
 		out, ok, installed := runInstall(t, withKey(t, pub), rel, "perl", "TOOLIPS_VERSION="+v)
-		if ok || installed != "" || !strings.Contains(out, "is not a toolips version") {
+		if ok || installed != "" || !strings.Contains(out, "is not a Toolips version") {
 			t.Errorf("TOOLIPS_VERSION=%q: want a refusal (ok=%v):\n%s", v, ok, out)
 		}
 	}

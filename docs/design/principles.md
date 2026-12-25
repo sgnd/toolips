@@ -1,11 +1,11 @@
-# toolips design principles
+# Toolips design principles
 
 In short: **one way to do each thing, words people understand, safe when
 in doubt, and every error says what to do next.**
 
-## What toolips is
+## What Toolips is
 
-toolips is a small CLI for everyday PDF and image work, QR codes,
+Toolips is a small CLI for everyday PDF and image work, QR codes,
 checksums, and lookups of a host, a domain or a token. It is for two users,
 equally:
 
@@ -21,7 +21,7 @@ toolips TYPE [KIND] [AREA] VERB INPUT [flags]
 ```
 
 Types: `document`, `image`, `file`, `security`, `network`, and `agent` for
-toolips' own setup, plus `list`, `version`, `schema` and `completion`. The
+Toolips' own setup, plus `list`, `version`, `schema` and `completion`. The
 verbs come from one closed list. `toolips schema` prints every command; the
 capability table in `internal/cli/table.go` is where they are written.
 
@@ -41,5 +41,5 @@ capability table in `internal/cli/table.go` is where they are written.
 - Pure Go, `CGO_ENABLED=0`.
 - Dependencies MIT / BSD / ISC / Apache only.
 - Functions ≤100 lines, files ≤800 where practical.
-- toolips stores no secret on disk. A password or token is read from a
+- Toolips stores no secret on disk. A password or token is read from a
   file or stdin, never from a flag value on the command line.

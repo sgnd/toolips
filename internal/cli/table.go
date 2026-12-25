@@ -89,7 +89,7 @@ func init() {
 		{Type: "file", Verb: "hash", Use: "FILE [FILE...]", Short: "Print the checksum of files", Batch: 1, Results: true, Make: fileHash},
 		{Type: "file", Verb: "check", Use: "[FILE...] --sum-file FILE", Short: "Compare files with a list of checksums", Batch: 1, Make: fileCheck},
 
-		{Type: "agent", Kind: "skill", Verb: "install", Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use toolips", Batch: 1, Make: skillInstall},
+		{Type: "agent", Kind: "skill", Verb: "install", Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips", Batch: 1, Make: skillInstall},
 
 		{Verb: "list", Short: "List the commands", Batch: 1, Make: cmdList},
 		{Verb: "version", Short: "Print the toolips version", Batch: 1, Make: cmdVersion},
@@ -129,9 +129,9 @@ var nodes = map[string]node{
 var topGroups = []struct{ id, title string }{
 	{"builtins", "Built-ins:"},
 	{"types", "Types:"},
-	{"own", "toolips' own:"},
+	{"own", "Toolips' own:"},
 	{"across", "Across types:"},
-	{"about", "About toolips:"},
+	{"about", "About Toolips:"},
 }
 
 // typeWords is the closed list of the JSON field of the input: the word of

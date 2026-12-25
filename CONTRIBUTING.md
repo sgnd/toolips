@@ -2,14 +2,14 @@
 
 Thank you for helping. Please write issues, pull requests and docs in English.
 
-toolips is open source under the [AGPL-3.0](LICENSE), and is also sold under a
+Toolips is open source under the [AGPL-3.0](LICENSE), and is also sold under a
 [commercial license](COMMERCIAL_LICENSE.md) that pays for its work. Before your
 first pull request is merged, please sign the
 [Contributor License Agreement](CLA.md): type its
 sentence in the pull request description (every commit author signs), and a
 check looks for it. You keep the copyright of what you wrote.
 
-toolips is one command line, for people and AI agents, for the jobs people
+Toolips is one command line, for people and AI agents, for the jobs people
 upload files to websites for, done on their own machine: PDFs, images, QR
 codes, checksums, and lookups of a host, a domain or a token. One static
 binary, no menus, no accounts.
@@ -21,8 +21,8 @@ Open a GitHub issue. For a security problem, see [SECURITY.md](SECURITY.md).
 ## Before you add something
 
 - It fits the goal in [docs/plan.md](docs/plan.md): a job people upload files
-  to websites for, or a lookup of one thing you name. toolips shows; it does
-  not judge whether something is safe (that is the job of cops).
+  to websites for, or a lookup of one thing you name. Toolips shows; it does
+  not judge whether something is safe (that is the job of Cops).
 - It works as `toolips TYPE [KIND] [AREA] VERB INPUT [flags]`, for a person
   and for an agent ([command standard](docs/design/command-standard.md)).
 - Dependencies are MIT, BSD, ISC or Apache, and pure Go (`CGO_ENABLED=0`).

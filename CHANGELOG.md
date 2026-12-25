@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to toolips are listed here.
+All notable changes to Toolips are listed here.
 
 ## v1.0.0 - 2026-12-22
 
@@ -14,17 +14,17 @@ These changes since v0.5.1 can change what a script or an agent sees.
 
 - Error and exit codes are set in one place, so each kind of error has one code in every command. The README has the table of every exit code and its codes.
   - A host or DNS server that does not answer in time is the new code `HOST_TIMEOUT`, exit 7, in `network tls check`, `http show`, `dns show`, `email check` and `domain list`, where it was `HOST_UNREACHABLE` or `TLS_FAILED` (exit 4). Exit 7 was never given before.
-  - A run stopped by Ctrl-C (SIGINT), SIGTERM or SIGHUP answers `CANCELLED` (exit 1), a code no command gave before. It removes the files it had not finished. On Windows a file that is still open cannot be removed: when toolips cannot close it first (a PDF that is being written), the answer names the staging folder that is left.
+  - A run stopped by Ctrl-C (SIGINT), SIGTERM or SIGHUP answers `CANCELLED` (exit 1), a code no command gave before. It removes the files it had not finished. On Windows a file that is still open cannot be removed: when Toolips cannot close it first (a PDF that is being written), the answer names the staging folder that is left.
   - An image command that cannot write its output answers `WRITE_FAILED` (exit 1), and one that cannot read its input `READ_FAILED` (exit 1), where they answered `IMAGE_INVALID` (exit 2); `image merge` too. An empty picture file is `IMAGE_INVALID`, where it was `FORMAT_UNSUPPORTED`.
   - A `--degrees` that is not a multiple of 90 is `USAGE` (exit 2) before any work, where `image rotate` read the picture first and answered `IMAGE_INVALID`, and `document pdf rotate` answered `PDF_INVALID`. Any multiple of 90 is taken, as before (`-90` turns left), and the help says so.
   - `document pdf page extract` and `page delete` answer `USAGE` (exit 2) for a page selection the PDF cannot meet (a page it does not have, a number too large, every page deleted), where they answered `PDF_INVALID`; `page list` and `page move` did so already.
   - An empty host or domain (`""`, spaces) is `USAGE` (exit 2) in `network tls check`, `dns show`, `email check` and `domain list`, where it was `HOST_UNREACHABLE` (exit 4); `tls check ""` connected to port 443 of this computer.
   - A password or token file that exists and cannot be read is `READ_FAILED` (exit 1), where it was `INPUT_NOT_FOUND` (exit 3); one that is not there stays `INPUT_NOT_FOUND`. A `--sum-file` that cannot be read is `READ_FAILED`, where it was `SUM_FILE_INVALID` (exit 2).
   - An image command stops with `USAGE` (exit 2) before any write when it would replace a file it reads in the same run, also with `--overwrite`. A second run of an image batch whose earlier outputs are among its inputs (a folder or glob that the first run wrote into) is such a run: it exits 2 where it exited 8 (`OUTPUT_EXISTS`).
-  - `image resize` refuses a size over 100 megapixels with `USAGE` (exit 2) before it makes the picture: from the flags alone (`--width 4000000000 --height 4000000000`), or from one flag and the shape of the input (`--width 60000` on a square picture). Such a size stopped toolips with a Go panic (exit 2, no JSON answer), or asked for gigabytes of memory. A negative `--width` or `--height` is `USAGE` too, where it was read as 0, and a side that the shape makes smaller than one pixel is one pixel.
+  - `image resize` refuses a size over 100 megapixels with `USAGE` (exit 2) before it makes the picture: from the flags alone (`--width 4000000000 --height 4000000000`), or from one flag and the shape of the input (`--width 60000` on a square picture). Such a size stopped Toolips with a Go panic (exit 2, no JSON answer), or asked for gigabytes of memory. A negative `--width` or `--height` is `USAGE` too, where it was read as 0, and a side that the shape makes smaller than one pixel is one pixel.
   - `network email check` and `network dns show` fail when the DMARC lookup fails (`HOST_UNREACHABLE`, exit 4, or `HOST_TIMEOUT`, exit 7), as they do for the other lookups. They stated "no DMARC record" and exited 0 when the DNS server did not answer for `_dmarc`.
   - `file check` with a list that holds no checksum (an empty file, or blank lines only) answers `SUM_FILE_INVALID` (exit 2), where it answered ok, exit 0, as if every file had matched.
-  - `file check` reads the `checksums.txt` of a toolips release: its first line, `toolips-release TAG DAY`, is skipped, where it answered `SUM_FILE_INVALID` (exit 2). A byte order mark at the start of a list is skipped too.
+  - `file check` reads the `checksums.txt` of a Toolips release: its first line, `toolips-release TAG DAY`, is skipped, where it answered `SUM_FILE_INVALID` (exit 2). A byte order mark at the start of a list is skipped too.
 - Exit 5 is "denied or failed on the far side", as the code always gave it: `network domain list` answers `HTTP_DENIED` (exit 5) when crt.sh refuses or fails the request (an HTTP 502, for one). The README, the skill and `AGENTS.md` called exit 5 "denied" only.
 - A hint that names the command to run next (with `--overwrite` or `--yes` added) puts the added flag before a `--` that ends the flags, and keeps every word after it; a `--` that is the value of a flag (`--watermark --`) stays that value. The command works as shown. It put the flag after `--`, where it is read as a file name. A dry run of an image command that would write one file says `would write 1 file`.
 - When an agent runs `agent skill install` for the whole computer, the `NEEDS_PERSON` hint asks the user to run that same command, and says that an agent may run it with `--project` instead. It asked the user to run it with `--project`, which is the one an agent may run itself.
@@ -77,7 +77,7 @@ is renamed or removed, and `meta.contract` stays 2.
 - `document pdf show`: `signatures` is true only for a signed PDF, by the same rule that makes `page move` ask for `--yes`; an empty signature field no longer counts. `page_size` is the first page as a reader shows it (the crop box, times the user unit, after the page's rotation), as `page list` gives it; it was the media box.
 - `document pdf page extract`, `page delete` and `split` stop on a PDF locked with an owner password, one that opens without a password: `PDF_PASSWORD_WRONG` (exit 4), and the hint names `document pdf decrypt`. `page move` keeps the lock and its permissions.
 - `image merge` answers a failure inside the PDF library with `COMMAND_FAILED` (exit 1), where it said `IMAGE_INVALID`.
-- toolips detects an AI agent also by its parent process: a process above toolips that holds an agent variable, or whose name or command line names an agent harness, makes the caller an agent, also when toolips itself runs at a terminal with no agent variable. Linux, macOS and Windows.
+- Toolips detects an AI agent also by its parent process: a process above Toolips that holds an agent variable, or whose name or command line names an agent harness, makes the caller an agent, also when Toolips itself runs at a terminal with no agent variable. Linux, macOS and Windows.
 
 ### Fixed
 
@@ -90,9 +90,9 @@ is renamed or removed, and `meta.contract` stays 2.
 
 ## v0.4.0 - 2026-12-20
 
-toolips looks up and converts one thing you name and shows what it found.
+Toolips looks up and converts one thing you name and shows what it found.
 Judging whether code, dependencies, secrets, configuration or a running
-service is safe is the job of [cops](https://github.com/sgnd/cops). This
+service is safe is the job of [Cops](https://github.com/sgnd/cops). This
 release removes the two commands that did that job. Neither old name is kept:
 each answers `unknown command`.
 
@@ -103,7 +103,7 @@ each answers `unknown command`.
 ### Removed
 
 - `network http check`, which graded six security headers with a score and listed the missing ones. Use `network http show` to see the headers as they are.
-- `security secret check`. To find keys and tokens left in files, use cops. `security jwt show` stays.
+- `security secret check`. To find keys and tokens left in files, use Cops. `security jwt show` stays.
 
 ### Changed
 
@@ -131,7 +131,7 @@ each answers `unknown command`.
 ### Fixed
 
 - Text from a file or the network no longer reaches a terminal as a control sequence. A name inside a PDF could carry an escape sequence into an error message, and file names reached the note under a result, the version of a PDF, and the question before files are replaced. The text of every result and every message, hint and code is cleaned where it is printed: control characters show as `\x1b` and the like; tab and newline stay. A byte that is not UTF-8 shows as its value too (`\x9b`), because a terminal in 8-bit mode acts on a raw `0x9b`. JSON output also escapes DEL and the C1 controls now; the values do not change.
-- `document pdf show` no longer ends in a Go panic, without a JSON answer, on a PDF whose page tree root is a page with an empty `/Kids` list. A PDF that makes the PDF library panic is `PDF_INVALID` ("the PDF has a structure that toolips cannot read") in every `document pdf` command.
+- `document pdf show` no longer ends in a Go panic, without a JSON answer, on a PDF whose page tree root is a page with an empty `/Kids` list. A PDF that makes the PDF library panic is `PDF_INVALID` ("the PDF has a structure that Toolips cannot read") in every `document pdf` command.
 
 ## v0.2.0 - 2026-12-17
 
@@ -195,7 +195,7 @@ answers `unknown command`. The output contract is now 2.
 - `jwt decode`: a token's header and claims, with `exp`, `iat` and `nbf` as RFC 3339 times and an `expired` flag. The token comes from a file or stdin, and the signature is not checked.
 - `pdf nup` and `pdf booklet`: several pages per sheet (`--per-sheet`), or a booklet to print and fold, on A4 or Letter (`--paper`).
 - `qr make`: a QR code PNG from a text or URL (or `-` for stdin), with `--level` (L, M, Q, H) and `--scale` (the image may be at most 8192 pixels on a side). Pure Go, using `rsc.io/qr` (BSD-3-Clause).
-- `guide install`: adds the toolips skill for Claude Code (`~/.claude/skills`) and for Codex, Cursor and Gemini CLI (`~/.agents/skills`). `--project` installs into the current folder, `--dry-run` shows the plan, and a changed file is kept as `.bak`. It writes those two files and sends nothing anywhere.
+- `guide install`: adds the Toolips skill for Claude Code (`~/.claude/skills`) and for Codex, Cursor and Gemini CLI (`~/.agents/skills`). `--project` installs into the current folder, `--dry-run` shows the plan, and a changed file is kept as `.bak`. It writes those two files and sends nothing anywhere.
 - `skills/toolips/SKILL.md`, `AGENTS.md` and the README list exactly the commands the binary has; a test fails when they drift.
 
 ### Fixed
