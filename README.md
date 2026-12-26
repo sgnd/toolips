@@ -213,7 +213,7 @@ release may change: the text output for people, help text, and the words of
 A command added after v1.0.0 is experimental in its first minor release:
 this section and the changelog say so, and that command may still change in
 the next minor release. Then it joins this promise. No command is
-experimental in v1.0.0. Experimental in the next minor release: `text
+experimental in v1.0.0. Experimental in v1.1.0: `text
 encode`, `decode` and `hash`, `security secret create` and `uuid create`,
 `file hash --key-file`, and the `data` commands (`data json format`,
 `check` and `convert`, `data yaml convert`, `data csv convert`).
