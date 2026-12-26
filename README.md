@@ -290,7 +290,7 @@ not allow AGPL software? A [commercial license](COMMERCIAL_LICENSE.md) is
 available. Contributors sign a short
 [Contributor License Agreement](CLA.md) once.
 
-Contact: sugandaletters@gmail.com. See also
+Contact: hi@efolusi.com. See also
 [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 © Sugeng Agung Suganda
