@@ -131,9 +131,13 @@ publishes it.
    that line, so nobody who can replace release files can send users back
    to an older release. The signing step refuses a tag that is not on that
    line, and publishes nothing.
-2. Merge it, then tag the merge commit and push the tag at once:
+2. Merge it, check the merge commit, then tag it and push the tag at once.
+   The check refuses a tag whose three lines above do not name it, so a tag
+   that the signing step would refuse is never pushed. A pushed tag is never
+   moved or reused: Go's module proxy keeps it.
 
    ```bash
+   sh scripts/pre-tag-check.sh vX.Y.Z
    git tag -a vX.Y.Z -m vX.Y.Z <merge commit>
    git push origin vX.Y.Z
    ```
