@@ -22,3 +22,6 @@ require (
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 )
+
+// v1.1.0 was tagged, but its release was never published: use v1.1.1.
+retract v1.1.0
