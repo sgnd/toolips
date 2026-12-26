@@ -34,7 +34,7 @@ TinyPNG and file converters. Every command follows one grammar:
 
 ## Works today
 
-As of v1.1.0. `toolips schema` prints every command with its flags as JSON.
+As of v1.1.1. `toolips schema` prints every command with its flags as JSON.
 The rows marked experimental may still change in the next minor release
 (README, section "Stability").
 
