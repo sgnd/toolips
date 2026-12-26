@@ -11,7 +11,8 @@ check looks for it. You keep the copyright of what you wrote.
 
 Toolips is one command line, for people and AI agents, for the jobs people
 upload files to websites for, done on their own machine: PDFs, images, QR
-codes, checksums, and lookups of a host, a domain or a token. One static
+codes, checksums, JSON, YAML and CSV, text encodings, and lookups of a host,
+a domain or a token. One static
 binary, no menus, no accounts.
 
 ## Report a bug or suggest a feature
@@ -49,8 +50,9 @@ when a command of `toolips schema` was not run.
 
 ## Add or change a command
 
-1. Put work logic in `internal/pdfx`, `internal/imgx`, `internal/secx` or
-   `internal/hashx`.
+1. Put work logic in the package of its kind: `internal/pdfx`,
+   `internal/imgx`, `internal/secx`, `internal/hashx`, `internal/textx` or
+   `internal/datax`.
 2. Add the command as a row of the capability table,
    `internal/cli/table.go`, with its tier; wire its flags in `internal/cli/`.
    Print only via `out.P`.

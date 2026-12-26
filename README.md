@@ -4,7 +4,7 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![toolips.efolusi.com](https://img.shields.io/badge/web-toolips.efolusi.com-0a7ea4)](https://toolips.efolusi.com)
 
-**One local command line for your PDFs, images, QR codes and TLS checks. For you and your AI agent.**
+**One local command line for your PDFs, images, QR codes, JSON, YAML and CSV files, and TLS checks. For you and your AI agent.**
 
 To merge two PDFs, shrink a photo or check a certificate, most people
 upload the file to a website. Toolips does the same jobs on your own
@@ -213,7 +213,7 @@ release may change: the text output for people, help text, and the words of
 A command added after v1.0.0 is experimental in its first minor release:
 this section and the changelog say so, and that command may still change in
 the next minor release. Then it joins this promise. No command is
-experimental in v1.0.0. Experimental in the next minor release: `text
+experimental in v1.0.0. Experimental in v1.1.0: `text
 encode`, `decode` and `hash`, `security secret create` and `uuid create`,
 `file hash --key-file`, and the `data` commands (`data json format`,
 `check` and `convert`, `data yaml convert`, `data csv convert`).
@@ -290,7 +290,7 @@ not allow AGPL software? A [commercial license](COMMERCIAL_LICENSE.md) is
 available. Contributors sign a short
 [Contributor License Agreement](CLA.md) once.
 
-Contact: sugandaletters@gmail.com. See also
+Contact: hi@efolusi.com. See also
 [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 © Sugeng Agung Suganda

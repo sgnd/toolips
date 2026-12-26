@@ -9,8 +9,9 @@ hosted service, in separate private repositories.
 Toolips is built to do the jobs people upload files to websites for, on your
 own computer, so the file never leaves it: convert, compress, merge, split,
 trim and read PDFs, Office files, images, video, audio, archives, data and
-text. Today it works on PDFs and images, makes QR codes, checks file hashes
-and looks up a host, a domain or a token; "Works today" lists every command.
+text. Today it works on PDFs and images, makes QR codes, checks file hashes,
+converts JSON, YAML and CSV, encodes text, makes secrets and UUIDs, and looks
+up a host, a domain or a token; "Works today" lists every command.
 You and your AI agent use the same command. Every command that writes has a
 dry run, and none replaces a file by accident.
 
@@ -26,7 +27,7 @@ TinyPNG and file converters. Every command follows one grammar:
 |---|---|
 | Open source, for transparency | The CLI is AGPL. What happens to your file is code you can read. |
 | Self-hosted, for ownership | Every command runs on your machine, with no account. Only the `network` commands connect to other hosts. |
-| Private, for protection | `document`, `image`, `file`, `security` and `text` commands never use the network. |
+| Private, for protection | `document`, `image`, `file`, `data`, `security` and `text` commands never use the network. |
 | Secure, for trust | PDF and image inputs have size limits. An existing file is kept unless you add `--overwrite`. |
 | Cloud, for convenience | Coming soon: the paid plan runs heavy jobs on a server, if you choose it. |
 | Commercial, for sustainability | A commercial license for the CLI, and the paid plan, pay for the work. |
@@ -34,6 +35,8 @@ TinyPNG and file converters. Every command follows one grammar:
 ## Works today
 
 As of v1.0.0. `toolips schema` prints every command with its flags as JSON.
+The rows marked experimental may still change in the next minor release
+(README, section "Stability").
 
 | Type | Commands |
 |---|---|
@@ -41,11 +44,11 @@ As of v1.0.0. `toolips schema` prints every command with its flags as JSON.
 | PDF pages | `document pdf page list`, `move`, `extract`, `delete`. All four read PDFs of up to 10,000 pages; `move` keeps bookmarks and links with their pages |
 | Images | `image compress`, `resize`, `convert`, `crop`, `rotate`, `edit` (watermark, grayscale) on many files, a folder or a glob. Reads JPG, PNG, GIF, WebP, BMP, TIFF; writes JPG, PNG, GIF. `image strip` removes EXIF and GPS data from JPG and PNG without re-encoding. `image merge` puts images into one PDF |
 | QR codes | `image qr create` makes a QR code PNG from a text or a URL |
-| Files | `file hash` (SHA-256 and others, or an HMAC with `--key-file`) and `file check` against a `checksums.txt` |
+| Files | `file hash` (SHA-256 and others, or an HMAC with `--key-file`, experimental) and `file check` against a `checksums.txt` |
 | Network | `network tls check`, `http show`, `dns show`, `email check`, `domain list`. `tls check` and `http show` connect to the host you name, and `http show` follows redirects to other hosts; `dns show` and `email check` ask your DNS resolver or `--server`; `domain list` asks crt.sh, a public certificate log service. `http show` and `domain list` use `HTTP_PROXY` or `HTTPS_PROXY` when set. `http show` reads at most 64 KiB of response headers and shows at most 100 values of up to 2048 bytes each, with names of up to 256 bytes |
-| Security | `security jwt show` (the header and claims of a token); `security secret create` (random secrets) and `security uuid create` (UUID version 4 and 7) |
-| Data | `data json format`, `check` and `convert`, `data yaml convert`, `data csv convert`: JSON, YAML and CSV to each other |
-| Text | `text encode` and `decode` (base64, base64url, base32, hex, URL, HTML entities), `text hash` (a checksum or HMAC of a text) |
+| Security | `security jwt show` (the header and claims of a token); `security secret create` (random secrets) and `security uuid create` (UUID version 4 and 7), experimental |
+| Data | `data json format`, `check` and `convert`, `data yaml convert`, `data csv convert`: JSON, YAML and CSV to each other, experimental |
+| Text | `text encode` and `decode` (base64, base64url, base32, hex, URL, HTML entities), `text hash` (a checksum or HMAC of a text), experimental |
 | Agents | `agent skill install` writes the Toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint. A command that takes several files answers one result per file, and one failure does not stop the others |
 | Built in | `list`, `version`, `schema`, `completion` |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux), Scoop (Windows) or the release page |
@@ -88,9 +91,9 @@ Every app uses the same core as the CLI.
 | Heavy work such as AI models on a server, for devices without a strong graphics chip | Cloud |
 | A hosted API, sync and teams | Cloud |
 | The cloud service on your own server | Cloud, self-hosted |
-| Sign in with your Efolusi account, the same one other Efolusi products use | Efolusi account and billing |
+| Sign in with your Efolusi ID, the same one other Efolusi products use | Efolusi ID and billing |
 
-Login and billing come from the shared Efolusi account and billing service;
+Login and billing come from Efolusi ID and the shared Efolusi billing service;
 Toolips does not build its own.
 
 ## How this file is kept

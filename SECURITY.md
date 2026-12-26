@@ -1,9 +1,9 @@
 # Security
 
-Toolips edits local files (PDFs and images) and makes outbound requests
+Toolips edits local files (PDFs, images, text and data files) and makes outbound requests
 for its `network` commands: TLS, HTTP (which follows redirects), DNS and the
-crt.sh certificate log. A security bug can overwrite a file, leak a password
-or token given on a file or stdin, or trust a bad TLS answer.
+crt.sh certificate log. A security bug can overwrite a file, leak a password,
+token or HMAC key given on a file or stdin, or trust a bad TLS answer.
 
 ## Report a problem
 
@@ -47,7 +47,7 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
   (and, while it writes them, a staging folder beside them): no settings,
   cache, log or secret. A PDF password is read from a file or
   stdin (`--password-file`), and a token for `security jwt show` from a file
-  or stdin, never from the command line.
+  or stdin, and an HMAC key from `--key-file`, never from the command line.
 - Releases are signed. The release workflow signs `checksums.txt` with the
   project's Ed25519 key (`checksums.txt.sig`); `checksums.txt` lists every
   archive and `install.sh`, and its first line names the version.
