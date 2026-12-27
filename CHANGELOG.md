@@ -2,6 +2,12 @@
 
 All notable changes to Toolips are listed here.
 
+## Unreleased
+
+### Changed
+
+- `image strip`: the note of each result names the metadata removed, such as `removed exif, xmp`, or says `no metadata found`.
+
 ## v1.1.1 - 2026-12-26
 
 v1.1.0 was tagged but never published, because its release stopped before signing. v1.1.1 is the same set of changes, and `go.mod` retracts v1.1.0.

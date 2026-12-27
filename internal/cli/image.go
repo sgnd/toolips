@@ -542,13 +542,25 @@ The picture itself is copied byte for byte, so it loses no quality. A JPG
 keeps only its EXIF orientation, so a phone photo stays upright, and only
 its first picture: a second one that a phone stores after it (a depth or
 gain map, the video of a motion photo) is left out. Other formats are
-refused: convert them to JPG or PNG first.`,
+refused: convert them to JPG or PNG first.
+
+Each result names what was removed in its note, such as "removed exif, xmp"
+(exif, xmp, iptc, comment, mpf for JPG; exif, text, time for PNG).`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runImageBatch(cmd, args, ".stripped", nil, plain(func(in, dest string) error {
-				_, err := imgx.Strip(in, dest)
-				return err
-			}))
+			return runImageBatch(cmd, args, ".stripped", nil, func(in, dest string, dry bool) (string, bool, error) {
+				if dry {
+					return "", true, nil
+				}
+				res, err := imgx.Strip(in, dest)
+				if err != nil {
+					return "", true, err
+				}
+				if len(res.Removed) == 0 {
+					return "no metadata found", true, nil
+				}
+				return "removed " + strings.Join(res.Removed, ", "), true, nil
+			})
 		},
 	}
 	addBatchFlags(cmd)

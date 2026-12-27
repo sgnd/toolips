@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/png"
@@ -624,6 +626,24 @@ func TestImageStrip(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "a.stripped.png")); err != nil {
 		t.Fatal(err)
+	}
+	// The result names what was removed: here a text chunk.
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := []byte("Comment\x00secret")
+	ch := binary.BigEndian.AppendUint32(nil, uint32(len(body)))
+	ch = append(ch, "tEXt"...)
+	ch = append(ch, body...)
+	ch = binary.BigEndian.AppendUint32(ch, crc32.ChecksumIEEE(ch[4:]))
+	withText := filepath.Join(dir, "t.png")
+	_ = os.WriteFile(withText, append(append(append([]byte{}, raw[:33]...), ch...), raw[33:]...), 0o644)
+	_, env := runFailure(t, []string{"image", "strip", withText, "-o", "json"})
+	data, _ := env["data"].(map[string]any)
+	rs, _ := data["results"].([]any)
+	if len(rs) != 1 || rs[0].(map[string]any)["note"] != "removed text" {
+		t.Errorf("results %v, want the note \"removed text\"", rs)
 	}
 	webp, err := os.ReadFile(filepath.Join("..", "imgx", "testdata", "gopher.webp"))
 	if err != nil {
