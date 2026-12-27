@@ -60,12 +60,33 @@ jobs:
           # Intel: the required check for pull requests.
           - os: macos-latest
             image: macos-15-intel
-          # Apple silicon: not required, because the hosted pool may have no
-          # runner; a release tag waits for a green run of it.
-          - os: macos-arm64
-            image: macos-15
           - os: windows-latest
             image: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: sh scripts/e2e.sh
+
+  # Apple silicon: never on a pull request and never a required check, because
+  # the hosted pool often has no runner for it (about a third of push jobs got
+  # none over three days). It runs on a push to main, by hand, and in the
+  # release workflow; a tag needs it green on the tagged commit, and a job
+  # that got no runner counts as not run.
+  apple-silicon:
+    name: Tests (macos-arm64)
+    if: github.event_name != 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
