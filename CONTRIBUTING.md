@@ -135,12 +135,15 @@ publishes it.
    ([2ndBrain](https://github.com/sgnd/2ndBrain), `starter/tools/release.sh`):
 
    ```bash
-   sh release.sh vX.Y.Z CHANGELOG.md
+   # the notes are the version's CHANGELOG section plus a Rollback line, which
+   # release.sh requires; the release workflow writes the published entry
+   sh release.sh vX.Y.Z notes.md
    ```
 
    It tags only the head of main, only when CI on that commit is green, the
-   merged pull request has a ready review with its walk, no open high or
-   critical dependency alert ships, and `scripts/pre-tag-check.sh vX.Y.Z`
+   merged pull request has a ready review with its walk, no open high,
+   critical or unknown-severity dependency alert ships and the alerts can be
+   read, and `scripts/pre-tag-check.sh vX.Y.Z`
    passes (it refuses a tag whose three lines above do not name it). Never
    push a tag by hand: the release tag ruleset lets an admin through, so
    these checks are the only gate. A pushed tag is never moved or reused:
