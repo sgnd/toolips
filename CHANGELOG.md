@@ -4,6 +4,11 @@ All notable changes to Toolips are listed here.
 
 ## Unreleased
 
+### Added
+
+- `network tls check` takes `host:port` and an `https://` URL as well as a host name. A port there that differs from `--port` is a usage error.
+- `network domain list --timeout` (30 seconds unless given), like the other network commands.
+
 ### Changed
 
 - `image strip`: the note of each result names the metadata removed, such as `removed exif, xmp`, or says `no metadata found`.
@@ -14,12 +19,8 @@ All notable changes to Toolips are listed here.
 
 - Text output: `document pdf show` says `1 page`; `network tls check` prints a failure once, as the error, without a `FAIL` line before it; `image qr create` and the `text` commands name a file they could not write once (it was `write X: write X: ...`).
 - `install.sh` says "Updated" when it replaces a Toolips in a folder that is not on `PATH` (it said "Next"), and after an update reminds you to run `toolips agent skill install` again when the skill is installed.
+- `file hash --help` says that a control character in a file name is written escaped in text (`a\x01b`), so that line does not match the file in `file check`, and that `-o json` keeps the exact name.
 - `image merge` takes a folder and a quoted glob like the other image commands (a folder was `READ_FAILED`).
-
-### Added
-
-- `network tls check` takes `host:port` and an `https://` URL as well as a host name. A port there that differs from `--port` is a usage error.
-- `network domain list --timeout` (30 seconds unless given), like the other network commands.
 
 ## v1.1.1 - 2026-12-26
 

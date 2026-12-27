@@ -904,3 +904,18 @@ func TestTextNits(t *testing.T) {
 		t.Errorf("qr create: error %v, want WRITE_FAILED naming %s once", e, dest)
 	}
 }
+
+// `file hash` escapes a control character in a name, so its text line does
+// not match that file in `file check`; its help says so and names the way
+// out.
+func TestFileHashHelpNamesEscapedNames(t *testing.T) {
+	leaf, _, err := newRoot().Find([]string{"file", "hash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`a\x01b`, "-o json"} {
+		if !strings.Contains(leaf.Long, want) {
+			t.Errorf("file hash help lacks %q:\n%s", want, leaf.Long)
+		}
+	}
+}
