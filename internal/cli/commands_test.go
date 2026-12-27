@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -880,5 +881,26 @@ func TestImageMergeFolderAndGlob(t *testing.T) {
 	code, env := runFailure(t, []string{"image", "merge", filepath.Join(dir, "*.jpg"), "--to", filepath.Join(dir, "none.pdf"), "-o", "json"})
 	if e, _ := env["error"].(map[string]any); code != out.ExitNotFound || e["code"] != "INPUT_NOT_FOUND" {
 		t.Errorf("glob with no match: exit %d, error %v", code, e)
+	}
+}
+
+// Text nits: one page is "1 page", and a failed write names its file once.
+func TestTextNits(t *testing.T) {
+	txt := infoOut{Files: []pdfx.Info{{File: "a.pdf", Version: "1.7", Pages: 1}}, Results: []inputResult{{Input: "a.pdf", OK: true}}}.Text()
+	if !strings.Contains(txt, ", 1 page,") {
+		t.Errorf("pdf show text %q, want \"1 page\"", txt)
+	}
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a read-only folder needs a Unix user that is not root")
+	}
+	ro := filepath.Join(t.TempDir(), "ro")
+	if err := os.Mkdir(ro, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(ro, "q.png")
+	_, env := runFailure(t, []string{"image", "qr", "create", "hi", "--to", dest, "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	if msg, _ := e["message"].(string); e["code"] != "WRITE_FAILED" || strings.Count(msg, dest) != 1 {
+		t.Errorf("qr create: error %v, want WRITE_FAILED naming %s once", e, dest)
 	}
 }
