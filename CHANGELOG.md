@@ -10,6 +10,10 @@ All notable changes to Toolips are listed here.
 - `network domain list`: `data.entries` is `[]` when no certificate is logged (it was `null`). A server error of the log (5xx) is `HOST_UNREACHABLE`, exit 4 (it was `HTTP_DENIED`, exit 5); a 4xx stays `HTTP_DENIED`. A failure is printed once, as the error, without a `FAIL` line before it.
 - A flag value out of its range is `USAGE` (exit 2) instead of being changed without a word: `document pdf split --span` below 1 (was 1), `image compress --quality` outside 1 to 100 (0 was 85, above 100 was 100), and `--to` together with `--to-dir` on the image commands (`--to-dir` was dropped).
 
+### Fixed
+
+- `image merge` takes a folder and a quoted glob like the other image commands (a folder was `READ_FAILED`).
+
 ### Added
 
 - `network tls check` takes `host:port` and an `https://` URL as well as a host name. A port there that differs from `--port` is a usage error.

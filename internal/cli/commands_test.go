@@ -840,3 +840,45 @@ func TestFlagValuesOutOfRange(t *testing.T) {
 		}
 	}
 }
+
+// `image merge` takes a folder and a quoted glob like the other image
+// commands, in name order, and keeps a file named twice twice.
+func TestImageMergeFolderAndGlob(t *testing.T) {
+	dir := t.TempDir()
+	imgs := filepath.Join(dir, "imgs")
+	if err := os.Mkdir(imgs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"b.png", "a.png"} {
+		writePNG(t, filepath.Join(imgs, n), 8, 8)
+	}
+	_ = os.WriteFile(filepath.Join(imgs, "notes.txt"), []byte("x"), 0o644)
+	a := filepath.Join(imgs, "a.png")
+	for name, c := range map[string]struct {
+		args  []string
+		pages float64
+	}{
+		"folder": {[]string{imgs}, 2},
+		"glob":   {[]string{filepath.Join(imgs, "*.png")}, 2},
+		"twice":  {[]string{a, a, imgs}, 4},
+	} {
+		pdf := filepath.Join(dir, name+".pdf")
+		if code, env := runFailure(t, append([]string{"image", "merge", "--to", pdf, "-o", "json"}, c.args...)); code != 0 {
+			t.Fatalf("%s: exit %d, %v", name, code, env)
+		}
+		_, env := runFailure(t, []string{"document", "pdf", "show", pdf, "-o", "json"})
+		data, _ := env["data"].(map[string]any)
+		files, _ := data["files"].([]any)
+		var pages any
+		if len(files) == 1 {
+			pages = files[0].(map[string]any)["pages"]
+		}
+		if pages != c.pages {
+			t.Errorf("%s: %v pages, want %v", name, pages, c.pages)
+		}
+	}
+	code, env := runFailure(t, []string{"image", "merge", filepath.Join(dir, "*.jpg"), "--to", filepath.Join(dir, "none.pdf"), "-o", "json"})
+	if e, _ := env["error"].(map[string]any); code != out.ExitNotFound || e["code"] != "INPUT_NOT_FOUND" {
+		t.Errorf("glob with no match: exit %d, error %v", code, e)
+	}
+}

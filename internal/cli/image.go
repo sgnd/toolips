@@ -573,16 +573,34 @@ Each result names what was removed in its note, such as "removed exif, xmp"
 	return cmd
 }
 
+// mergeInputs expands the folders and globs of image merge, each argument on
+// its own so that a file named twice stays twice, and stops at the first
+// input that cannot be used: merge writes one PDF from all of them.
+func mergeInputs(args []string) ([]string, error) {
+	var files []string
+	for _, arg := range args {
+		for _, in := range expandInputs([]string{arg}, isImagePath, "images", "pass image files (jpg, png, gif, webp, bmp, tiff), a folder, or a glob") {
+			if in.err != nil {
+				return nil, in.err
+			}
+			files = append(files, in.path)
+		}
+	}
+	return files, nil
+}
+
 // fromImage builds the PDF of image merge; tests replace it.
 var fromImage = pdfx.FromImage
 
 func imageMerge() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Put the images into one PDF, one image on each page, in the order given.
-To split a PDF again, use "toolips document pdf split".`,
+A folder or a quoted glob gives its images in name order; a file named twice
+is put in twice. To split a PDF again, use "toolips document pdf split".`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			args, err := mergeInputs(args)
+			if err != nil {
 				return err
 			}
 			outPath, _ := outTarget(cmd)
