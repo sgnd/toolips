@@ -11,6 +11,7 @@ All notable changes to Toolips are listed here.
 
 ### Added
 
+- `network tls check` takes `host:port` and an `https://` URL as well as a host name. A port there that differs from `--port` is a usage error.
 - `network domain list --timeout` (30 seconds unless given), like the other network commands.
 
 ## v1.1.1 - 2026-12-26

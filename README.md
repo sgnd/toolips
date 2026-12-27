@@ -120,7 +120,7 @@ use [AGENTS.md](AGENTS.md).
 | `image strip` | Remove EXIF, GPS and other metadata from JPG and PNG, without re-encoding; a JPG keeps only its first picture (a second one stored after it, such as the video of a motion photo, is left out) |
 | `image merge` | Put images into one PDF |
 | `image qr create` | A QR code PNG from a text or URL (pure Go; `--level`, `--scale`; image at most 8192 pixels a side) |
-| `network tls check` | Expiry, chain, protocol |
+| `network tls check` | Expiry, chain, protocol; the host may be `host:port` or an `https://` URL |
 | `network http show` | Status, redirects and response headers of a URL (follows up to 4 redirects, also to other hosts; reads at most 64 KiB of headers and shows at most 100 values of up to 2048 bytes each, with names of up to 256 bytes; a user name and password in the URL are not shown) |
 | `network domain list` | Certificate transparency (crt.sh) |
 | `network dns show` | A, AAAA, MX, SPF and DMARC records |

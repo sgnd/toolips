@@ -790,3 +790,29 @@ func TestDomainListEmptyServerErrorTimeout(t *testing.T) {
 		t.Errorf("failed text %q, want none: the error is printed once, as the error", s)
 	}
 }
+
+// `network tls check` takes a host, host:port or a URL; a port in the host
+// that disagrees with --port is a usage error.
+func TestTLSCheckHostForms(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	for _, arg := range []string{addr, "https://" + addr, "https://" + addr + "/path?q=1"} {
+		code, env := runFailure(t, []string{"network", "tls", "check", arg, "--timeout", "5s", "-o", "json"})
+		e, _ := env["error"].(map[string]any)
+		data, _ := env["data"].(map[string]any)
+		// The test server's certificate is not trusted: reaching it gives
+		// TLS_FAILED, so the host and port were read right.
+		if code != out.ExitUnreachable || e["code"] != "TLS_FAILED" || data["host"] != "127.0.0.1" {
+			t.Errorf("%s: exit %d, error %v, data %v", arg, code, e, data)
+		}
+	}
+	for _, args := range [][]string{
+		{"network", "tls", "check", addr, "--port", "1"},
+		{"network", "tls", "check", "ftp://example.com"},
+	} {
+		if code, env := runFailure(t, append(args, "-o", "json")); code != out.ExitInvalid {
+			t.Errorf("%v: exit %d, %v", args, code, env)
+		}
+	}
+}

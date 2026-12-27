@@ -2,7 +2,9 @@ package cli
 
 import (
 	"errors"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -16,13 +18,19 @@ func tlsCheck() *cobra.Command {
 	var port string
 	var timeout time.Duration
 	cmd := &cobra.Command{
-		Long: "Check a host's TLS certificate: expiry, chain and protocol. It connects to the host you name.",
+		Long: `Check a host's TLS certificate: expiry, chain and protocol. It connects to the host you name.
+The host may be a name, host:port or an https:// URL; a port there wins over
+the default of --port.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireName(args[0], "host"); err != nil {
+			host, p, err := tlsTarget(args[0], port, cmd.Flags().Changed("port"))
+			if err != nil {
 				return err
 			}
-			res := secx.CheckTLS(args[0], port, timeout)
+			if err := requireName(host, "host"); err != nil {
+				return err
+			}
+			res := secx.CheckTLS(host, p, timeout)
 			if !res.OK {
 				code := out.CodeTLSFailed
 				if res.Dial {
@@ -36,6 +44,29 @@ func tlsCheck() *cobra.Command {
 	cmd.Flags().StringVar(&port, "port", "443", "TCP port")
 	addTimeout(cmd, &timeout)
 	return cmd
+}
+
+// tlsTarget reads the host of `tls check`: a name, host:port, or an https
+// URL, whose port wins over the default of --port. A port in the host that
+// differs from a --port given is a usage error.
+func tlsTarget(arg, port string, portSet bool) (string, string, error) {
+	host, p := arg, ""
+	if strings.Contains(arg, "://") {
+		u, err := url.Parse(arg)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+			return "", "", out.Usage("%s is not an https URL", arg).WithHint("give a host name, host:port or an https:// URL")
+		}
+		host, p = u.Hostname(), u.Port()
+	} else if h, pp, err := net.SplitHostPort(arg); err == nil {
+		host, p = h, pp
+	}
+	switch {
+	case p == "":
+		return host, port, nil
+	case portSet && p != port:
+		return "", "", out.Usage("%s names port %s, --port names %s", arg, p, port).WithHint("give the port once")
+	}
+	return host, p, nil
 }
 
 func httpShow() *cobra.Command {
