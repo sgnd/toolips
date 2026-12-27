@@ -131,16 +131,23 @@ publishes it.
    that line, so nobody who can replace release files can send users back
    to an older release. The signing step refuses a tag that is not on that
    line, and publishes nothing.
-2. Merge it, check the merge commit, then tag it and push the tag at once.
-   The check refuses a tag whose three lines above do not name it, so a tag
-   that the signing step would refuse is never pushed. A pushed tag is never
-   moved or reused: Go's module proxy keeps it.
+2. Merge it, then tag the merge commit with the kit's `release.sh`
+   ([2ndBrain](https://github.com/sgnd/2ndBrain), `starter/tools/release.sh`):
 
    ```bash
-   sh scripts/pre-tag-check.sh vX.Y.Z
-   git tag -a vX.Y.Z -m vX.Y.Z <merge commit>
-   git push origin vX.Y.Z
+   # the notes are the version's CHANGELOG section plus a Rollback line, which
+   # release.sh requires; the release workflow writes the published entry
+   sh release.sh vX.Y.Z notes.md
    ```
+
+   It tags only the head of main, only when CI on that commit is green, the
+   merged pull request has a ready review with its walk, no open high,
+   critical or unknown-severity dependency alert ships and the alerts can be
+   read, and `scripts/pre-tag-check.sh vX.Y.Z`
+   passes (it refuses a tag whose three lines above do not name it). Never
+   push a tag by hand: the release tag ruleset lets an admin through, so
+   these checks are the only gate. A pushed tag is never moved or reused:
+   Go's module proxy keeps it.
 
    Between the merge and the published release, the `install.sh` on main
    refuses the release before it and tells the user to run the line again
