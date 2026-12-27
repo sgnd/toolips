@@ -152,6 +152,10 @@ publishes it.
    Between the merge and the published release, the `install.sh` on main
    refuses the release before it and tells the user to run the line again
    soon, so keep that gap short.
+3. After the release, the [verify-release workflow](.github/workflows/verify-release.yml)
+   (it starts when the release workflow ends green, or by hand with the tag)
+   must end green: it checks the signature, sums and provenance of the
+   downloads and installs the release on Linux, macOS and Windows.
 
 ## The Scoop manifest
 

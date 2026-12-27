@@ -1,0 +1,195 @@
+name: verify-release
+
+# Checks a PUBLISHED release the way a person gets it, on clean runners:
+# the files of the release against the signed checksums.txt (as install.sh
+# checks them) and their build provenance against release.yml; then, on
+# Ubuntu, macOS and Windows, that platform's download checked again,
+# Toolips installed the way the README says (install.sh from main into a
+# fresh folder; Scoop on Windows) and `toolips version` compared with the
+# tag.
+#
+# It runs when the Release workflow ends green. It listens for that run and
+# not for the release itself: release.yml publishes with GITHUB_TOKEN, and
+# an event made with that token starts no other workflow. By hand: Actions,
+# verify-release, with the tag, such as v1.2.0.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The published release to check, such as v1.2.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# one run per tag; a second run for the same tag waits
+concurrency:
+  group: verify-release-${{ inputs.tag || github.event.workflow_run.head_branch }}
+
+env:
+  # a Release run is started by a tag push, so its head_branch is the tag
+  TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+  SIGNER: sgnd/toolips/.github/workflows/release.yml
+
+jobs:
+  files:
+    name: Signature, sums and provenance
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # the tag goes into shell programs below, so nothing but vX.Y.Z goes on
+      - name: Check the tag
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must be vX.Y.Z"; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.TAG }}
+      - name: Download every file of the release
+        run: |
+          gh release download "$TAG" --dir dist
+          ls -l dist
+      # the key on the KEYS line of install.sh at that tag
+      - name: Check the signature of checksums.txt
+        working-directory: dist
+        run: |
+          key=$(sed -n 's/^KEYS="\([A-Za-z0-9+/]\{43\}=\).*"$/\1/p' ../install.sh)
+          [ -n "$key" ] || { echo "::error::no key on the KEYS line of install.sh"; exit 1; }
+          printf '%s\n' '-----BEGIN PUBLIC KEY-----' "MCowBQYDK2VwAyEA$key" '-----END PUBLIC KEY-----' >"$RUNNER_TEMP/toolips.pub"
+          head -n 1 checksums.txt.sig | openssl base64 -d -A >"$RUNNER_TEMP/sig.bin"
+          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/toolips.pub" -rawin -in checksums.txt -sigfile "$RUNNER_TEMP/sig.bin"
+      - name: Check that checksums.txt names the tag
+        working-directory: dist
+        run: |
+          read -r word version _ <checksums.txt
+          [ "$word $version" = "toolips-release $TAG" ] || { echo "::error::checksums.txt names $word $version, not $TAG"; exit 1; }
+      - name: Check every archive against checksums.txt
+        working-directory: dist
+        run: |
+          tail -n +2 checksums.txt | grep -v ' install.sh$' | sha256sum -c --strict
+          sha256sum ../install.sh | awk '{ print $1 }' | grep -qx "$(awk '$2 == "install.sh" { print $1 }' checksums.txt)"
+          # every archive has its line, and no line is extra
+          [ "$(printf '%s\n' *.tar.gz *.zip | sort)" = "$(tail -n +2 checksums.txt | awk '$2 != "install.sh" { print $2 }' | sort)" ]
+      - name: Check the build provenance of every archive
+        working-directory: dist
+        run: |
+          for f in *.tar.gz *.zip; do
+            gh attestation verify "$f" --repo "$GH_REPO" --signer-workflow "$SIGNER"
+          done
+      - name: A changed copy of an archive fails both checks
+        run: |
+          mkdir tampered
+          cp dist/toolips_linux_amd64.tar.gz dist/checksums.txt tampered/
+          cd tampered
+          printf 'x' >>toolips_linux_amd64.tar.gz
+          if grep ' toolips_linux_amd64.tar.gz$' checksums.txt | sha256sum -c --strict; then echo "::error::the sum check passed a changed file"; exit 1; fi
+          if gh attestation verify toolips_linux_amd64.tar.gz --repo "$GH_REPO" --signer-workflow "$SIGNER"; then echo "::error::the attestation passed a changed file"; exit 1; fi
+          echo "ok: both checks refused the changed file"
+
+  unix:
+    name: install.sh on ${{ matrix.os }}
+    needs: files
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      attestations: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check this platform's download
+        run: |
+          os=$(uname -s | tr '[:upper:]' '[:lower:]')
+          case "$(uname -m)" in x86_64) arch=amd64 ;; arm64 | aarch64) arch=arm64 ;; *) echo "::error::unknown machine $(uname -m)"; exit 1 ;; esac
+          f="toolips_${os}_${arch}.tar.gz"
+          mkdir dl && cd dl
+          gh release download "$TAG" --pattern "$f" --pattern checksums.txt
+          grep " $f\$" checksums.txt | shasum -a 256 -c
+          gh attestation verify "$f" --repo "$GH_REPO" --signer-workflow "$SIGNER"
+      # the README's line, from main, into a fresh folder
+      - name: Install
+        run: |
+          bin="$RUNNER_TEMP/fresh-bin"
+          mkdir "$bin"
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/sgnd/toolips/main/install.sh |
+            TOOLIPS_INSTALL_DIR="$bin" TOOLIPS_VERSION="$TAG" sh
+          echo "$bin" >>"$GITHUB_PATH"
+      - name: The installed version is the tag
+        run: |
+          [ "$(command -v toolips)" = "$RUNNER_TEMP/fresh-bin/toolips" ] || { echo "::error::toolips on PATH is $(command -v toolips)"; exit 1; }
+          got=$(toolips version -o json | jq -r .data.version)
+          [ "v${got#v}" = "$TAG" ] || { echo "::error::install.sh installed $got, not $TAG"; exit 1; }
+          echo "ok: install.sh installed $got"
+
+  windows:
+    name: scoop on windows-latest
+    needs: files
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check this platform's download
+        run: |
+          $f = 'toolips_windows_amd64.zip'
+          New-Item -ItemType Directory dl | Out-Null
+          Set-Location dl
+          gh release download $env:TAG --pattern $f --pattern checksums.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $want = (Select-String -Path checksums.txt -Pattern " $f$").Line.Split(' ')[0]
+          $got = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
+          if ($got -ne $want) { Write-Output "::error::$f does not match checksums.txt"; exit 1 }
+          gh attestation verify $f --repo $env:GH_REPO --signer-workflow $env:SIGNER
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      # release.yml writes the manifest after it publishes; wait until the
+      # bucket names this tag (ten minutes at most)
+      - name: Wait for the Scoop manifest
+        run: |
+          $want = $env:TAG.TrimStart('v')
+          for ($i = 0; $i -lt 20; $i++) {
+            $m = Invoke-RestMethod -Uri https://raw.githubusercontent.com/sgnd/scoop-bucket/main/bucket/toolips.json
+            if ($m.version -eq $want) { Write-Output "ok: the manifest is $want"; exit 0 }
+            Start-Sleep -Seconds 30
+          }
+          Write-Output "::error::the Scoop manifest is $($m.version), not $want; see CONTRIBUTING.md, `"The Scoop manifest`""
+          exit 1
+      # Scoop is not on the runner; its own installer, from its own site
+      - name: Install Scoop
+        run: |
+          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile "$env:RUNNER_TEMP\install-scoop.ps1"
+          & "$env:RUNNER_TEMP\install-scoop.ps1" -RunAsAdmin
+          Join-Path $env:USERPROFILE 'scoop\shims' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      # the README's lines
+      - name: Install
+        run: |
+          scoop bucket add sgnd https://github.com/sgnd/scoop-bucket
+          scoop install sgnd/toolips
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: The installed version is the tag
+        run: |
+          $got = (toolips version -o json | ConvertFrom-Json).data.version
+          if ('v' + $got.TrimStart('v') -ne $env:TAG) { Write-Output "::error::scoop installed $got, not $env:TAG"; exit 1 }
+          Write-Output "ok: scoop installed $got"
