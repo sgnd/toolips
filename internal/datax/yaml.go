@@ -321,3 +321,36 @@ func numberTag(text string) string {
 	}
 	return "!!float"
 }
+
+// CheckYAML says whether b is one valid YAML document within the limits
+// of ParseYAML.
+func CheckYAML(b []byte) error {
+	_, err := ParseYAML(b)
+	return err
+}
+
+// FormatYAMLText writes one YAML document again with indent spaces per
+// level. Comments, anchors, aliases, tags and the order of keys are kept;
+// the document must first pass ParseYAML's checks.
+func FormatYAMLText(b []byte, indent int) ([]byte, error) {
+	if _, err := ParseYAML(b); err != nil {
+		return nil, err
+	}
+	var doc yaml.Node
+	if err := yaml.NewDecoder(bytes.NewReader(b)).Decode(&doc); err != nil {
+		if errors.Is(err, io.EOF) {
+			return []byte{}, nil
+		}
+		return nil, yamlError(err)
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(indent)
+	if err := enc.Encode(&doc); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrUnsupported, err)
+	}
+	if err := enc.Close(); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrUnsupported, err)
+	}
+	return buf.Bytes(), nil
+}

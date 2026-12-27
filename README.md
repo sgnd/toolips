@@ -133,7 +133,21 @@ use [AGENTS.md](AGENTS.md).
 | `data json format` | Pretty-print JSON (`--indent` 1 to 8, default 2), or `--minify` it to one line; `--sort-keys` sorts the keys of every object. Keys keep their order and numbers their digits (experimental) |
 | `data json check` | Check that the input is one valid JSON value; a mistake is `JSON_INVALID` with its line and column (experimental) |
 | `data json convert` | JSON to YAML or CSV: the target is the extension of `--to` or `--format`. No number is rounded. CSV takes a list of objects (a header of every key) or of lists; `--delimiter`, `--no-header` (experimental) |
+| `data json show` | The shape of JSON: the top value, its depth, the keys of a top object and how many values of each kind (experimental) |
+| `data json query` | Select values with a JSONPath query (RFC 9535), such as `'$.items[*].name'`; each match with its path, keys in order and numbers as written (experimental) |
+| `data json compare` | The values added, removed or changed between two JSON files, by path; key order does not count, `1.0` equals `1` (experimental) |
+| `data json create` | Sample JSON that fits a JSON Schema (type, properties, items, enum, ranges, formats such as email and uuid); `--count`, `--seed` to make the same data again (experimental) |
+| `data yaml format` | Write YAML again with even indentation (`--indent` 2 to 8); comments, anchors and key order stay (experimental) |
+| `data yaml check` | Check that the input is one valid YAML document; a mistake is `YAML_INVALID` with its line (experimental) |
 | `data yaml convert` | YAML to JSON or CSV. Anchors and merge keys are expanded within a limit: a "billion laughs" file is `DATA_TOO_COMPLEX` (experimental) |
+| `data yaml compare` | The values added, removed or changed between two YAML files, as `data json compare` (experimental) |
+| `data xml format` | Indent XML (`--indent` 1 to 8) or `--minify` it. No DTD is read: a DOCTYPE that declares an entity is `DATA_UNSUPPORTED` (experimental) |
+| `data xml check` | Check that the input is one well-formed XML document; a mistake is `XML_INVALID` with its line (experimental) |
+| `data xml convert` | XML to JSON or YAML: attributes as `@name`, text as `#text`, a repeated element as a list (experimental) |
+| `data xml query` | Select with XPath 1.0, such as `'//item/@name'` or `'count(//entry)'` (experimental) |
+| `data toml format` | Write TOML again in one layout, keys sorted; comments are not kept (experimental) |
+| `data toml check` | Check that the input is valid TOML; a mistake is `TOML_INVALID` with its line and column (experimental) |
+| `data toml convert` | TOML to JSON or YAML; dates and times become their text (experimental) |
 | `data csv convert` | CSV to JSON or YAML, one object per row keyed by the header (or one list per row with `--no-header`); cells stay text. Every `data` command reads FILE or stdin, at most 16 MiB and 512 levels deep (experimental) |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files, or their HMAC with `--key-file` |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
@@ -160,7 +174,7 @@ code has one exit code:
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED`, `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |
@@ -217,6 +231,10 @@ experimental in v1.0.0. Experimental in v1.1.1: `text
 encode`, `decode` and `hash`, `security secret create` and `uuid create`,
 `file hash --key-file`, and the `data` commands (`data json format`,
 `check` and `convert`, `data yaml convert`, `data csv convert`).
+Experimental in the next release: `data json show`, `query`, `compare` and
+`create`, `data yaml format`, `check` and `compare`, `data xml format`,
+`check`, `convert` and `query`, and `data toml format`, `check` and
+`convert`.
 
 ## Size and memory
 
@@ -289,6 +307,10 @@ Want to build Toolips into a closed-source product, or does your company
 not allow AGPL software? A [commercial license](COMMERCIAL_LICENSE.md) is
 available. Contributors sign a short
 [Contributor License Agreement](CLA.md) once.
+
+The Go modules built into Toolips keep their own licences (MIT, BSD-3-Clause
+and Apache-2.0): [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has each
+text, and every release archive holds a copy.
 
 Contact: hi@efolusi.com. See also
 [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).

@@ -58,7 +58,7 @@ dist: ## Build release archives + checksums into ./dist
 	  exe=toolips; [ $$os = windows ] && exe=toolips.exe; \
 	  mkdir -p dist/$$name && \
 	  echo "  $$name" && GOOS=$$os GOARCH=$$arch $(GOBUILD) -o dist/$$name/$$exe ./cmd/toolips && \
-	  cp LICENSE README.md dist/$$name/ && \
+	  cp LICENSE README.md THIRD_PARTY_NOTICES.md dist/$$name/ && \
 	  if [ $$os = windows ]; then (cd dist/$$name && zip -qX ../$$name.zip *); \
 	  else tar -czf dist/$$name.tar.gz -C dist/$$name .; fi && \
 	  rm -rf dist/$$name || exit 1; \
