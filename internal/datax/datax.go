@@ -23,7 +23,16 @@ var (
 	// ErrUnsupported: the data holds a value the target cannot hold, or
 	// has a shape the target does not take.
 	ErrUnsupported = errors.New("the data cannot be written in this format")
+	// ErrUnreadable: the input holds a part the reader does not take, such
+	// as an XML entity declaration. errors.Is takes it for ErrUnsupported
+	// too, so it has the same error code; its message names the reading.
+	ErrUnreadable error = unreadable{}
 )
+
+type unreadable struct{}
+
+func (unreadable) Error() string        { return "the input cannot be read" }
+func (unreadable) Is(target error) bool { return target == ErrUnsupported }
 
 // SyntaxError is input that is not valid in its format. Line and Column
 // start at 1; 0 means not known.

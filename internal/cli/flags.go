@@ -42,6 +42,11 @@ var flagDict = map[string]flagDef{
 	"sort-keys":     {"bool", "sort the keys of every JSON object"},
 	"delimiter":     {"string", "the character between CSV fields: one character, or tab"},
 	"no-header":     {"bool", "the CSV has no header row: rows are lists, not objects"},
+	"replace":       {"string", "a regular expression (RE2) whose matches are replaced"},
+	"with":          {"string", "the text that replaces each match"},
+	"limit":         {"int", "the most items to show; 0 is no limit"},
+	"zone":          {"stringArray", "a time zone: an IANA name such as Asia/Jakarta, UTC, local or an offset such as +07:00"},
+	"in":            {"string", "the time zone a time without an offset is read in"},
 }
 
 func addTo(cmd *cobra.Command)    { cmd.Flags().String("to", "", flagDict["to"].usage) }

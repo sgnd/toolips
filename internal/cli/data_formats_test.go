@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -180,5 +181,60 @@ func TestDataFormatsErrorCodes(t *testing.T) {
 		if e["code"] != c.code || code != exitOf(c.code) || !strings.Contains(e["message"].(string), c.line) {
 			t.Errorf("%v: exit %d, %v; want %s with %q", c.args[:3], code, e, c.code, c.line)
 		}
+	}
+}
+
+// The help of the XML and TOML conversions names only the targets they
+// write: JSON and YAML, not CSV (sgnd/toolips#128).
+func TestTreeConvertHelpNamesNoCSV(t *testing.T) {
+	for _, kind := range []string{"xml", "toml"} {
+		cmd, _, err := newRoot().Find([]string{"data", kind, "convert"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := cmd.Long; strings.Contains(s, ".csv") || !strings.Contains(s, "(.json, .yaml or .yml)") {
+			t.Errorf("data %s convert --help:\n%s", kind, s)
+		}
+	}
+}
+
+// An XML entity declaration is refused because the input cannot be read;
+// the message says so, not that it cannot be written (sgnd/toolips#128).
+func TestXMLEntityMessageNamesReading(t *testing.T) {
+	x := writeText(t, "e.xml", `<!DOCTYPE r [<!ENTITY x "y">]><r>&x;</r>`)
+	for _, verb := range []string{"check", "format", "convert", "query"} {
+		args := []string{"data", "xml", verb, x}
+		switch verb {
+		case "convert":
+			args = append(args, "--format", "json")
+		case "query":
+			args = []string{"data", "xml", "query", "//r", x}
+		}
+		code, env := runFailure(t, append(args, "-o", "json"))
+		e := errOf(env)
+		msg, _ := e["message"].(string)
+		if code != 2 || e["code"] != "DATA_UNSUPPORTED" || !strings.Contains(msg, "the input cannot be read") || strings.Contains(msg, "written") {
+			t.Errorf("data xml %s: exit %d, %v", verb, code, e)
+		}
+	}
+}
+
+// --timeout stops a JSONPath or XPath query that runs longer, with
+// QUERY_TIMEOUT (exit 7); without it a query has no limit
+// (sgnd/toolips#128).
+func TestQueryTimeout(t *testing.T) {
+	items := make([]string, 20000)
+	for i := range items {
+		items[i] = `{"n":` + strconv.Itoa(i) + `}`
+	}
+	j := writeText(t, "big.json", "["+strings.Join(items, ",")+"]")
+	x := writeText(t, "big.xml", "<r>"+strings.Repeat("<a/>", 3000)+"</r>")
+	wantCode(t, []string{"data", "json", "query", "$[?@.n > 10]", j, "--timeout", "1ns"}, "QUERY_TIMEOUT")
+	wantCode(t, []string{"data", "xml", "query", "//a[count(//a) > 0]", x, "--timeout", "1ns"}, "QUERY_TIMEOUT")
+	if code, env := runFailure(t, []string{"data", "json", "query", "$[0].n", j, "--timeout", "1m", "-o", "json"}); code != 0 || dataOf(env)["match_count"] != float64(1) {
+		t.Errorf("a query inside its time: exit %d, %v", code, env)
+	}
+	if code, env := runFailure(t, []string{"data", "xml", "query", "count(//a)", x, "-o", "json"}); code != 0 {
+		t.Errorf("no --timeout: exit %d, %v", code, env)
 	}
 }

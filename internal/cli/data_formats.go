@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -160,7 +161,8 @@ func queryError(err error, format string) error {
 }
 
 func dataJSONQuery() *cobra.Command {
-	return &cobra.Command{
+	var timeout time.Duration
+	cmd := &cobra.Command{
 		Long: `Select values from JSON with a JSONPath query (RFC 9535), such as
 $.items[*].name or $..price or $.items[?@.price < 10].
 
@@ -168,6 +170,8 @@ Each match is printed as JSON on its own line; -o json gives data.matches,
 each with its normalized path ($['items'][0]['name']) and value. Keys keep
 their order and numbers keep their digits. No match is not an error:
 match_count is 0. A query that cannot be read is USAGE (exit 2).
+
+` + queryTimeoutHelp + `
 
 ` + dataInputHelp,
 		Example: `  toolips data json query '$.items[*].name' a.json
@@ -178,7 +182,10 @@ match_count is 0. A query that cannot be read is USAGE (exit 2).
 			if err != nil {
 				return err
 			}
-			found, err := datax.QueryJSON(v, args[0])
+			var found []datax.Match
+			if terr := runWithTimeout(timeout, func() { found, err = datax.QueryJSON(v, args[0]) }); terr != nil {
+				return terr
+			}
 			if err != nil {
 				return queryError(err, "json")
 			}
@@ -189,10 +196,13 @@ match_count is 0. A query that cannot be read is USAGE (exit 2).
 			return done(cmd, d)
 		},
 	}
+	addQueryTimeout(cmd, &timeout)
+	return cmd
 }
 
 func dataXMLQuery() *cobra.Command {
-	return &cobra.Command{
+	var timeout time.Duration
+	cmd := &cobra.Command{
 		Long: `Select from XML with an XPath 1.0 expression, such as //item/@name or
 /feed/entry[1]/title or count(//item).
 
@@ -201,6 +211,8 @@ expression that gives a number, a text or true/false is one match. Each
 match is printed on its own line; -o json gives data.matches. No match is
 not an error: match_count is 0. An expression that cannot be read is USAGE
 (exit 2).
+
+` + queryTimeoutHelp + `
 
 ` + dataInputHelp + `
 
@@ -213,7 +225,10 @@ not an error: match_count is 0. An expression that cannot be read is USAGE
 			if err != nil {
 				return err
 			}
-			found, err := datax.QueryXML(b, args[0])
+			var found []string
+			if terr := runWithTimeout(timeout, func() { found, err = datax.QueryXML(b, args[0]) }); terr != nil {
+				return terr
+			}
 			if err != nil {
 				return queryError(err, "xml")
 			}
@@ -223,6 +238,38 @@ not an error: match_count is 0. An expression that cannot be read is USAGE
 			}
 			return done(cmd, d)
 		},
+	}
+	addQueryTimeout(cmd, &timeout)
+	return cmd
+}
+
+const queryTimeoutHelp = `--timeout stops a query that runs longer, such as a filter over a large
+file, with QUERY_TIMEOUT (exit 7); without it a query has no time limit.`
+
+func addQueryTimeout(cmd *cobra.Command, p *time.Duration) {
+	cmd.Flags().DurationVar(p, "timeout", 0, flagDict["timeout"].usage+"; 0 (the default) is no limit")
+}
+
+// runWithTimeout runs f, and stops waiting for it after d (0 is no limit)
+// with QUERY_TIMEOUT. The query packages take no context, so f goes on
+// until the command exits, which it does at once with the error.
+func runWithTimeout(d time.Duration, f func()) error {
+	if d <= 0 {
+		f()
+		return nil
+	}
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		f()
+	}()
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-finished:
+		return nil
+	case <-timer.C:
+		return out.E(out.CodeQueryTimeout, "make the query simpler, or raise --timeout", "the query ran longer than %s", d)
 	}
 }
 
@@ -570,7 +617,7 @@ left out. Names keep their prefix as written (atom:link).
 
 ` + xmlSafetyHelp + `
 
-` + convertTargetHelp + ` JSON is written with 2 spaces per
+` + treeTargetHelp + ` JSON is written with 2 spaces per
 level, or on one line with --minify.`,
 		Example: `  toolips data xml convert feed.xml --format json
   toolips data xml convert pom.xml --to pom.yaml`,
@@ -595,7 +642,7 @@ back as the same float: 1.10 becomes 1.1.
 
 ` + dataInputHelp + `
 
-` + convertTargetHelp + ` JSON is written with 2 spaces per
+` + treeTargetHelp + ` JSON is written with 2 spaces per
 level, or on one line with --minify.`,
 		Example: `  toolips data toml convert pyproject.toml --format json
   toolips data toml convert config.toml --to config.yaml`,

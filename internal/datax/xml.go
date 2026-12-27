@@ -125,7 +125,7 @@ func parseXML(b []byte) ([]*xmlNode, error) {
 			add(&xmlNode{kind: xmlProcInst, target: t.Target, text: string(t.Inst)})
 		case xml.Directive:
 			if xmlEntityDecl.Match(t) {
-				return nil, fmt.Errorf("%w: the DOCTYPE declares an entity or attribute default; toolips reads no DTD", ErrUnsupported)
+				return nil, fmt.Errorf("%w: the DOCTYPE declares an entity or attribute default; toolips reads no DTD", ErrUnreadable)
 			}
 			add(&xmlNode{kind: xmlDirective, text: string(t)})
 		}

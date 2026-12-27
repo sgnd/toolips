@@ -1,6 +1,6 @@
 ---
 name: toolips
-description: Merge, split, compress, rotate, watermark and number PDFs, list, move, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save the pictures inside them; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, show the status, redirects and response headers of a URL, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC); show a JWT without sending it anywhere; make random secrets and UUIDs (v4, v7); encode and decode base64, base32, hex, URL and HTML text; hash text or files, with HMAC; checksum files or compare them with a checksums.txt, all locally through the Toolips CLI. Use whenever a task needs one of these, or when the user mentions Toolips, a PDF, an image file, a certificate, HTTP headers or redirects, DNS, SPF, DMARC, a checksum, an HMAC, base64, a UUID, a random token, a JWT or a QR code.
+description: Merge, split, compress, rotate, watermark and number PDFs, list, move, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save the pictures inside them; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, show the status, redirects and response headers of a URL, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC); show a JWT without sending it anywhere; make random secrets and UUIDs (v4, v7); encode and decode base64, base32, hex, URL and HTML text; search, replace, tidy, sort and split text with regular expressions; make lorem ipsum and ULIDs; convert and shift SRT and WebVTT subtitles; show and convert times across time zones, compare dates, explain cron schedules; convert numbers between bases, Roman numerals and units; hash text or files, with HMAC; checksum files or compare them with a checksums.txt, all locally through the Toolips CLI. Use whenever a task needs one of these, or when the user mentions Toolips, a PDF, an image file, a certificate, HTTP headers or redirects, DNS, SPF, DMARC, a checksum, an HMAC, base64, a UUID, a ULID, a random token, a JWT, a QR code, a regular expression, subtitles, a time zone, a Unix timestamp, a cron schedule or a unit conversion.
 ---
 
 # Toolips
@@ -136,12 +136,24 @@ command line.
 - `toolips network email check`: Check the MX, SPF and DMARC setup of a domain
 - `toolips network http show`: Show the status, redirects and headers of a URL
 - `toolips network tls check`: Check the TLS certificate of a host
+- `toolips number convert`: Write a number in other bases and as a Roman numeral
+- `toolips number unit convert`: Convert a quantity to other units
 - `toolips security jwt show`: Show the header and claims of a JWT
 - `toolips security secret create`: Make random secrets for API keys and tokens
 - `toolips security uuid create`: Make random UUIDs (version 4 or 7)
+- `toolips text create`: Make lorem ipsum text or ULIDs
 - `toolips text decode`: Decode base64, base32, hex, URL or HTML text
+- `toolips text edit`: Replace, tidy, sort or deduplicate the lines of a text
 - `toolips text encode`: Encode text or a file as base64, base32, hex, URL or HTML
 - `toolips text hash`: Print the checksum or HMAC of a text
+- `toolips text query`: Find what a regular expression matches in a text
+- `toolips text split`: Cut a long text into parts by lines, size or headings
+- `toolips time compare`: Show the difference between two times
+- `toolips time convert`: Write a time in another zone or form
+- `toolips time cron show`: Say when a cron schedule runs, and list its next runs
+- `toolips time show`: Show a time in several zones, with its Unix time
+- `toolips video subtitle convert`: Convert subtitles between SRT and WebVTT
+- `toolips video subtitle edit`: Shift or stretch the times of subtitles
 
 ## Examples
 
@@ -172,6 +184,13 @@ toolips data yaml convert config.yaml --format json
 toolips data csv convert users.csv --to users.json
 toolips security uuid create --version 7
 toolips security secret create --bytes 32
+toolips text query 'TODO|FIXME' --file main.go
+toolips text edit --file names.txt --trim --unique --sort
+toolips text split --file notes.md --headings --to-dir notes
+toolips video subtitle edit movie.srt --shift 2.5s --to movie-fixed.srt
+toolips time convert "2026-12-28 09:30" --in Asia/Jakarta --zone America/New_York
+toolips time cron show "0 9 * * mon-fri" --zone UTC
+toolips number unit convert "5 km" mi
 ```
 
 ## Reading the output
@@ -185,10 +204,10 @@ next. A mistyped command name may come with `error.suggestion`.
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED` (the run was stopped), `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
-| 7 | timeout | `HOST_TIMEOUT`: try again, or raise `--timeout` |
+| 7 | timeout | `HOST_TIMEOUT`: try again, or raise `--timeout`; `QUERY_TIMEOUT`: a `data json query` or `data xml query` ran past its `--timeout` |
 | 8 | output exists | `OUTPUT_EXISTS` |

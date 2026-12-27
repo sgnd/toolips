@@ -11,8 +11,8 @@ upload the file to a website. Toolips does the same jobs on your own
 machine, with one command that you and an AI agent (Claude Code, Codex,
 Cursor, Gemini CLI, your own bot) can both use:
 
-- **Your files stay on your machine.** `document`, `image`, `file`,
-  `data`, `security` and `text` commands never use the network. `network` commands connect to
+- **Your files stay on your machine.** `document`, `image`, `video`, `file`,
+  `data`, `security`, `text`, `time` and `number` commands never use the network. `network` commands connect to
   the host you name: `network http show` follows redirects to other hosts,
   `network dns show` and `network email check` ask your DNS resolver (or
   `--server`), and `network domain list` asks crt.sh, a public certificate
@@ -130,11 +130,23 @@ use [AGENTS.md](AGENTS.md).
 | `security uuid create` | Random UUIDs, version 4 or 7 (`--version`, `--count` up to 1000) |
 | `text encode / decode` | base64, base64url, base32, hex, URL (percent) encoding and HTML entities, for TEXT, stdin or `--file` (at most 16 MiB); bytes that are not text are written with `--to` |
 | `text hash` | SHA-256 (or SHA-512, SHA-1, MD5) of a text from an argument, stdin or `--file`, or its HMAC with `--key-file`; the key is never printed |
+| `text edit` | Change a text line by line: `--replace PATTERN --with TEXT` (a regular expression, RE2), `--trim` spaces and blank lines, `--unique`, `--sort`, applied in that order (experimental) |
+| `text query` | Find what a regular expression (RE2, linear time) matches, with the line, column and groups of each match; `--ignore-case`, `--limit` (1000 unless given) (experimental) |
+| `text split` | Cut a long text into parts by `--lines`, `--bytes`, `--tokens` (an estimate: 4 characters a token) or Markdown `--headings`; printed, or one file each with `--to-dir` (experimental) |
+| `text create` | `lorem` placeholder text (`--words`), or `ulid` IDs that sort by time (`--count` up to 1000) (experimental) |
+| `video subtitle convert` | Subtitles from SubRip (.srt) to WebVTT (.vtt) and back; plain text, no video is read and no engine is needed (experimental) |
+| `video subtitle edit` | Move subtitles in time: `--shift 2.5s`, `--stretch 25/23.976` for another frame rate; a subtitle that would end before 0 is dropped (experimental) |
+| `time show` | A time (now unless given) in several zones (`--zone`, more than once), with its offset, week, day of the year and Unix time; the zone database is built in (experimental) |
+| `time convert` | A time in other zones (`--zone`) and forms (`--format` rfc3339, rfc1123, datetime, date, unix, unix-ms); reads RFC 3339, dates, RFC 1123 and Unix times in seconds or milliseconds (experimental) |
+| `time compare` | The difference between two times in calendar units and as elapsed time, which differ across daylight saving time (experimental) |
+| `time cron show` | A cron schedule (five fields or `@daily` and the like) in words, and its next runs (`--count`, `--since`, `--zone`); a schedule that never runs is `USAGE` (experimental) |
+| `number convert` | A whole number of any size in decimal, hex, octal and binary, and as a Roman numeral (1 to 3999); reads `0x`, `0o`, `0b`, Roman numerals and `--base` 2 to 36 (experimental) |
+| `number unit convert` | A quantity such as `"5 km"` to one unit, or to every unit of its kind: length, mass, temperature, data, time, area, volume, speed, pressure, energy, power (experimental) |
 | `data json format` | Pretty-print JSON (`--indent` 1 to 8, default 2), or `--minify` it to one line; `--sort-keys` sorts the keys of every object. Keys keep their order and numbers their digits (experimental) |
 | `data json check` | Check that the input is one valid JSON value; a mistake is `JSON_INVALID` with its line and column (experimental) |
 | `data json convert` | JSON to YAML or CSV: the target is the extension of `--to` or `--format`. No number is rounded. CSV takes a list of objects (a header of every key) or of lists; `--delimiter`, `--no-header` (experimental) |
 | `data json show` | The shape of JSON: the top value, its depth, the keys of a top object and how many values of each kind (experimental) |
-| `data json query` | Select values with a JSONPath query (RFC 9535), such as `'$.items[*].name'`; each match with its path, keys in order and numbers as written (experimental) |
+| `data json query` | Select values with a JSONPath query (RFC 9535), such as `'$.items[*].name'`; each match with its path, keys in order and numbers as written; `--timeout` stops a long query with `QUERY_TIMEOUT` (experimental) |
 | `data json compare` | The values added, removed or changed between two JSON files, by path; key order does not count, `1.0` equals `1` (experimental) |
 | `data json create` | Sample JSON that fits a JSON Schema (type, properties, items, enum, ranges, formats such as email and uuid); `--count`, `--seed` to make the same data again (experimental) |
 | `data yaml format` | Write YAML again with even indentation (`--indent` 2 to 8); comments, anchors and key order stay (experimental) |
@@ -144,7 +156,7 @@ use [AGENTS.md](AGENTS.md).
 | `data xml format` | Indent XML (`--indent` 1 to 8) or `--minify` it. No DTD is read: a DOCTYPE that declares an entity is `DATA_UNSUPPORTED` (experimental) |
 | `data xml check` | Check that the input is one well-formed XML document; a mistake is `XML_INVALID` with its line (experimental) |
 | `data xml convert` | XML to JSON or YAML: attributes as `@name`, text as `#text`, a repeated element as a list (experimental) |
-| `data xml query` | Select with XPath 1.0, such as `'//item/@name'` or `'count(//entry)'` (experimental) |
+| `data xml query` | Select with XPath 1.0, such as `'//item/@name'` or `'count(//entry)'`; `--timeout` stops a long query with `QUERY_TIMEOUT` (experimental) |
 | `data toml format` | Write TOML again in one layout, keys sorted; comments are not kept (experimental) |
 | `data toml check` | Check that the input is valid TOML; a mistake is `TOML_INVALID` with its line and column (experimental) |
 | `data toml convert` | TOML to JSON or YAML; dates and times become their text (experimental) |
@@ -174,12 +186,12 @@ code has one exit code:
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED`, `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
-| 7 | timeout | `HOST_TIMEOUT` (a host or DNS server did not answer in time) |
+| 7 | timeout | `HOST_TIMEOUT` (a host or DNS server did not answer in time), `QUERY_TIMEOUT` (a query ran past its `--timeout`) |
 | 8 | output exists | `OUTPUT_EXISTS` |
 
 A mistake in the arguments or flags is `USAGE`, before any work. A file
@@ -233,8 +245,10 @@ encode`, `decode` and `hash`, `security secret create` and `uuid create`,
 `check` and `convert`, `data yaml convert`, `data csv convert`).
 Experimental in the next release: `data json show`, `query`, `compare` and
 `create`, `data yaml format`, `check` and `compare`, `data xml format`,
-`check`, `convert` and `query`, and `data toml format`, `check` and
-`convert`.
+`check`, `convert` and `query`, `data toml format`, `check` and
+`convert`, `text edit`, `query`, `split` and `create`, `video subtitle
+convert` and `edit`, `time show`, `convert`, `compare` and `cron show`,
+and `number convert` and `unit convert`.
 
 ## Size and memory
 
