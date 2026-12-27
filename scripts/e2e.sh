@@ -56,6 +56,21 @@ run() {
 	echo "ok  toolips $* -o json"
 }
 
+# runin FILE EXIT OK CODE ARGS...: as run, with FILE as standard input.
+runin() {
+	in=$1
+	shift
+	cp "$in" "$work/stdin"
+	want_exit=$1 want_ok=$2 want_code=$3
+	shift 3
+	got_exit=0
+	"$bin" "$@" -o json <"$work/stdin" >"$work/out" 2>"$work/err" || got_exit=$?
+	[ "$got_exit" = "$want_exit" ] || fail "$* -o json <$in: exit $got_exit, want $want_exit"
+	"$check" result "$want_ok" "$want_code" "$seen" <"$work/out" 2>>"$work/err" || fail "$* -o json <$in: wrong JSON"
+	count=$((count + 1))
+	echo "ok  toolips $* -o json <$in"
+}
+
 # exists FILE...: each FILE was written and is not empty.
 exists() {
 	for f in "$@"; do
@@ -138,6 +153,47 @@ cmp data.json data-again.json || { echo "e2e: FAIL: data json to yaml to json ch
 run 0 true - data csv convert data.csv --to data-csv.json
 run 0 true - data json convert data-csv.json --to data-again.csv
 cmp data.csv data-again.csv || { echo "e2e: FAIL: data csv to json to csv changed data.csv" >&2; exit 1; }
+
+# Data, batch 2: show, query, compare and create; YAML, XML and TOML.
+printf '{"id":1,"name":"b","tags":["x","y"]}\n' >data-b.json
+printf '{"type":"object","properties":{"id":{"type":"integer"},"mail":{"type":"string","format":"email"}}}\n' >schema.json
+printf '<?xml version="1.0"?>\n<feed><entry id="1"><title>a</title></entry><entry id="2"><title>b</title></entry></feed>\n' >data.xml
+printf '<!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]>\n<r>&x;</r>\n' >xxe.xml
+printf 'title = "a"\n[owner]\nname = "b"\nborn = 1979-05-27T07:32:00Z\n' >data.toml
+printf 'a: [1\n' >bad.yaml
+printf '<a><b></a>\n' >bad.xml
+printf 'a = \n' >bad.toml
+run 0 true - data json show data.json
+runin data.json 0 true - data json show
+run 0 true - data json query '$.tags[*]' data.json
+runin data.json 0 true - data json query '$.name'
+run 2 false USAGE data json query '$[' data.json
+run 0 true - data json compare data.json data-b.json
+runin data.json 0 true - data json compare - data-b.json
+run 0 true - data json create schema.json --count 3 --seed 7
+run 0 true - data json create schema.json --seed 7 --to created.json --dry-run
+[ ! -e created.json ] || { echo "e2e: FAIL: data json create --dry-run wrote created.json" >&2; exit 1; }
+run 0 true - data json create schema.json --seed 7 --to created.json
+run 8 false OUTPUT_EXISTS data json create schema.json --seed 7 --to created.json
+run 0 true - data yaml format data.yaml --indent 4
+run 0 true - data yaml check data.yaml
+runin data.yaml 0 true - data yaml check
+run 2 false YAML_INVALID data yaml check bad.yaml
+run 0 true - data yaml compare data.yaml data.yaml
+run 0 true - data xml format data.xml --to data-pretty.xml
+run 0 true - data xml format data-pretty.xml --minify
+run 0 true - data xml check data.xml
+runin data.xml 0 true - data xml check
+run 2 false XML_INVALID data xml check bad.xml
+run 2 false DATA_UNSUPPORTED data xml check xxe.xml
+run 0 true - data xml convert data.xml --to data-xml.json
+run 0 true - data xml query '//entry/@id' data.xml
+run 0 true - data toml format data.toml
+run 0 true - data toml check data.toml
+run 2 false TOML_INVALID data toml check bad.toml
+run 0 true - data toml convert data.toml --to data-toml.yaml
+run 3 false INPUT_NOT_FOUND data toml check missing.toml
+run 8 false OUTPUT_EXISTS data toml convert data.toml --to data-toml.yaml
 
 # Agent skill, into this folder only.
 run 0 true - agent skill install --project

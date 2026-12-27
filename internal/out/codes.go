@@ -58,6 +58,8 @@ var (
 	CodeJSONInvalid    = def("JSON_INVALID", ExitInvalid)     // input that is not one valid JSON value
 	CodeYAMLInvalid    = def("YAML_INVALID", ExitInvalid)     // input that is not valid YAML
 	CodeCSVInvalid     = def("CSV_INVALID", ExitInvalid)      // input that is not valid CSV, or a header that names a column twice
+	CodeXMLInvalid     = def("XML_INVALID", ExitInvalid)      // input that is not one well-formed XML document
+	CodeTOMLInvalid    = def("TOML_INVALID", ExitInvalid)     // input that is not valid TOML
 	CodeDataComplex    = def("DATA_TOO_COMPLEX", ExitInvalid) // data nested too deep, or YAML aliases that expand too far
 	CodeDataUnsupp     = def("DATA_UNSUPPORTED", ExitInvalid) // data the target format cannot hold
 

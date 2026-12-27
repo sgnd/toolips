@@ -90,9 +90,23 @@ command line.
 - `toolips agent skill install`: Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips
 - `toolips data csv convert`: Convert CSV to JSON or YAML
 - `toolips data json check`: Check that a file is valid JSON
+- `toolips data json compare`: List the differences between two JSON files
 - `toolips data json convert`: Convert JSON to YAML or CSV
+- `toolips data json create`: Make sample JSON that fits a JSON Schema
 - `toolips data json format`: Pretty-print or minify JSON, and sort its keys
+- `toolips data json query`: Select values from JSON with JSONPath
+- `toolips data json show`: Show the shape of JSON: top, depth, keys and value counts
+- `toolips data toml check`: Check that a file is valid TOML
+- `toolips data toml convert`: Convert TOML to JSON or YAML
+- `toolips data toml format`: Write TOML again in one layout
+- `toolips data xml check`: Check that a file is well-formed XML
+- `toolips data xml convert`: Convert XML to JSON or YAML
+- `toolips data xml format`: Indent or minify XML
+- `toolips data xml query`: Select from XML with XPath
+- `toolips data yaml check`: Check that a file is valid YAML
+- `toolips data yaml compare`: List the differences between two YAML files
 - `toolips data yaml convert`: Convert YAML to JSON or CSV
+- `toolips data yaml format`: Write YAML again with even indentation
 - `toolips document pdf compress`: Make a PDF smaller
 - `toolips document pdf decrypt`: Remove the password from a PDF
 - `toolips document pdf edit`: Add a watermark or page numbers, or put pages on sheets
@@ -171,7 +185,7 @@ next. A mistyped command name may come with `error.suggestion`.
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED` (the run was stopped), `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |

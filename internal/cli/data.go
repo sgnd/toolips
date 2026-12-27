@@ -48,7 +48,7 @@ JSON_INVALID (exit 2), with the line and column.`,
 			return dataResult(cmd, "", "json", datax.FormatJSON(v, style))
 		},
 	}
-	cmd.Flags().IntVar(&style.Indent, "indent", 2, flagDict["indent"].usage)
+	cmd.Flags().IntVar(&style.Indent, "indent", 2, flagDict["indent"].usage+", 1 to 8")
 	cmd.Flags().BoolVar(&style.Minify, "minify", false, flagDict["minify"].usage)
 	cmd.Flags().BoolVar(&style.SortKeys, "sort-keys", false, flagDict["sort-keys"].usage)
 	addWriteFlags(cmd)
@@ -205,16 +205,12 @@ func runConvert(cmd *cobra.Command, args []string, from string, targets []string
 		return err
 	}
 	var v *datax.Value
-	switch from {
-	case "json":
-		v, err = datax.ParseJSON(b)
-	case "yaml":
-		v, err = datax.ParseYAML(b)
-	default:
-		v, err = datax.ParseCSV(b, opts)
-	}
-	if err != nil {
-		return dataError(err, from)
+	if from == "csv" {
+		if v, err = datax.ParseCSV(b, opts); err != nil {
+			return dataError(err, from)
+		}
+	} else if v, err = parseAs(from, b); err != nil {
+		return err
 	}
 	var res []byte
 	switch target {
@@ -296,7 +292,10 @@ func readJSON(cmd *cobra.Command, args []string) (*datax.Value, error) {
 	return v, nil
 }
 
-var invalidCode = map[string]out.Code{"json": out.CodeJSONInvalid, "yaml": out.CodeYAMLInvalid, "csv": out.CodeCSVInvalid}
+var invalidCode = map[string]out.Code{
+	"json": out.CodeJSONInvalid, "yaml": out.CodeYAMLInvalid, "csv": out.CodeCSVInvalid,
+	"xml": out.CodeXMLInvalid, "toml": out.CodeTOMLInvalid,
+}
 
 // dataError is the answer for an error of datax while reading or writing
 // format.

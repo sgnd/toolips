@@ -2,6 +2,26 @@
 
 All notable changes to Toolips are listed here.
 
+## Unreleased
+
+### Added
+
+These commands are experimental in their first minor release (see the README section "Stability").
+
+- `data json show`: the shape of JSON (top value, depth, keys, how many values of each kind).
+- `data json query`: select values with a JSONPath query (RFC 9535); each match keeps its key order and number digits, with its normalized path in `-o json`.
+- `data json compare` and `data yaml compare`: the values added, removed or changed between two files, by path. Key order does not count; `1.0` equals `1`. Files that differ exit 0 with `same: false`.
+- `data json create`: sample JSON that fits a JSON Schema, with `--count` and `--seed`.
+- `data yaml format` and `data yaml check`.
+- `data xml format`, `check`, `convert` (to JSON or YAML) and `query` (XPath 1.0). No DTD is read: a DOCTYPE that declares an entity is `DATA_UNSUPPORTED`, and nothing is fetched.
+- `data toml format`, `check` and `convert` (to JSON or YAML).
+- Two error codes at exit 2: `XML_INVALID` and `TOML_INVALID`, input that is not valid in that format, with the line.
+- `THIRD_PARTY_NOTICES.md`: the licence of every module built into the binary.
+
+### Changed
+
+- The help of `--indent` and `--minify` no longer names JSON, as XML, YAML and TOML take them too.
+
 ## v1.2.0 - 2026-12-27
 
 ### Added
