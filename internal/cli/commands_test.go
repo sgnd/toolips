@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -435,9 +436,9 @@ func TestHTTPShowHidesTheUserinfo(t *testing.T) {
 	}
 }
 
-// The CT API answering with an error status is a far-side failure.
+// The CT API refusing the request (a 4xx status) is HTTP_DENIED.
 func TestDomainListHTTPError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(429) }))
 	defer srv.Close()
 	code, env := runFailure(t, []string{"network", "domain", "list", "example.com", "--api", srv.URL + "/", "-o", "json"})
 	if e, _ := env["error"].(map[string]any); code != out.ExitDenied || e["code"] != "HTTP_DENIED" {
@@ -761,6 +762,160 @@ func TestPageExtractRefusesAnOwnerLockedPDF(t *testing.T) {
 		hint, _ := e["hint"].(string)
 		if code != out.ExitUnreachable || e["code"] != "PDF_PASSWORD_WRONG" || !strings.Contains(hint, "document pdf decrypt") {
 			t.Errorf("%s: exit %d, error %v; want PDF_PASSWORD_WRONG naming decrypt", verb, code, e)
+		}
+	}
+}
+
+// `network domain list` answers an empty list as [], a server error of the
+// log as HOST_UNREACHABLE (the far side is down, nothing was denied), takes
+// --timeout like the other network commands, and prints a failure once.
+func TestDomainListEmptyServerErrorTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("q") == "empty.example" {
+			_, _ = w.Write([]byte("[]"))
+			return
+		}
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	code, env := runFailure(t, []string{"network", "domain", "list", "empty.example", "--api", srv.URL + "/", "--timeout", "5s", "-o", "json"})
+	data, _ := env["data"].(map[string]any)
+	if entries, ok := data["entries"].([]any); code != 0 || !ok || len(entries) != 0 {
+		t.Errorf("empty: exit %d, entries %#v, want []", code, data["entries"])
+	}
+	code, env = runFailure(t, []string{"network", "domain", "list", "down.example", "--api", srv.URL + "/", "-o", "json"})
+	if e, _ := env["error"].(map[string]any); code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
+		t.Errorf("502: exit %d, error %v", code, e)
+	}
+	if s := (secx.CTResult{Domain: "d", Error: "HTTP 502"}).Text(); s != "" {
+		t.Errorf("failed text %q, want none: the error is printed once, as the error", s)
+	}
+}
+
+// `network tls check` takes a host, host:port or a URL; a port in the host
+// that disagrees with --port is a usage error.
+func TestTLSCheckHostForms(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	for _, arg := range []string{addr, "https://" + addr, "https://" + addr + "/path?q=1"} {
+		code, env := runFailure(t, []string{"network", "tls", "check", arg, "--timeout", "5s", "-o", "json"})
+		e, _ := env["error"].(map[string]any)
+		data, _ := env["data"].(map[string]any)
+		// The test server's certificate is not trusted: reaching it gives
+		// TLS_FAILED, so the host and port were read right.
+		if code != out.ExitUnreachable || e["code"] != "TLS_FAILED" || data["host"] != "127.0.0.1" {
+			t.Errorf("%s: exit %d, error %v, data %v", arg, code, e, data)
+		}
+	}
+	for _, args := range [][]string{
+		{"network", "tls", "check", addr, "--port", "1"},
+		{"network", "tls", "check", "ftp://example.com"},
+	} {
+		if code, env := runFailure(t, append(args, "-o", "json")); code != out.ExitInvalid {
+			t.Errorf("%v: exit %d, %v", args, code, env)
+		}
+	}
+}
+
+// A flag value out of its range is a usage error, not silently corrected,
+// and --to with --to-dir does not drop one of them.
+func TestFlagValuesOutOfRange(t *testing.T) {
+	dir := t.TempDir()
+	img := filepath.Join(dir, "p.png")
+	writePNG(t, img, 8, 8)
+	pdf := filepath.Join(dir, "a.pdf")
+	if code := runCaptured(t, []string{"image", "merge", img, img, "--to", pdf}); code != 0 {
+		t.Fatalf("merge exit %d", code)
+	}
+	for _, args := range [][]string{
+		{"document", "pdf", "split", pdf, "--span", "0", "--to-dir", filepath.Join(dir, "s0")},
+		{"document", "pdf", "split", pdf, "--span", "-2", "--to-dir", filepath.Join(dir, "s1")},
+		{"image", "compress", img, "--quality", "0", "--to", filepath.Join(dir, "q0.jpg")},
+		{"image", "compress", img, "--quality", "101", "--to", filepath.Join(dir, "q1.jpg")},
+		{"image", "resize", img, "--width", "4", "--to", filepath.Join(dir, "r.png"), "--to-dir", filepath.Join(dir, "rd")},
+	} {
+		code, env := runFailure(t, append(args, "-o", "json"))
+		if e, _ := env["error"].(map[string]any); code != out.ExitInvalid || e["code"] != "USAGE" {
+			t.Errorf("%v: exit %d, error %v, want USAGE", args[1:4], code, e)
+		}
+	}
+}
+
+// `image merge` takes a folder and a quoted glob like the other image
+// commands, in name order, and keeps a file named twice twice.
+func TestImageMergeFolderAndGlob(t *testing.T) {
+	dir := t.TempDir()
+	imgs := filepath.Join(dir, "imgs")
+	if err := os.Mkdir(imgs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"b.png", "a.png"} {
+		writePNG(t, filepath.Join(imgs, n), 8, 8)
+	}
+	_ = os.WriteFile(filepath.Join(imgs, "notes.txt"), []byte("x"), 0o644)
+	a := filepath.Join(imgs, "a.png")
+	for name, c := range map[string]struct {
+		args  []string
+		pages float64
+	}{
+		"folder": {[]string{imgs}, 2},
+		"glob":   {[]string{filepath.Join(imgs, "*.png")}, 2},
+		"twice":  {[]string{a, a, imgs}, 4},
+	} {
+		pdf := filepath.Join(dir, name+".pdf")
+		if code, env := runFailure(t, append([]string{"image", "merge", "--to", pdf, "-o", "json"}, c.args...)); code != 0 {
+			t.Fatalf("%s: exit %d, %v", name, code, env)
+		}
+		_, env := runFailure(t, []string{"document", "pdf", "show", pdf, "-o", "json"})
+		data, _ := env["data"].(map[string]any)
+		files, _ := data["files"].([]any)
+		var pages any
+		if len(files) == 1 {
+			pages = files[0].(map[string]any)["pages"]
+		}
+		if pages != c.pages {
+			t.Errorf("%s: %v pages, want %v", name, pages, c.pages)
+		}
+	}
+	code, env := runFailure(t, []string{"image", "merge", filepath.Join(dir, "*.jpg"), "--to", filepath.Join(dir, "none.pdf"), "-o", "json"})
+	if e, _ := env["error"].(map[string]any); code != out.ExitNotFound || e["code"] != "INPUT_NOT_FOUND" {
+		t.Errorf("glob with no match: exit %d, error %v", code, e)
+	}
+}
+
+// Text nits: one page is "1 page", and a failed write names its file once.
+func TestTextNits(t *testing.T) {
+	txt := infoOut{Files: []pdfx.Info{{File: "a.pdf", Version: "1.7", Pages: 1}}, Results: []inputResult{{Input: "a.pdf", OK: true}}}.Text()
+	if !strings.Contains(txt, ", 1 page,") {
+		t.Errorf("pdf show text %q, want \"1 page\"", txt)
+	}
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a read-only folder needs a Unix user that is not root")
+	}
+	ro := filepath.Join(t.TempDir(), "ro")
+	if err := os.Mkdir(ro, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(ro, "q.png")
+	_, env := runFailure(t, []string{"image", "qr", "create", "hi", "--to", dest, "-o", "json"})
+	e, _ := env["error"].(map[string]any)
+	if msg, _ := e["message"].(string); e["code"] != "WRITE_FAILED" || strings.Count(msg, dest) != 1 {
+		t.Errorf("qr create: error %v, want WRITE_FAILED naming %s once", e, dest)
+	}
+}
+
+// `file hash` escapes a control character in a name, so its text line does
+// not match that file in `file check`; its help says so and names the way
+// out.
+func TestFileHashHelpNamesEscapedNames(t *testing.T) {
+	leaf, _, err := newRoot().Find([]string{"file", "hash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`a\x01b`, "-o json"} {
+		if !strings.Contains(leaf.Long, want) {
+			t.Errorf("file hash help lacks %q:\n%s", want, leaf.Long)
 		}
 	}
 }

@@ -31,11 +31,13 @@ type CTResult struct {
 	Error   string    `json:"error,omitempty"`
 	// Err is the error behind Error, for the caller to class it.
 	Err error `json:"-"`
+	// Status is the HTTP status of a failed answer, for the caller to class it.
+	Status int `json:"-"`
 }
 
 func (c CTResult) Text() string {
 	if c.Error != "" {
-		return fmt.Sprintf("%s  FAIL  %s\n", c.Domain, c.Error)
+		return "" // the error is printed once, as the error of the run
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s  %d certificates (%s)\n", c.Domain, c.Count, c.Source)
@@ -68,7 +70,7 @@ const defaultCTURL = "https://crt.sh/"
 
 // SearchCT queries a public CT API (crt.sh by default) for domain.
 func SearchCT(domain string, client *http.Client, baseURL string) CTResult {
-	res := CTResult{Domain: domain, Source: "crt.sh"}
+	res := CTResult{Domain: domain, Entries: []CTEntry{}, Source: "crt.sh"}
 	if domain == "" {
 		res.Error = "domain is required"
 		return res
@@ -101,7 +103,7 @@ func SearchCT(domain string, client *http.Client, baseURL string) CTResult {
 		return res
 	}
 	if resp.StatusCode >= 400 {
-		res.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		res.Error, res.Status = fmt.Sprintf("HTTP %d", resp.StatusCode), resp.StatusCode
 		return res
 	}
 	var rows []crtShRow

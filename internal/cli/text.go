@@ -209,7 +209,7 @@ func writeOrPrint(cmd *cobra.Command, b []byte, result func(files []string, note
 		if e, ok := classify(err); ok {
 			return e
 		}
-		return out.E(out.CodeWriteFailed, "check that you may write to this folder", "write %s: %v", to, err)
+		return writeFailed(to, err)
 	}
 	return done(cmd, result([]string{to}, ""))
 }

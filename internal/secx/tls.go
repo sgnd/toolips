@@ -35,7 +35,7 @@ type TLSResult struct {
 
 func (r TLSResult) Text() string {
 	if !r.OK {
-		return fmt.Sprintf("%s:%s  FAIL  %s\n", r.Host, r.Port, out.SafeText(r.Error))
+		return "" // the error is printed once, as the error of the run
 	}
 	return fmt.Sprintf("%s:%s  OK  %s  expires %s (%d days)  %s\n",
 		r.Host, r.Port, r.Protocol, r.NotAfter, r.DaysLeft, out.SafeText(r.Subject))

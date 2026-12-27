@@ -69,3 +69,15 @@ func fileError(err error) (path, cause string, ok bool) {
 	}
 	return "", "", false
 }
+
+// writeFailed is WRITE_FAILED for a file that could not be written. An
+// error that already names the file (a path error on it) is not prefixed
+// again.
+func writeFailed(path string, err error) *out.Error {
+	const hint = "check that you may write to this folder"
+	var pe *fs.PathError
+	if errors.As(err, &pe) && pe.Path == path {
+		return out.E(out.CodeWriteFailed, hint, "%v", err)
+	}
+	return out.E(out.CodeWriteFailed, hint, "write %s: %v", path, err)
+}

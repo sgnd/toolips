@@ -570,8 +570,8 @@ func TestTextRenderers(t *testing.T) {
 			t.Errorf("text %d has no trailing newline: %q", i, s)
 		}
 	}
-	if !strings.Contains(texts[0], "FAIL") {
-		t.Errorf("failed TLS text: %q", texts[0])
+	if texts[0] != "" {
+		t.Errorf("failed TLS text %q, want none: the error is printed once, as the error", texts[0])
 	}
 }
 

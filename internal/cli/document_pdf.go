@@ -53,6 +53,9 @@ func pdfSplit() *cobra.Command {
 	cmd := &cobra.Command{
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if span < 1 {
+				return out.Usage("--span is %d; it is the number of pages per file, 1 or more", span)
+			}
 			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
@@ -272,7 +275,11 @@ func (r infoOut) Text() string {
 		}
 		i := r.Files[next]
 		next++
-		fmt.Fprintf(&b, "%s  PDF %s, %d pages, %s, %d bytes\n", out.SafeText(i.File), i.Version, i.Pages, i.PageSize, i.SizeBytes)
+		pages := "pages"
+		if i.Pages == 1 {
+			pages = "page"
+		}
+		fmt.Fprintf(&b, "%s  PDF %s, %d %s, %s, %d bytes\n", out.SafeText(i.File), i.Version, i.Pages, pages, i.PageSize, i.SizeBytes)
 		for _, kv := range [][2]string{{"title", i.Title}, {"author", i.Author}, {"creator", i.Creator}, {"producer", i.Producer}, {"created", i.Created}, {"modified", i.Modified}} {
 			if kv[1] != "" {
 				fmt.Fprintf(&b, "  %-9s %s\n", kv[0], out.SafeText(kv[1]))

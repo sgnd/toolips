@@ -79,7 +79,7 @@ unless --overwrite is set. Everything is made on this machine.`,
 				_, err := w.Write(renderQR(code, scale))
 				return err
 			}); err != nil {
-				return out.E(out.CodeWriteFailed, "check that you may write to this folder", "write %s: %v", outPath, err)
+				return writeFailed(outPath, err)
 			}
 			return done(cmd, newFilesOut([]string{outPath}, ""))
 		},

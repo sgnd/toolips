@@ -36,6 +36,9 @@ whether the result would be smaller, so it takes as long and as much memory
 as the real run; it writes nothing.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if quality < 1 || quality > 100 {
+				return out.Usage("--quality is %d; JPEG quality is 1 to 100", quality)
+			}
 			to, _ := outTarget(cmd)
 			return runImageBatch(cmd, args, ".compressed", compressFormat, func(in, dest string, dry bool) (string, bool, error) {
 				format, err := imgx.ExtFormat(dest)
@@ -390,6 +393,9 @@ func plain(fn func(in, dest string) error) imageStep {
 func runImageBatch(cmd *cobra.Command, args []string, suffix string, outFormat func(in string) (imgx.Format, error), fn imageStep) error {
 	ins := expandInputs(args, isImagePath, "images", "pass image files (jpg, png, gif, webp, bmp, tiff), a folder, or a glob")
 	outPath, outDir := outTarget(cmd)
+	if outPath != "" && outDir != "" {
+		return out.Usage("--to and --to-dir both name the output; give one")
+	}
 	if len(ins) > 1 && outPath != "" {
 		return out.Usage("--to is for a single file; use --to-dir for many")
 	}
@@ -542,17 +548,45 @@ The picture itself is copied byte for byte, so it loses no quality. A JPG
 keeps only its EXIF orientation, so a phone photo stays upright, and only
 its first picture: a second one that a phone stores after it (a depth or
 gain map, the video of a motion photo) is left out. Other formats are
-refused: convert them to JPG or PNG first.`,
+refused: convert them to JPG or PNG first.
+
+Each result names what was removed in its note, such as "removed exif, xmp"
+(exif, xmp, iptc, comment, mpf for JPG; exif, text, time for PNG).`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runImageBatch(cmd, args, ".stripped", nil, plain(func(in, dest string) error {
-				_, err := imgx.Strip(in, dest)
-				return err
-			}))
+			return runImageBatch(cmd, args, ".stripped", nil, func(in, dest string, dry bool) (string, bool, error) {
+				if dry {
+					return "", true, nil
+				}
+				res, err := imgx.Strip(in, dest)
+				if err != nil {
+					return "", true, err
+				}
+				if len(res.Removed) == 0 {
+					return "no metadata found", true, nil
+				}
+				return "removed " + strings.Join(res.Removed, ", "), true, nil
+			})
 		},
 	}
 	addBatchFlags(cmd)
 	return cmd
+}
+
+// mergeInputs expands the folders and globs of image merge, each argument on
+// its own so that a file named twice stays twice, and stops at the first
+// input that cannot be used: merge writes one PDF from all of them.
+func mergeInputs(args []string) ([]string, error) {
+	var files []string
+	for _, arg := range args {
+		for _, in := range expandInputs([]string{arg}, isImagePath, "images", "pass image files (jpg, png, gif, webp, bmp, tiff), a folder, or a glob") {
+			if in.err != nil {
+				return nil, in.err
+			}
+			files = append(files, in.path)
+		}
+	}
+	return files, nil
 }
 
 // fromImage builds the PDF of image merge; tests replace it.
@@ -561,10 +595,12 @@ var fromImage = pdfx.FromImage
 func imageMerge() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Put the images into one PDF, one image on each page, in the order given.
-To split a PDF again, use "toolips document pdf split".`,
+A folder or a quoted glob gives its images in name order; a file named twice
+is put in twice. To split a PDF again, use "toolips document pdf split".`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireFiles(args); err != nil {
+			args, err := mergeInputs(args)
+			if err != nil {
 				return err
 			}
 			outPath, _ := outTarget(cmd)

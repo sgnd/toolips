@@ -128,10 +128,16 @@ func signed(t *testing.T, priv string, rel release) release {
 // well, and what it installed ("" = nothing).
 func runInstall(t *testing.T, script string, rel release, checker string, env ...string) (output string, ok bool, installed string) {
 	t.Helper()
-	dir := t.TempDir()
+	return runInstallIn(t, t.TempDir(), script, rel, checker, env...)
+}
+
+// runInstallIn is runInstall in dir, which is also HOME; the install goes
+// to dir/dest, which is not on PATH.
+func runInstallIn(t *testing.T, dir, script string, rel release, checker string, env ...string) (output string, ok bool, installed string) {
+	t.Helper()
 	served, bin, dest := filepath.Join(dir, "release"), filepath.Join(dir, "bin"), filepath.Join(dir, "dest")
 	for _, d := range []string{served, bin, dest} {
-		if err := os.Mkdir(d, 0o755); err != nil {
+		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -159,7 +165,7 @@ cp "$SERVED/${1##*/}" "$out"
 `, 0o755)
 	for _, tool := range append(append([]string{}, installTools...), checker) {
 		if p, err := exec.LookPath(tool); err == nil {
-			if err := os.Symlink(p, filepath.Join(bin, tool)); err != nil {
+			if err := os.Symlink(p, filepath.Join(bin, tool)); err != nil && !os.IsExist(err) {
 				t.Fatal(err)
 			}
 		}
@@ -449,4 +455,42 @@ func TestInstallScriptRefusesAnOlderSignedNewestRelease(t *testing.T) {
 			t.Errorf("a signed %s served as the newest release: not installed (ok=%v):\n%s", tag, ok, out)
 		}
 	}
+}
+
+// An update into a folder that is not on PATH says "Updated", and with a
+// skill installed it reminds to install the skill again.
+func TestInstallScriptSaysUpdated(t *testing.T) {
+	pub, priv, err := newKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := withNewest(t, withKey(t, pub), "v0.5.0")
+	for _, checker := range checkers {
+		if !canCheck(checker) {
+			continue
+		}
+		rel := signed(t, priv, newRelease(t, "v0.5.0", "new"))
+		dir := t.TempDir()
+		out, ok, _ := runInstallIn(t, dir, script, rel, checker)
+		if !ok || !strings.Contains(out, "Next:") || strings.Contains(out, "skill install") {
+			t.Fatalf("first install (ok=%v) should say Next and no skill reminder:\n%s", ok, out)
+		}
+		out, ok, _ = runInstallIn(t, dir, script, rel, checker)
+		if !ok || !strings.Contains(out, "Updated") || strings.Contains(out, "skill install") {
+			t.Errorf("update (ok=%v) should say Updated and no skill reminder:\n%s", ok, out)
+		}
+		skill := filepath.Join(dir, ".claude", "skills", "toolips")
+		if err := os.MkdirAll(skill, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, ok, _ = runInstallIn(t, dir, script, rel, checker)
+		if !ok || !strings.Contains(out, "toolips agent skill install") {
+			t.Errorf("update with a skill (ok=%v) should remind to install the skill again:\n%s", ok, out)
+		}
+		return
+	}
+	noChecker(t)
 }
