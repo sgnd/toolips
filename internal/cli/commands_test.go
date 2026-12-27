@@ -435,9 +435,9 @@ func TestHTTPShowHidesTheUserinfo(t *testing.T) {
 	}
 }
 
-// The CT API answering with an error status is a far-side failure.
+// The CT API refusing the request (a 4xx status) is HTTP_DENIED.
 func TestDomainListHTTPError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(429) }))
 	defer srv.Close()
 	code, env := runFailure(t, []string{"network", "domain", "list", "example.com", "--api", srv.URL + "/", "-o", "json"})
 	if e, _ := env["error"].(map[string]any); code != out.ExitDenied || e["code"] != "HTTP_DENIED" {
@@ -762,5 +762,31 @@ func TestPageExtractRefusesAnOwnerLockedPDF(t *testing.T) {
 		if code != out.ExitUnreachable || e["code"] != "PDF_PASSWORD_WRONG" || !strings.Contains(hint, "document pdf decrypt") {
 			t.Errorf("%s: exit %d, error %v; want PDF_PASSWORD_WRONG naming decrypt", verb, code, e)
 		}
+	}
+}
+
+// `network domain list` answers an empty list as [], a server error of the
+// log as HOST_UNREACHABLE (the far side is down, nothing was denied), takes
+// --timeout like the other network commands, and prints a failure once.
+func TestDomainListEmptyServerErrorTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("q") == "empty.example" {
+			_, _ = w.Write([]byte("[]"))
+			return
+		}
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	code, env := runFailure(t, []string{"network", "domain", "list", "empty.example", "--api", srv.URL + "/", "--timeout", "5s", "-o", "json"})
+	data, _ := env["data"].(map[string]any)
+	if entries, ok := data["entries"].([]any); code != 0 || !ok || len(entries) != 0 {
+		t.Errorf("empty: exit %d, entries %#v, want []", code, data["entries"])
+	}
+	code, env = runFailure(t, []string{"network", "domain", "list", "down.example", "--api", srv.URL + "/", "-o", "json"})
+	if e, _ := env["error"].(map[string]any); code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
+		t.Errorf("502: exit %d, error %v", code, e)
+	}
+	if s := (secx.CTResult{Domain: "d", Error: "HTTP 502"}).Text(); s != "" {
+		t.Errorf("failed text %q, want none: the error is printed once, as the error", s)
 	}
 }

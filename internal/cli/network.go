@@ -84,18 +84,21 @@ func (h httpFailOut) Text() string { return "" }
 
 func domainList() *cobra.Command {
 	var baseURL string
+	var timeout time.Duration
 	cmd := &cobra.Command{
-		Long: "List the certificates the public certificate transparency logs hold for a domain (crt.sh).",
+		Long: `List the certificates the public certificate transparency logs hold for a
+domain (crt.sh). The log is slow for large domains, so --timeout is 30
+seconds unless you give it.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireName(args[0], "domain"); err != nil {
 				return err
 			}
-			client := &http.Client{Timeout: 30 * time.Second}
+			client := &http.Client{Timeout: timeout}
 			res := secx.SearchCT(args[0], client, baseURL)
 			if res.Error != "" {
 				code := out.CodeHostUnreachable
-				if strings.HasPrefix(res.Error, "HTTP ") {
+				if res.Status >= 400 && res.Status < 500 {
 					code = out.CodeHTTPDenied
 				}
 				return softFail(cmd, res, netErr(cmd, res.Err, code, "check the domain and the network", res.Error))
@@ -104,6 +107,7 @@ func domainList() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&baseURL, "api", "", "CT API base URL (default https://crt.sh/)")
+	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Second, flagDict["timeout"].usage)
 	return cmd
 }
 

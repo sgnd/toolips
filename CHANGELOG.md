@@ -7,6 +7,11 @@ All notable changes to Toolips are listed here.
 ### Changed
 
 - `image strip`: the note of each result names the metadata removed, such as `removed exif, xmp`, or says `no metadata found`.
+- `network domain list`: `data.entries` is `[]` when no certificate is logged (it was `null`). A server error of the log (5xx) is `HOST_UNREACHABLE`, exit 4 (it was `HTTP_DENIED`, exit 5); a 4xx stays `HTTP_DENIED`. A failure is printed once, as the error, without a `FAIL` line before it.
+
+### Added
+
+- `network domain list --timeout` (30 seconds unless given), like the other network commands.
 
 ## v1.1.1 - 2026-12-26
 
