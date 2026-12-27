@@ -13,6 +13,7 @@ All notable changes to Toolips are listed here.
 ### Fixed
 
 - Text output: `document pdf show` says `1 page`; `network tls check` prints a failure once, as the error, without a `FAIL` line before it; `image qr create` and the `text` commands name a file they could not write once (it was `write X: write X: ...`).
+- `install.sh` says "Updated" when it replaces a Toolips in a folder that is not on `PATH` (it said "Next"), and after an update reminds you to run `toolips agent skill install` again when the skill is installed.
 - `image merge` takes a folder and a quoted glob like the other image commands (a folder was `READ_FAILED`).
 
 ### Added

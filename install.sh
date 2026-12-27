@@ -365,6 +365,9 @@ fi
 
 tar --no-same-owner -xzf "$tmp/$file" -C "$tmp"
 
+# a Toolips already in the folder is an update too, also when the folder
+# is not on PATH
+[ -z "$prev" ] && [ -e "$dir/toolips" ] && prev="$dir/toolips"
 new="$dir/.toolips.new.$$"
 trap 'rm -rf "$tmp"; rm -f "$new"' EXIT
 cp "$tmp/toolips" "$new"
@@ -398,6 +401,10 @@ fi
 echo
 if [ -n "$prev" ]; then
   echo "Updated. Try: toolips version"
+  if [ -e "$HOME/.claude/skills/toolips/SKILL.md" ] || [ -e "$HOME/.agents/skills/toolips/SKILL.md" ]; then
+    echo "Your agents have the Toolips skill: run this to update it too:"
+    echo "  toolips agent skill install"
+  fi
 else
   echo "Next:"
   echo "  toolips list"
