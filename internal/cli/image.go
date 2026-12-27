@@ -36,6 +36,9 @@ whether the result would be smaller, so it takes as long and as much memory
 as the real run; it writes nothing.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if quality < 1 || quality > 100 {
+				return out.Usage("--quality is %d; JPEG quality is 1 to 100", quality)
+			}
 			to, _ := outTarget(cmd)
 			return runImageBatch(cmd, args, ".compressed", compressFormat, func(in, dest string, dry bool) (string, bool, error) {
 				format, err := imgx.ExtFormat(dest)
@@ -390,6 +393,9 @@ func plain(fn func(in, dest string) error) imageStep {
 func runImageBatch(cmd *cobra.Command, args []string, suffix string, outFormat func(in string) (imgx.Format, error), fn imageStep) error {
 	ins := expandInputs(args, isImagePath, "images", "pass image files (jpg, png, gif, webp, bmp, tiff), a folder, or a glob")
 	outPath, outDir := outTarget(cmd)
+	if outPath != "" && outDir != "" {
+		return out.Usage("--to and --to-dir both name the output; give one")
+	}
 	if len(ins) > 1 && outPath != "" {
 		return out.Usage("--to is for a single file; use --to-dir for many")
 	}

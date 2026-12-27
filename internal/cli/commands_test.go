@@ -816,3 +816,27 @@ func TestTLSCheckHostForms(t *testing.T) {
 		}
 	}
 }
+
+// A flag value out of its range is a usage error, not silently corrected,
+// and --to with --to-dir does not drop one of them.
+func TestFlagValuesOutOfRange(t *testing.T) {
+	dir := t.TempDir()
+	img := filepath.Join(dir, "p.png")
+	writePNG(t, img, 8, 8)
+	pdf := filepath.Join(dir, "a.pdf")
+	if code := runCaptured(t, []string{"image", "merge", img, img, "--to", pdf}); code != 0 {
+		t.Fatalf("merge exit %d", code)
+	}
+	for _, args := range [][]string{
+		{"document", "pdf", "split", pdf, "--span", "0", "--to-dir", filepath.Join(dir, "s0")},
+		{"document", "pdf", "split", pdf, "--span", "-2", "--to-dir", filepath.Join(dir, "s1")},
+		{"image", "compress", img, "--quality", "0", "--to", filepath.Join(dir, "q0.jpg")},
+		{"image", "compress", img, "--quality", "101", "--to", filepath.Join(dir, "q1.jpg")},
+		{"image", "resize", img, "--width", "4", "--to", filepath.Join(dir, "r.png"), "--to-dir", filepath.Join(dir, "rd")},
+	} {
+		code, env := runFailure(t, append(args, "-o", "json"))
+		if e, _ := env["error"].(map[string]any); code != out.ExitInvalid || e["code"] != "USAGE" {
+			t.Errorf("%v: exit %d, error %v, want USAGE", args[1:4], code, e)
+		}
+	}
+}

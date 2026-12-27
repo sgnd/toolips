@@ -8,6 +8,7 @@ All notable changes to Toolips are listed here.
 
 - `image strip`: the note of each result names the metadata removed, such as `removed exif, xmp`, or says `no metadata found`.
 - `network domain list`: `data.entries` is `[]` when no certificate is logged (it was `null`). A server error of the log (5xx) is `HOST_UNREACHABLE`, exit 4 (it was `HTTP_DENIED`, exit 5); a 4xx stays `HTTP_DENIED`. A failure is printed once, as the error, without a `FAIL` line before it.
+- A flag value out of its range is `USAGE` (exit 2) instead of being changed without a word: `document pdf split --span` below 1 (was 1), `image compress --quality` outside 1 to 100 (0 was 85, above 100 was 100), and `--to` together with `--to-dir` on the image commands (`--to-dir` was dropped).
 
 ### Added
 

@@ -53,6 +53,9 @@ func pdfSplit() *cobra.Command {
 	cmd := &cobra.Command{
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if span < 1 {
+				return out.Usage("--span is %d; it is the number of pages per file, 1 or more", span)
+			}
 			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
