@@ -851,3 +851,10 @@ func TestIsProxy(t *testing.T) {
 		}
 	}
 }
+
+// The transport gives a TLS handshake 10 seconds.
+func TestHTTPTransportHandshakeTimeout(t *testing.T) {
+	if got := httpTransport(&redirectGuard{}).TLSHandshakeTimeout; got != 10*time.Second {
+		t.Errorf("handshake timeout %v, want 10s", got)
+	}
+}
