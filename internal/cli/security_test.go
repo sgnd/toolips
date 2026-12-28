@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -241,7 +242,8 @@ func TestCertificateConvertRoundTrip(t *testing.T) {
 	if code, env := runFailure(t, []string{"security", "certificate", "convert", both, "--to", pfx, "--password-file", pwFile, "-o", "json"}); code != 0 || dataOf(env)["key_included"] != true {
 		t.Fatalf("to PFX: exit %d, %v", code, env)
 	}
-	if fi, _ := os.Stat(pfx); fi.Mode().Perm() != 0o600 {
+	// Windows has no Unix modes: the file is kept private by its folder ACL there.
+	if fi, _ := os.Stat(pfx); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("the PFX file is mode %o", fi.Mode().Perm())
 	}
 	back := filepath.Join(dir, "back.pem")
@@ -251,7 +253,8 @@ func TestCertificateConvertRoundTrip(t *testing.T) {
 	if got := must(os.ReadFile(back)); !bytes.Equal(got, must(os.ReadFile(both))) {
 		t.Errorf("PFX to PEM:\n%s", got)
 	}
-	if fi, _ := os.Stat(back); fi.Mode().Perm() != 0o600 {
+	// Windows has no Unix modes: the file is kept private by its folder ACL there.
+	if fi, _ := os.Stat(back); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("the PEM with a key is mode %o", fi.Mode().Perm())
 	}
 	// Without --include-key the key is left out, and data.note says so.
