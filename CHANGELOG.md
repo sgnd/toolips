@@ -25,9 +25,9 @@ These commands are experimental in their first minor release (see the README sec
 - `time show`, `time convert` and `time compare`: times in any zone of the built-in IANA database, Unix times, calendar and elapsed differences; `time cron show`: a cron schedule in words and its next runs.
 - `number convert` (bases 2 to 36 and Roman numerals) and `number unit convert` (eleven kinds of units).
 - `data csv format`, `check`, `edit`, `split`, `compare` and `create`, with the standard library's `encoding/csv`. `format`, `check`, `edit` and `split` read one row at a time: `check` lists every bad row with its row, line and column; `split` writes files of `--rows` N rows, each with the header, and refuses to replace a file before it writes any. A row may be at most 1 MiB.
-- `security password check`: a strength score of 0 to 4 worked out on this machine (length, kinds of characters, repeats and sequences, and a built-in list of the 1000 most common passwords from SecLists, MIT licence); the method is in the help. With `--hash-file` it checks the password against a bcrypt or Argon2id hash. No breach service is asked.
+- `security password check`: a strength score of 0 to 4 worked out on this machine (length, kinds of characters, repeats and sequences, and a built-in list of the 1000 most common passwords from SecLists, MIT licence); the method is in the help. With `--hash-file` it checks the password against a bcrypt or Argon2id hash; an Argon2id hash that asks for more than 256 MiB or 16 passes is `PASSWORD_HASH_INVALID`. No breach service is asked.
 - `security password hash`: Argon2id (the default) or bcrypt (`--cost`). A password comes from `--password-file` or stdin only and is never printed.
-- `security certificate show`, `check` and `convert`: PEM, DER and PKCS#12 certificate files, read locally. `check` lists the dates, chain, host and key checks; `convert` writes PKCS#12 with AES-256-CBC and a key only to a file of mode 0600. P7B is not supported.
+- `security certificate show`, `check` and `convert`: PEM, DER and PKCS#12 certificate files, read locally. `check` lists the dates, chain, host and key checks; `convert` writes PKCS#12 with AES-256-CBC and a key only to a file of mode 0600 (on Windows the file takes the access rules of its folder). P7B is not supported.
 - Five error codes: `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH` and `PASSWORD_HASH_INVALID` (exit 2); `PASSWORD_WRONG` (exit 4), a password that does not match its hash or does not open a PKCS#12 file.
 - `software.sslmate.com/src/go-pkcs12` v0.8.0 (BSD-3-Clause) for PKCS#12, in the third-party notices with the SecLists list.
 - `data json query --timeout` and `data xml query --timeout`: stop a query that runs longer; no limit unless given.
@@ -36,6 +36,7 @@ These commands are experimental in their first minor release (see the README sec
 ### Changed
 
 - The help of `--indent` and `--minify` no longer names JSON, as XML, YAML and TOML take them too.
+- A file of `--password-file`, `--hash-file` or `--key-file` that cannot be opened is named by its flag: the message and the command in the hint show `FILE`, not the path.
 
 ### Fixed
 

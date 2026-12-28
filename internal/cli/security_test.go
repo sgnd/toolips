@@ -145,6 +145,40 @@ func TestPasswordNeverPrinted(t *testing.T) {
 	}
 }
 
+// A secret file that cannot be opened is named by its flag: neither the
+// message nor the command in the hint shows the path given, in text or in
+// JSON, and the code still says what went wrong.
+func TestSecretFilePathNotShown(t *testing.T) {
+	const given = "Typed-In-Place-7q"
+	missing := filepath.Join(t.TempDir(), "no-folder", given)
+	folder := filepath.Join(t.TempDir(), given)
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pwFile := writeText(t, "pw.txt", secretPW+"\n")
+	cert := writeNamed(t, "a.pem", certtest.CertPEM(certtest.New().Leaf))
+	in := writeText(t, "in.txt", "abc\n")
+	for _, c := range []struct {
+		args []string
+		code string
+	}{
+		{[]string{"security", "password", "check", "--password-file", missing}, "INPUT_NOT_FOUND"},
+		{[]string{"security", "password", "check", "--password-file", folder}, "READ_FAILED"},
+		{[]string{"security", "password", "check", "--password-file", pwFile, "--hash-file", missing}, "INPUT_NOT_FOUND"},
+		{[]string{"security", "certificate", "show", cert, "--password-file", missing}, "INPUT_NOT_FOUND"},
+		{[]string{"text", "hash", in, "--key-file", missing}, "INPUT_NOT_FOUND"},
+	} {
+		if all := runAll(t, c.args); strings.Contains(all, given) {
+			t.Errorf("%v showed the path given:\n%s", c.args[:3], all)
+		}
+		_, env := runFailure(t, append(c.args, "-o", "json"))
+		e, _ := env["error"].(map[string]any)
+		if e["code"] != c.code || !strings.Contains(e["hint"].(string), "-file FILE") {
+			t.Errorf("%v: %v, want %s and a hint naming FILE", c.args[:3], e, c.code)
+		}
+	}
+}
+
 // The fixed certificate set as files: the leaf, the chain, the key, a key
 // of another certificate.
 func certFiles(t *testing.T) (leaf, chain, key, otherKey string) {
@@ -290,4 +324,24 @@ func must(b []byte, err error) []byte {
 		panic(err)
 	}
 	return b
+}
+
+// The help names what a user needs before writing a key file or a PKCS#12
+// file: the rounds of the PKCS#12 lock, the Argon2id caps, and that the
+// file mode does not apply on Windows.
+func TestCertificateAndPasswordHelpNotes(t *testing.T) {
+	for path, want := range map[string][]string{
+		"security certificate convert": {"2048 rounds", "On Windows the\nmode does not apply"},
+		"security password check":      {"256 MiB, 16 passes or 64 lanes"},
+	} {
+		c, _, err := newRoot().Find(strings.Fields(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range want {
+			if !strings.Contains(c.Long, w) {
+				t.Errorf("%s: the help lacks %q", path, w)
+			}
+		}
+	}
 }

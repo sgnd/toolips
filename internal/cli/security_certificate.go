@@ -223,12 +223,15 @@ PKCS#12 need --to.
   DER      one certificate: an input with more is USAGE
   PKCS#12  the first certificate with its key and the others as its chain,
            locked with the password of --password-file (AES-256-CBC with
-           PBKDF2-HMAC-SHA-256, which OpenSSL 1.1.1 and later read); a key
+           PBKDF2-HMAC-SHA-256 and 2048 rounds, the OpenSSL 3 default, which
+           OpenSSL 1.1.1 and later read; use a long random password); a key
            that does not belong to the first certificate is
            CERTIFICATE_KEY_MISMATCH (exit 2)
 
 The same --password-file opens a PKCS#12 input. A file that holds a private
-key is written with mode 0600, readable by its owner only.
+key is written with mode 0600, readable by its owner only. On Windows the
+mode does not apply: the file takes the access rules of its folder, so
+write it to a folder only you can read.
 
 ` + certInputHelp,
 		Example: `  toolips security certificate convert server.pem --to server.der
@@ -305,7 +308,7 @@ key is written with mode 0600, readable by its owner only.
 	}
 	cmd.Flags().StringVar(&pwFile, "password-file", "", flagDict["password-file"].usage)
 	cmd.Flags().StringVar(&format, "format", "", flagDict["format"].usage+": "+strings.Join(certFormats, ", "))
-	cmd.Flags().BoolVar(&withKey, "include-key", false, "write the private keys too (PEM only), in a file of mode 0600")
+	cmd.Flags().BoolVar(&withKey, "include-key", false, "write the private keys too (PEM only), in a file of mode 0600 (on Windows: the folder's access rules)")
 	addWriteFlags(cmd)
 	return cmd
 }
