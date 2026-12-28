@@ -126,6 +126,11 @@ use [AGENTS.md](AGENTS.md).
 | `network dns show` | A, AAAA, MX, SPF and DMARC records |
 | `network email check` | MX, SPF and DMARC records, and which are missing, more than one SPF record, or a DMARC policy of p=none |
 | `security jwt show` | A token's header and claims, with readable times; the token is read from a file or stdin |
+| `security password check` | Score a password 0 to 4 on this machine (length, kinds of characters, repeats and sequences, a built-in list of 1000 common passwords; the method is in `--help`), or check it against a bcrypt or Argon2id hash with `--hash-file`: no match is `PASSWORD_WRONG`. The password comes from `--password-file` or stdin and is never printed; nothing is looked up online (experimental) |
+| `security password hash` | Hash a password with Argon2id (64 MiB, 3 passes, 4 lanes; the default) or bcrypt (`--cost` 10 to 16, 12 unless given) (experimental) |
+| `security certificate show` | The certificates of a PEM, DER or PKCS#12 file: subject, issuer, serial, dates and days left, names, key, signature, CA and self-signed, SHA-256 fingerprint; a private key is named by kind, never printed (experimental) |
+| `security certificate check` | Check each certificate's dates (`--days N` also fails one that ends within N days), that each is signed by the next, the host (`--host`), and that the key (`--private-key`, or the one in the file) belongs to the first; a key that does not is `CERTIFICATE_KEY_MISMATCH`, another failed check `CERTIFICATE_CHECK_FAILED` (experimental) |
+| `security certificate convert` | PEM, DER and PKCS#12 (.pfx, .p12) to each other; PKCS#12 is locked with `--password-file` (AES-256-CBC, PBKDF2-HMAC-SHA-256); a key goes into PEM only with `--include-key`, in a file of mode 0600. P7B is not read or written (experimental) |
 | `security secret create` | Random secrets for API keys and tokens: `--bytes` (16 to 1024, default 32) from the system's secure random source, as base64url, base64, base32 or hex (`--count` up to 1000) |
 | `security uuid create` | Random UUIDs, version 4 or 7 (`--version`, `--count` up to 1000) |
 | `text encode / decode` | base64, base64url, base32, hex, URL (percent) encoding and HTML entities, for TEXT, stdin or `--file` (at most 16 MiB); bytes that are not text are written with `--to` |
@@ -164,7 +169,7 @@ use [AGENTS.md](AGENTS.md).
 | `data csv format` | Write CSV again: quotes only where needed, `--to-delimiter` for another separator, `--crlf` line ends. Read one row at a time; a result written to `--to` has no size limit (experimental) |
 | `data csv check` | Check CSV without stopping at the first mistake: every bad row with its row, line and column (`--limit`, 100 unless given); a file of any size in little memory; bad rows are `CSV_INVALID` (experimental) |
 | `data csv edit` | Keep (`--columns`), drop (`--drop`) or rename (`--rename OLD=NEW`) columns, by header name or by number with `--no-header` (experimental) |
-| `data csv split` | Split into files of `--rows` N data rows in `--to-dir`, each with the header (`users-001.csv`); refuses to replace a file without `--overwrite`, before anything is written (experimental) |
+| `data csv split` | Split into files of `--rows` N data rows in `--to-dir`, each with the header (`users-001.csv`); refuses to replace a file without `--overwrite`, before anything is written; an input that changes during the split is `READ_FAILED`, and nothing is written (experimental) |
 | `data csv compare` | Columns and rows added or removed and cells changed between two CSV files; rows by position or by `--key COLUMN` (experimental) |
 | `data csv create` | Sample CSV rows from a JSON Schema of one row, as `data json create` makes values; `--count` (10 unless given), `--seed` (experimental) |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files, or their HMAC with `--key-file` |
@@ -192,9 +197,9 @@ code has one exit code:
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED`, `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
-| 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
+| 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | timeout | `HOST_TIMEOUT` (a host or DNS server did not answer in time), `QUERY_TIMEOUT` (a query ran past its `--timeout`) |
@@ -254,8 +259,9 @@ Experimental in the next release: `data json show`, `query`, `compare` and
 `check`, `convert` and `query`, `data toml format`, `check` and
 `convert`, `text edit`, `query`, `split` and `create`, `video subtitle
 convert` and `edit`, `time show`, `convert`, `compare` and `cron show`,
-`number convert` and `unit convert`, and `data csv format`, `check`, `edit`,
-`split`, `compare` and `create`.
+`number convert` and `unit convert`, `data csv format`, `check`, `edit`,
+`split`, `compare` and `create`, `security password check` and `hash`, and
+`security certificate show`, `check` and `convert`.
 
 ## Size and memory
 

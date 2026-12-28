@@ -159,9 +159,9 @@ func newRoot() *cobra.Command {
 For you and your AI agent.
 
 Private: document, image, file, data, security and text commands work on
-local files only and never use the network. Network commands connect to the host you
-name; "network http show" follows redirects to other hosts, the DNS commands
-ask your DNS resolver, and "network domain list" asks crt.sh.`,
+local files only and never use the network. Network commands connect to the
+host you name; "network http show" follows redirects to other hosts, the DNS
+commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 		Example:       "Start: toolips list",
 		SilenceErrors: true,
 		SilenceUsage:  true,

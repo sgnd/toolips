@@ -34,7 +34,8 @@ TEXT is the text or URL the code holds. Pass "-" to read it from stdin (first
 line). --level is the error correction: L, M (default), Q or H; a higher level
 survives more damage and makes a bigger code. --scale is the pixels per
 module (default 8); the image may be at most 8192 pixels on a side, so a
-large code needs a smaller scale. The code has the standard 4-module white border.
+large code needs a smaller scale. The code has the standard 4-module white
+border.
 The image goes to --to (default qr.png); an existing file stops the command
 unless --overwrite is set. Everything is made on this machine.`,
 		Example: `  toolips image qr create https://example.com --to site.png

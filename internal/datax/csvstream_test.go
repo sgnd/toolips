@@ -60,37 +60,39 @@ func bigCSV(rows int) []byte {
 }
 
 // Reading and writing one row at a time keeps the heap bounded however
-// many rows there are: the heap is sampled while 1,000 and 100,000 rows
-// are copied, and must stay under a bound far below the input size.
+// many rows there are: the heap is sampled every 10,000 rows while 100,000
+// rows are copied, and must stay under a bound far below the input size.
 func TestCSVCopyMemoryBounded(t *testing.T) {
-	const bound = 2 << 20
-	for _, rows := range []int{1000, 100000} {
-		in := bigCSV(rows)
-		runtime.GC()
-		var ms runtime.MemStats
-		runtime.ReadMemStats(&ms)
-		base := ms.HeapAlloc
-		peak := uint64(0)
-		r := NewCSVReader(bytes.NewReader(in), ',')
-		w := CSVWriter(io.Discard, ';', false)
-		n := 0
-		err := CopyCSV(r, w, func(row int, rec []string) ([]string, error) {
-			n++
-			if row%10000 == 0 {
-				runtime.GC()
-				runtime.ReadMemStats(&ms)
-				if ms.HeapAlloc > base {
-					peak = max(peak, ms.HeapAlloc-base)
-				}
+	const rows, bound = 100000, 2 << 20
+	in := bigCSV(rows)
+	runtime.GC()
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	base := ms.HeapAlloc
+	peak, samples := uint64(0), 0
+	r := NewCSVReader(bytes.NewReader(in), ',')
+	w := CSVWriter(io.Discard, ';', false)
+	n := 0
+	err := CopyCSV(r, w, func(row int, rec []string) ([]string, error) {
+		n++
+		if row%10000 == 0 {
+			samples++
+			runtime.GC()
+			runtime.ReadMemStats(&ms)
+			if ms.HeapAlloc > base {
+				peak = max(peak, ms.HeapAlloc-base)
 			}
-			return rec, nil
-		})
-		if err != nil || n != rows+1 {
-			t.Fatalf("%d rows: %v, %d copied", rows, err, n)
 		}
-		if peak > bound {
-			t.Errorf("%d rows (%d bytes): heap grew %d bytes, bound %d", rows, len(in), peak, bound)
-		}
+		return rec, nil
+	})
+	if err != nil || n != rows+1 {
+		t.Fatalf("%d rows: %v, %d copied", rows, err, n)
+	}
+	if samples < 10 {
+		t.Fatalf("the heap was sampled %d times, want 10", samples)
+	}
+	if peak > bound {
+		t.Errorf("%d rows (%d bytes): heap grew %d bytes, bound %d", rows, len(in), peak, bound)
 	}
 }
 

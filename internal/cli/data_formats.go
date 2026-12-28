@@ -595,9 +595,9 @@ first mistake. Deeper nesting is DATA_TOO_COMPLEX (exit 2).` + extra,
 }
 
 func dataYAMLCheck() *cobra.Command {
-	return dataCheck("yaml", datax.CheckYAML, ` A key written twice in one mapping
-is YAML_INVALID; aliases that expand past about a million values are
-DATA_TOO_COMPLEX.`)
+	return dataCheck("yaml", datax.CheckYAML, `
+A key written twice in one mapping is YAML_INVALID; aliases that expand
+past about a million values are DATA_TOO_COMPLEX.`)
 }
 
 func dataXMLCheck() *cobra.Command {
@@ -643,8 +643,9 @@ func dataTOMLConvert() *cobra.Command {
 (1979-05-27T07:32:00Z); inf and nan have no JSON form and are
 DATA_UNSUPPORTED (exit 2).
 
-` + tomlOrderHelp + ` A float is written with the fewest digits that read
-back as the same float: 1.10 becomes 1.1.
+` + tomlOrderHelp + `
+A float is written with the fewest digits that read back as the same
+float: 1.10 becomes 1.1.
 
 ` + dataInputHelp + `
 

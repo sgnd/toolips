@@ -18,7 +18,8 @@ func tlsCheck() *cobra.Command {
 	var port string
 	var timeout time.Duration
 	cmd := &cobra.Command{
-		Long: `Check a host's TLS certificate: expiry, chain and protocol. It connects to the host you name.
+		Long: `Check a host's TLS certificate: expiry, chain and protocol. It connects to
+the host you name.
 The host may be a name, host:port or an https:// URL; a port there wins over
 the default of --port.`,
 		Args: cobra.ExactArgs(1),

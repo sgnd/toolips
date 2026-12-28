@@ -5,6 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	"github.com/spf13/cobra"
+
+	"github.com/sgnd/toolips/internal/out"
 )
 
 // The CSV commands of batch 2.
@@ -211,4 +216,62 @@ func TestTimeConvertClockChangeNote(t *testing.T) {
 	if msg, _ := errOf(env)["message"].(string); code != 2 || !strings.Contains(msg, "is not an hour") {
 		t.Errorf("cron: exit %d, %v", code, env)
 	}
+}
+
+// An input that changes between the two passes of split stops the run with
+// READ_FAILED, and no file reaches --to-dir: neither the first parts nor a
+// part without the rows the first pass did not see.
+func TestCSVSplitInputChanged(t *testing.T) {
+	for name, change := range map[string]string{
+		"rows added":   "id,name\n1,a\n2,b\n3,c\n4,d\n5,e\n6,f\n7,g\n",
+		"rows removed": "id,name\n1,a\n",
+	} {
+		in := writeText(t, "users.csv", "id,name\n1,a\n2,b\n3,c\n4,d\n5,e\n")
+		csvSplitBetween = func() {
+			if err := os.WriteFile(in, []byte(change), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dir := filepath.Join(t.TempDir(), "parts")
+		code, env := runFailure(t, []string{"data", "csv", "split", in, "--rows", "2", "--to-dir", dir, "-o", "json"})
+		csvSplitBetween = func() {}
+		msg, _ := errOf(env)["message"].(string)
+		if code != out.ExitFailed || errOf(env)["code"] != "READ_FAILED" || !strings.Contains(msg, "changed while it was split") {
+			t.Errorf("%s: exit %d, %v", name, code, env)
+		}
+		if fileExists(dir) {
+			t.Errorf("%s: the split left %s", name, dir)
+		}
+	}
+	// Into a folder that exists, with --overwrite: its files stay as they were.
+	in := writeText(t, "users.csv", "id,name\n1,a\n2,b\n3,c\n")
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "users-001.csv"), []byte("keep"), 0o644)
+	csvSplitBetween = func() { _ = os.WriteFile(in, []byte("id,name\n1,a\n2,b\n3,c\n4,d\n"), 0o644) }
+	defer func() { csvSplitBetween = func() {} }()
+	wantCode(t, []string{"data", "csv", "split", in, "--rows", "2", "--to-dir", dir, "--overwrite"}, "READ_FAILED")
+	ents, _ := os.ReadDir(dir)
+	if b, _ := os.ReadFile(filepath.Join(dir, "users-001.csv")); string(b) != "keep" || len(ents) != 1 {
+		t.Errorf("the folder changed: %q, %d entries", b, len(ents))
+	}
+}
+
+// Every line of every command's help fits 80 columns, as a terminal shows
+// it; the help of data csv format had one longer line.
+func TestHelpLinesFit(t *testing.T) {
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		if c.Name() == "completion" {
+			return // cobra writes this help
+		}
+		for _, l := range strings.Split(c.Long, "\n") {
+			if n := utf8.RuneCountInString(l); n > 80 {
+				t.Errorf("%s: a help line of %d columns: %q", c.CommandPath(), n, l)
+			}
+		}
+		for _, s := range c.Commands() {
+			walk(s)
+		}
+	}
+	walk(newRoot())
 }

@@ -68,7 +68,11 @@ command line.
 7. **Secrets go in a file or on stdin.** `toolips document pdf encrypt` and
    `decrypt` read the password from `--password-file FILE` (or `-` for
    stdin), and `toolips security jwt show` reads the token from a file
-   argument or stdin. An HMAC key goes in `--key-file FILE` (or `-` for
+   argument or stdin. `toolips security password check` and `hash` read
+   the password from `--password-file FILE` or stdin, never an argument;
+   `toolips security certificate` commands open a PKCS#12 file with
+   `--password-file`. A private key is never printed; `certificate
+   convert --include-key` writes it to a file of mode 0600. An HMAC key goes in `--key-file FILE` (or `-` for
    stdin) of `toolips text hash` and `toolips file hash`; it is never printed.
    Never echo them, and do not leave the file behind. A secret from
    `toolips security secret create` is printed once: store it where the
@@ -144,7 +148,12 @@ command line.
 - `toolips network tls check`: Check the TLS certificate of a host
 - `toolips number convert`: Write a number in other bases and as a Roman numeral
 - `toolips number unit convert`: Convert a quantity to other units
+- `toolips security certificate check`: Check the dates, chain, host and key of a certificate file
+- `toolips security certificate convert`: Convert a certificate between PEM, DER and PKCS#12
+- `toolips security certificate show`: Show the certificates of a PEM, DER or PKCS#12 file
 - `toolips security jwt show`: Show the header and claims of a JWT
+- `toolips security password check`: Score how strong a password is, or check it against a hash
+- `toolips security password hash`: Hash a password with Argon2id or bcrypt
 - `toolips security secret create`: Make random secrets for API keys and tokens
 - `toolips security uuid create`: Make random UUIDs (version 4 or 7)
 - `toolips text create`: Make lorem ipsum text or ULIDs
@@ -210,9 +219,9 @@ next. A mistyped command name may come with `error.suggestion`.
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED` (the run was stopped), `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
-| 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` |
+| 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | timeout | `HOST_TIMEOUT`: try again, or raise `--timeout`; `QUERY_TIMEOUT`: a `data json query` or `data xml query` ran past its `--timeout` |

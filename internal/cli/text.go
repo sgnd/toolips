@@ -32,8 +32,8 @@ func textEncode() *cobra.Command {
 		Long: `Encode text or a file as base64, base64url (no padding), base32, hex, URL
 (percent) encoding or HTML entities.
 
-` + textInputHelp + ` The result is printed, or written
-to --to.`,
+` + textInputHelp + `
+The result is printed, or written to --to.`,
 		Example: `  toolips text encode "hello world"                       # aGVsbG8gd29ybGQ=
   toolips text encode "a b&c" --encoding url              # a+b%26c
   toolips text encode --file logo.png --to logo.b64`,
@@ -66,9 +66,10 @@ func textDecode() *cobra.Command {
 		Long: `Decode base64, base64url, base32, hex, URL (percent) encoding or HTML
 entities back to text or bytes.
 
-` + textInputHelp + ` Spaces and line breaks in base64,
-base64url, base32 and hex are skipped. The result is printed when it is
-text (UTF-8); bytes that are not text need --to, the file to write them to.
+` + textInputHelp + `
+Spaces and line breaks in base64, base64url, base32 and hex are skipped.
+The result is printed when it is text (UTF-8); bytes that are not text need
+--to, the file to write them to.
 Input that is not valid in the encoding is ENCODING_INVALID (exit 2).`,
 		Example: `  toolips text decode aGVsbG8gd29ybGQ=                     # hello world
   toolips text decode "a+b%26c" --encoding url            # a b&c
@@ -104,8 +105,9 @@ func textHash() *cobra.Command {
 		Long: `Print the checksum of a text (SHA-256 by default), or its HMAC with
 --key-file.
 
-` + textInputHelp + ` The text is hashed as given: an
-argument has no line break at the end, stdin and a file are taken whole.
+` + textInputHelp + `
+The text is hashed as given: an argument has no line break at the end,
+stdin and a file are taken whole.
 --key-file names a file that holds the HMAC key (its first line), or "-"
 for stdin; the key is never printed. sha1 and md5 are for checking old
 sums only; they are not safe for security use.`,

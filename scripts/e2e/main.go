@@ -4,6 +4,7 @@
 //	e2e result OK CODE SEEN < out.json   # one JSON object; ok is OK (true or false); error.code is CODE ("-" for none); the command id is added to SEEN
 //	e2e missing SCHEMA SEEN              # print each command id of `toolips schema` (in SCHEMA) that SEEN lacks; exit 1 when one is missing
 //	e2e silent SECONDS                   # listen on TCP and UDP on 127.0.0.1 and never answer, for SECONDS; print "TCP_ADDR UDP_ADDR" first
+//	e2e certs DIR                        # write the fixed test certificates and keys into DIR: leaf.pem, chain.pem, leaf.key, other.key
 package main
 
 import (
@@ -18,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sgnd/toolips/internal/certx/certtest"
 )
 
 func main() {
@@ -43,8 +46,27 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 			return fmt.Errorf("SECONDS must be a whole number above 0, not %q", args[1])
 		}
 		return silent(time.Duration(secs)*time.Second, stdout)
+	case len(args) == 2 && args[0] == "certs":
+		return certs(args[1])
 	}
-	return errors.New("usage: e2e result OK CODE SEEN | e2e missing SCHEMA SEEN | e2e silent SECONDS")
+	return errors.New("usage: e2e result OK CODE SEEN | e2e missing SCHEMA SEEN | e2e silent SECONDS | e2e certs DIR")
+}
+
+// certs writes the fixed certificate set of the tests: made at each run,
+// so no key is kept in the repository.
+func certs(dir string) error {
+	s := certtest.New()
+	for name, b := range map[string][]byte{
+		"leaf.pem":  certtest.CertPEM(s.Leaf),
+		"chain.pem": append(certtest.CertPEM(s.Leaf), certtest.CertPEM(s.CA)...),
+		"leaf.key":  certtest.KeyPEM(s.LeafKey),
+		"other.key": certtest.KeyPEM(certtest.Key(9)),
+	} {
+		if err := os.WriteFile(dir+"/"+name, b, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // silent is a host that never answers, for the timeout checks: a TCP

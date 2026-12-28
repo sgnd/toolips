@@ -53,24 +53,29 @@ var (
 	CodeQRTooLong       = def("QR_TOO_LONG", ExitInvalid)
 	CodeJWTInvalid      = def("JWT_INVALID", ExitInvalid)
 	CodeSumFileInvalid  = def("SUM_FILE_INVALID", ExitInvalid)
-	CodeEncodingBad     = def("ENCODING_INVALID", ExitInvalid) // text that is not valid in the encoding `text decode` was given
-	CodeInputTooLarge   = def("INPUT_TOO_LARGE", ExitInvalid)  // a text or data input, key or password over its limit
-	CodeJSONInvalid     = def("JSON_INVALID", ExitInvalid)     // input that is not one valid JSON value
-	CodeYAMLInvalid     = def("YAML_INVALID", ExitInvalid)     // input that is not valid YAML
-	CodeCSVInvalid      = def("CSV_INVALID", ExitInvalid)      // input that is not valid CSV, or a header that names a column twice
-	CodeXMLInvalid      = def("XML_INVALID", ExitInvalid)      // input that is not one well-formed XML document
-	CodeTOMLInvalid     = def("TOML_INVALID", ExitInvalid)     // input that is not valid TOML
-	CodeDataComplex     = def("DATA_TOO_COMPLEX", ExitInvalid) // data nested too deep, or YAML aliases that expand too far
-	CodeDataUnsupp      = def("DATA_UNSUPPORTED", ExitInvalid) // data the target format cannot hold, or input a reader does not take
-	CodeSubtitleInvalid = def("SUBTITLE_INVALID", ExitInvalid) // input that is not a valid SubRip or WebVTT file
+	CodeEncodingBad     = def("ENCODING_INVALID", ExitInvalid)         // text that is not valid in the encoding `text decode` was given
+	CodeInputTooLarge   = def("INPUT_TOO_LARGE", ExitInvalid)          // a text or data input, key or password over its limit
+	CodeJSONInvalid     = def("JSON_INVALID", ExitInvalid)             // input that is not one valid JSON value
+	CodeYAMLInvalid     = def("YAML_INVALID", ExitInvalid)             // input that is not valid YAML
+	CodeCSVInvalid      = def("CSV_INVALID", ExitInvalid)              // input that is not valid CSV, or a header that names a column twice
+	CodeXMLInvalid      = def("XML_INVALID", ExitInvalid)              // input that is not one well-formed XML document
+	CodeTOMLInvalid     = def("TOML_INVALID", ExitInvalid)             // input that is not valid TOML
+	CodeDataComplex     = def("DATA_TOO_COMPLEX", ExitInvalid)         // data nested too deep, or YAML aliases that expand too far
+	CodeDataUnsupp      = def("DATA_UNSUPPORTED", ExitInvalid)         // data the target format cannot hold, or input a reader does not take
+	CodeSubtitleInvalid = def("SUBTITLE_INVALID", ExitInvalid)         // input that is not a valid SubRip or WebVTT file
+	CodeCertInvalid     = def("CERTIFICATE_INVALID", ExitInvalid)      // input that holds no certificate or key that can be read
+	CodeCertCheckFailed = def("CERTIFICATE_CHECK_FAILED", ExitInvalid) // a check of `security certificate check` that failed: dates, chain or host
+	CodeCertKeyMismatch = def("CERTIFICATE_KEY_MISMATCH", ExitInvalid) // a private key that does not belong to its certificate
+	CodePasswordHashBad = def("PASSWORD_HASH_INVALID", ExitInvalid)    // a hash that is not a bcrypt or Argon2id hash that can be read
 
 	CodeInputNotFound  = def("INPUT_NOT_FOUND", ExitNotFound)
 	CodeDomainNotFound = def("DOMAIN_NOT_FOUND", ExitNotFound)
 	CodeEngineMissing  = reserved("ENGINE_MISSING", ExitNotFound) // the first engine arrives with video
 	CodeModelMissing   = reserved("MODEL_MISSING", ExitNotFound)  // the first model arrives in batch 3
 
-	CodePDFPassword = def("PDF_PASSWORD_WRONG", ExitUnreachable) // the one authentication failure: a PDF that needs a password and is not opened, by the password given or because the command takes none
+	CodePDFPassword = def("PDF_PASSWORD_WRONG", ExitUnreachable) // a PDF that needs a password and is not opened, by the password given or because the command takes none
 
+	CodePasswordWrong   = def("PASSWORD_WRONG", ExitUnreachable) // a password that does not match its hash, or does not open a PFX file
 	CodeHostUnreachable = def("HOST_UNREACHABLE", ExitUnreachable)
 	CodeTLSFailed       = def("TLS_FAILED", ExitUnreachable)
 
