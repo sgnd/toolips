@@ -135,7 +135,7 @@ func cronValue(s string, cf cronField) (int, error) {
 	}
 	v, err := strconv.Atoi(s)
 	if err != nil || v < cf.min || v > cf.max || len(s) > 2 {
-		return 0, invalid("%q is not a %s: use %d to %d", s, cf.name, cf.min, cf.max)
+		return 0, invalid("%q is not %s: use %d to %d", s, withArticle(cf.name), cf.min, cf.max)
 	}
 	return v, nil
 }
@@ -295,4 +295,12 @@ func listOf(set uint64, lo, hi int, names []string) string {
 		return strings.Join(items, "")
 	}
 	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
+}
+
+// withArticle puts "a" or "an" before the name of a cron field: "an hour".
+func withArticle(name string) string {
+	if name == "hour" || strings.ContainsRune("aeiou", rune(name[0])) {
+		return "an " + name
+	}
+	return "a " + name
 }

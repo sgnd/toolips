@@ -198,6 +198,33 @@ awk 'BEGIN { printf "<r>"; for (i = 0; i < 3000; i++) printf "<a/>"; print "</r>
 run 7 false QUERY_TIMEOUT data xml query '//a[count(//a) > 0]' big.xml --timeout 1ns
 run 0 true - data json query '$.name' data.json --timeout 1m
 
+# Data, CSV: format, check, edit, split, compare and create.
+printf 'id;name;city\n1;ann;"New\nYork"\n2;bob;Oslo\n3;cy;Rome\n4;di;Lima\n5;ed;Kyiv\n' >semi.csv
+printf 'id,name\n1,ann\n2,"bob\n3,cy,extra\n' >bad.csv
+printf 'id,name,city\n1,ann,Paris\n2,bob,Oslo\n6,fay,Bern\n' >next.csv
+run 0 true - data csv format semi.csv --delimiter ';' --to-delimiter ,
+run 0 true - data csv format semi.csv --delimiter ';' --to-delimiter , --to comma.csv
+run 8 false OUTPUT_EXISTS data csv format semi.csv --delimiter ';' --to comma.csv
+run 0 true - data csv check comma.csv
+runin comma.csv 0 true - data csv check
+run 2 false CSV_INVALID data csv check bad.csv
+run 2 false CSV_INVALID data csv format bad.csv
+run 0 true - data csv edit comma.csv --columns name,id --rename name=who
+run 2 false USAGE data csv edit comma.csv --drop nope
+run 0 true - data csv split comma.csv --rows 2 --to-dir parts-csv --dry-run
+[ ! -e parts-csv ] || { echo "e2e: FAIL: data csv split --dry-run wrote parts-csv" >&2; exit 1; }
+run 0 true - data csv split comma.csv --rows 2 --to-dir parts-csv
+exists parts-csv/comma-001.csv parts-csv/comma-002.csv parts-csv/comma-003.csv
+[ ! -e parts-csv/comma-004.csv ] || { echo "e2e: FAIL: data csv split wrote a fourth file" >&2; exit 1; }
+head -n 1 parts-csv/comma-003.csv | grep -qx 'id,name,city' || { echo "e2e: FAIL: data csv split left out the header" >&2; exit 1; }
+run 8 false OUTPUT_EXISTS data csv split comma.csv --rows 2 --to-dir parts-csv
+run 0 true - data csv compare comma.csv next.csv --key id
+run 0 true - data csv create schema.json --count 3 --seed 7
+run 0 true - data csv create schema.json --seed 7 --to created.csv
+run 8 false OUTPUT_EXISTS data csv create schema.json --seed 7 --to created.csv
+run 0 true - time convert '2026-03-08 02:30' --in America/New_York --zone UTC
+grep -q '"note"' "$work/out" || { echo "e2e: FAIL: time convert gave no note for a skipped local time" >&2; exit 1; }
+
 # Text, subtitles, time and numbers: pure Go, no engine and no network.
 printf '# One\nfirst\n# Two\nsecond\n  b \na\nb\n' >notes.md
 printf '1\n00:00:01,000 --> 00:00:02,500\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n' >movie.srt

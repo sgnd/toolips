@@ -52,16 +52,29 @@ func zones(names []string) ([]*time.Location, error) {
 }
 
 func parseTime(s, in string) (time.Time, *time.Location, error) {
+	t, loc, _, err := parseTimeNote(s, in)
+	return t, loc, err
+}
+
+// parseTimeNote is parseTime with the note of timex.ParseNote: a local
+// time the clock skips or shows twice.
+func parseTimeNote(s, in string) (time.Time, *time.Location, string, error) {
 	loc, err := timex.Zone(in)
 	if err != nil {
-		return time.Time{}, nil, usageOf(err)
+		return time.Time{}, nil, "", usageOf(err)
 	}
-	t, err := timex.Parse(s, loc, timeNow())
+	t, note, err := timex.ParseNote(s, loc, timeNow())
 	if err != nil {
-		return time.Time{}, nil, usageOf(err)
+		return time.Time{}, nil, "", usageOf(err)
 	}
-	return t, loc, nil
+	return t, loc, note, nil
 }
+
+const dstHelp = `A local time that a change of the clock skips (02:30 on the day New York
+goes from 02:00 to 03:00) is read with the offset before the change, so it
+becomes 03:30; a local time the clock shows twice (01:30 on the day it goes
+back) is the earlier of the two. Either way a note says so: a "note:" line,
+and data.note in JSON.`
 
 func addInFlag(cmd *cobra.Command, p *string) {
 	cmd.Flags().StringVar(p, "in", "local", flagDict["in"].usage)
@@ -193,11 +206,16 @@ type convertedTime struct {
 type timeConvertOut struct {
 	Format string          `json:"format"`
 	Times  []convertedTime `json:"times"`
+	Note   string          `json:"note,omitempty"`
 }
 
 func (d timeConvertOut) Text() string {
+	note := ""
+	if d.Note != "" {
+		note = "note: " + out.SafeText(d.Note) + "\n"
+	}
 	if len(d.Times) == 1 {
-		return d.Times[0].Text + "\n"
+		return d.Times[0].Text + "\n" + note
 	}
 	w := 0
 	for _, t := range d.Times {
@@ -207,7 +225,7 @@ func (d timeConvertOut) Text() string {
 	for _, t := range d.Times {
 		fmt.Fprintf(&b, "%-*s  %s\n", w, out.SafeText(t.Zone), t.Text)
 	}
-	return b.String()
+	return b.String() + note
 }
 
 func timeConvert() *cobra.Command {
@@ -232,6 +250,8 @@ With one zone the result alone is printed; with more, one line per zone.
 
 ` + timeInputHelp + `
 
+` + dstHelp + `
+
 ` + zoneHelp,
 		Example: `  toolips time convert "2026-12-28 09:30" --in Asia/Jakarta --zone America/New_York
   toolips time convert 1798452000 --zone UTC --format datetime
@@ -248,11 +268,11 @@ With one zone the result alone is printed; with more, one line per zone.
 			if err != nil {
 				return err
 			}
-			t, _, err := parseTime(args[0], in)
+			t, _, note, err := parseTimeNote(args[0], in)
 			if err != nil {
 				return err
 			}
-			d := timeConvertOut{Format: format}
+			d := timeConvertOut{Format: format, Note: note}
 			for i, loc := range locs {
 				s, _ := formatTime(t.In(loc), format)
 				d.Times = append(d.Times, convertedTime{Zone: zoneNames[i], Text: s})

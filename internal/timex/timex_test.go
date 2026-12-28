@@ -173,3 +173,38 @@ func TestCronMistakes(t *testing.T) {
 		}
 	}
 }
+
+// A local time in a change of the clock: a skipped one is read with the
+// offset before the change, a repeated one is the earlier instant, and
+// both say so. Checked with Python zoneinfo (fold=0 for the repeated
+// time; for the skipped one, 02:30 EST is 07:30 UTC).
+func TestParseNoteAtClockChange(t *testing.T) {
+	now := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct{ in, zone, want, note string }{
+		{"2026-03-08 02:30", "America/New_York", "2026-03-08T07:30:00Z", "does not exist"},
+		{"2026-11-01 01:30", "America/New_York", "2026-11-01T05:30:00Z", "happens twice"},
+		{"2026-03-29 02:30", "Europe/Berlin", "2026-03-29T01:30:00Z", "does not exist"},
+		{"2026-10-25T02:30", "Europe/Berlin", "2026-10-25T00:30:00Z", "happens twice"},
+		{"2026-07-01 12:00", "America/New_York", "2026-07-01T16:00:00Z", ""},
+		{"2026-11-01T01:30:00-05:00", "America/New_York", "2026-11-01T06:30:00Z", ""}, // an offset decides
+	} {
+		got, note, err := ParseNote(c.in, mustZone(t, c.zone), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := got.UTC().Format(time.RFC3339); s != c.want || (c.note == "") != (note == "") || !strings.Contains(note, c.note) {
+			t.Errorf("%s in %s: %s, %q; want %s, %q", c.in, c.zone, s, note, c.want, c.note)
+		}
+	}
+}
+
+func TestCronHourArticle(t *testing.T) {
+	_, err := ParseCron("0 24 * * *")
+	if err == nil || !strings.Contains(err.Error(), "is not an hour") {
+		t.Fatalf("got %v", err)
+	}
+	_, err = ParseCron("60 0 * * *")
+	if err == nil || !strings.Contains(err.Error(), "is not a minute") {
+		t.Fatalf("got %v", err)
+	}
+}

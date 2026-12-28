@@ -126,6 +126,12 @@ func init() {
 		{Type: "data", Kind: "toml", Verb: "check", Use: "[FILE]", Short: "Check that a file is valid TOML", Batch: 2, Make: dataTOMLCheck},
 		{Type: "data", Kind: "toml", Verb: "convert", Use: "[FILE]", Short: "Convert TOML to JSON or YAML", Batch: 2, Make: dataTOMLConvert},
 		{Type: "data", Kind: "csv", Verb: "convert", Use: "[FILE]", Short: "Convert CSV to JSON or YAML", Batch: 1, Make: dataCSVConvert},
+		{Type: "data", Kind: "csv", Verb: "format", Use: "[FILE]", Short: "Write CSV again with even quoting, separator and line ends", Batch: 2, Make: dataCSVFormat},
+		{Type: "data", Kind: "csv", Verb: "check", Use: "[FILE]", Short: "Check that a file is valid CSV, listing every bad row", Batch: 2, Make: dataCSVCheck},
+		{Type: "data", Kind: "csv", Verb: "edit", Use: "[FILE]", Short: "Keep, drop, reorder or rename CSV columns", Batch: 2, Make: dataCSVEdit},
+		{Type: "data", Kind: "csv", Verb: "split", Use: "[FILE]", Short: "Split CSV into files of N rows, each with the header", Batch: 2, Make: dataCSVSplit},
+		{Type: "data", Kind: "csv", Verb: "compare", Use: "FILE FILE", Short: "List the differences between two CSV files", Batch: 2, Make: dataCSVCompare},
+		{Type: "data", Kind: "csv", Verb: "create", Use: "[SCHEMA]", Short: "Make sample CSV rows from a JSON Schema", Batch: 2, Make: dataCSVCreate},
 
 		{Type: "file", Verb: "hash", Use: "FILE [FILE...]", Short: "Print the checksum of files", Batch: 1, Results: true, Make: fileHash},
 		{Type: "file", Verb: "check", Use: "[FILE...] --sum-file FILE", Short: "Compare files with a list of checksums", Batch: 1, Make: fileCheck},
@@ -258,6 +264,7 @@ var tiers = map[string]tier{
 	"file hash":      tierRead, "file check": tierRead,
 	"data format": tierChange, "data check": tierRead, "data convert": tierChange,
 	"data show": tierRead, "data query": tierRead, "data compare": tierRead, "data create": tierChange,
+	"data edit": tierChange, "data split": tierChange,
 
 	// The home-wide install is for a person; --project lowers it to change.
 	"agent install": tierPerson,
