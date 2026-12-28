@@ -338,3 +338,44 @@ func TestReadEPUBEncrypted(t *testing.T) {
 		}
 	}
 }
+
+// Raw HTML in the Markdown is never passed through (goldmark without
+// WithUnsafe): block and inline HTML are left out.
+func TestMarkdownToHTMLOmitsRawHTML(t *testing.T) {
+	for _, src := range []string{"<div>block</div>\n", "a <span onclick=\"x\">b</span> c\n", "<script>alert(1)</script>\n"} {
+		b, err := MarkdownToHTML([]byte(src), false, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "<div") || strings.Contains(string(b), "<span") || strings.Contains(string(b), "<script") || !strings.Contains(string(b), "raw HTML omitted") {
+			t.Errorf("%q gave %q", src, b)
+		}
+	}
+}
+
+// Each scheme that may run code is dropped from links and pictures; http,
+// https, mailto and relative addresses stay.
+func TestMarkdownToHTMLDropsUnsafeSchemes(t *testing.T) {
+	for _, u := range []string{"javascript:alert(1)", "vbscript:msgbox(1)", "file:///etc/passwd", "data:text/html,x", "data:application/xhtml+xml,x"} {
+		for _, src := range []string{"[a](" + u + ")", "![a](" + u + ")", "<" + u + ">"} {
+			b, err := MarkdownToHTML([]byte(src), false, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), `="`+u) {
+				t.Errorf("%q kept the address: %s", src, b)
+			}
+		}
+	}
+	for _, u := range []string{"https://example.com/a", "http://example.com/", "mailto:a@example.com", "docs/a.md"} {
+		b, _ := MarkdownToHTML([]byte("[a]("+u+")"), false, "")
+		if !strings.Contains(string(b), `href="`+u+`"`) {
+			t.Errorf("%q dropped: %s", u, b)
+		}
+	}
+	// A picture in data:image (png, gif, jpeg, webp) is kept: goldmark lets it
+	// through as a picture, which runs no code.
+	if b, _ := MarkdownToHTML([]byte("![a](data:image/png;base64,AA==)"), false, ""); !strings.Contains(string(b), `src="data:image/png`) {
+		t.Errorf("data:image picture dropped: %s", b)
+	}
+}
