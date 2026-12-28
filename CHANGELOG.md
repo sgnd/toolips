@@ -2,11 +2,19 @@
 
 All notable changes to Toolips are listed here.
 
-## Unreleased
+## v1.3.0 - 2026-12-28
+
+### Experimental commands
+
+Every command added in this release is experimental: the list is in the README section "Stability", and the help of each ends with the same sentence. For you this means:
+
+- The command works and is tested, as any other.
+- Its flags, its output and its error codes may still change before it is called stable, in the next minor release at the latest. A script or agent that relies on one should pin the Toolips version.
+- A bug in it counts like a bug in any other command: report it and it gets fixed.
+
+The commands that were experimental in v1.1.1 (`text encode`, `decode` and `hash`, `security secret create` and `uuid create`, `file hash --key-file`, `data json format`, `check` and `convert`, `data yaml convert`, `data csv convert`) are now stable: the promise of the README section "Stability" covers them.
 
 ### Added
-
-These commands are experimental in their first minor release (see the README section "Stability").
 
 - `data json show`: the shape of JSON (top value, depth, keys, how many values of each kind).
 - `data json query`: select values with a JSONPath query (RFC 9535); each match keeps its key order and number digits, with its normalized path in `-o json`.
@@ -66,7 +74,11 @@ These commands are experimental in their first minor release (see the README sec
 - Two error codes: `SUBTITLE_INVALID` (exit 2), a subtitle file that is not valid SubRip or WebVTT, with the line; `QUERY_TIMEOUT` (exit 7), a query that ran past its `--timeout`.
 - `snippet create`, `edit`, `exec`, `list`, `show`, `rename` and `remove`: a saved chain of Toolips commands. Each step is one Toolips command, read without a shell, and runs as the same binary; no other program runs. `exec` adds the INPUT files to each step, stops at the first step that fails, and with `--watch DIR` runs on each new file of a folder until Ctrl-C (`CANCELLED`) or `--timeout`. Its tier is the highest of its steps; a step that writes or uses the network makes it need `--yes` from an agent, one yes for every step.
 - `config get`, `set` and `show`: two settings, `output` and `pretty`, applied at a terminal only, so piped output never changes. A flag on the command line wins; any other key is refused. A settings file that cannot be read never stops another command: it runs on its defaults and says so once on stderr.
+- The help of every experimental command ends with one sentence: "Experimental: this command works and is tested, but its flags, output and error codes may still change before it is called stable." A test walks the command table and fails when an experimental command lacks it, or a stable one has it.
 - Toolips now keeps files on disk, only those you save: snippets and settings as JSON files (with a version field, at most 64 KiB) in the folder `toolips` of the user's config folder (`os.UserConfigDir`), mode 0600 in a folder of mode 0700, written whole or not at all. On Windows the files take the access rules of that folder, in the user's profile. The README sections on privacy, stability and uninstall say so.
+  - Snippets: one file per snippet, `toolips/snippets/NAME.json`.
+  - Settings: one file, `toolips/config.json`.
+- The README section "Stability" has a new row, "Settings": Toolips reads only `toolips/config.json` and only the keys `toolips config` lists; a setting never changes piped output, a flag wins over it, and a settings file that cannot be read never stops a command other than `config get`, `set` and `show`.
 
 ### Changed
 

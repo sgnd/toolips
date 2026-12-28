@@ -312,13 +312,13 @@ release may change: the text output for people, help text, and the words of
 `error.code` or the exit code, not on text.
 
 A command added after v1.0.0 is experimental in its first minor release:
-this section and the changelog say so, and that command may still change in
+this section, the changelog and its own help say so, and that command may still change in
 the next minor release. Then it joins this promise. No command is
 experimental in v1.0.0. Experimental in v1.1.1: `text
 encode`, `decode` and `hash`, `security secret create` and `uuid create`,
 `file hash --key-file`, and the `data` commands (`data json format`,
 `check` and `convert`, `data yaml convert`, `data csv convert`).
-Experimental in the next release: `data json show`, `query`, `compare` and
+Experimental in v1.3.0: `data json show`, `query`, `compare` and
 `create`, `data yaml format`, `check` and `compare`, `data xml format`,
 `check`, `convert` and `query`, `data toml format`, `check` and
 `convert`, `text edit`, `query`, `split` and `create`, `video subtitle
