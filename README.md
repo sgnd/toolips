@@ -137,7 +137,7 @@ use [AGENTS.md](AGENTS.md).
 | `video subtitle convert` | Subtitles from SubRip (.srt) to WebVTT (.vtt) and back; plain text, no video is read and no engine is needed (experimental) |
 | `video subtitle edit` | Move subtitles in time: `--shift 2.5s`, `--stretch 25/23.976` for another frame rate; a subtitle that would end before 0 is dropped (experimental) |
 | `time show` | A time (now unless given) in several zones (`--zone`, more than once), with its offset, week, day of the year and Unix time; the zone database is built in (experimental) |
-| `time convert` | A time in other zones (`--zone`) and forms (`--format` rfc3339, rfc1123, datetime, date, unix, unix-ms); reads RFC 3339, dates, RFC 1123 and Unix times in seconds or milliseconds (experimental) |
+| `time convert` | A time in other zones (`--zone`) and forms (`--format` rfc3339, rfc1123, datetime, date, unix, unix-ms); reads RFC 3339, dates, RFC 1123 and Unix times in seconds or milliseconds; a note says when a local time is skipped or shown twice by a change of the clock (experimental) |
 | `time compare` | The difference between two times in calendar units and as elapsed time, which differ across daylight saving time (experimental) |
 | `time cron show` | A cron schedule (five fields or `@daily` and the like) in words, and its next runs (`--count`, `--since`, `--zone`); a schedule that never runs is `USAGE` (experimental) |
 | `number convert` | A whole number of any size in decimal, hex, octal and binary, and as a Roman numeral (1 to 3999); reads `0x`, `0o`, `0b`, Roman numerals and `--base` 2 to 36 (experimental) |
@@ -161,6 +161,12 @@ use [AGENTS.md](AGENTS.md).
 | `data toml check` | Check that the input is valid TOML; a mistake is `TOML_INVALID` with its line and column (experimental) |
 | `data toml convert` | TOML to JSON or YAML; dates and times become their text (experimental) |
 | `data csv convert` | CSV to JSON or YAML, one object per row keyed by the header (or one list per row with `--no-header`); cells stay text. Every `data` command reads FILE or stdin, at most 16 MiB and 512 levels deep (experimental) |
+| `data csv format` | Write CSV again: quotes only where needed, `--to-delimiter` for another separator, `--crlf` line ends. Read one row at a time; a result written to `--to` has no size limit (experimental) |
+| `data csv check` | Check CSV without stopping at the first mistake: every bad row with its row, line and column (`--limit`, 100 unless given); a file of any size in little memory; bad rows are `CSV_INVALID` (experimental) |
+| `data csv edit` | Keep (`--columns`), drop (`--drop`) or rename (`--rename OLD=NEW`) columns, by header name or by number with `--no-header` (experimental) |
+| `data csv split` | Split into files of `--rows` N data rows in `--to-dir`, each with the header (`users-001.csv`); refuses to replace a file without `--overwrite`, before anything is written (experimental) |
+| `data csv compare` | Columns and rows added or removed and cells changed between two CSV files; rows by position or by `--key COLUMN` (experimental) |
+| `data csv create` | Sample CSV rows from a JSON Schema of one row, as `data json create` makes values; `--count` (10 unless given), `--seed` (experimental) |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files, or their HMAC with `--key-file` |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
 | `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips |
@@ -248,7 +254,8 @@ Experimental in the next release: `data json show`, `query`, `compare` and
 `check`, `convert` and `query`, `data toml format`, `check` and
 `convert`, `text edit`, `query`, `split` and `create`, `video subtitle
 convert` and `edit`, `time show`, `convert`, `compare` and `cron show`,
-and `number convert` and `unit convert`.
+`number convert` and `unit convert`, and `data csv format`, `check`, `edit`,
+`split`, `compare` and `create`.
 
 ## Size and memory
 

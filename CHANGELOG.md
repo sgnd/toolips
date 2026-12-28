@@ -24,12 +24,18 @@ These commands are experimental in their first minor release (see the README sec
 - `video subtitle convert` (SubRip to WebVTT and back) and `video subtitle edit` (`--shift`, `--stretch`). Subtitles are read as text: no engine is needed.
 - `time show`, `time convert` and `time compare`: times in any zone of the built-in IANA database, Unix times, calendar and elapsed differences; `time cron show`: a cron schedule in words and its next runs.
 - `number convert` (bases 2 to 36 and Roman numerals) and `number unit convert` (eleven kinds of units).
+- `data csv format`, `check`, `edit`, `split`, `compare` and `create`, with the standard library's `encoding/csv`. `format`, `check`, `edit` and `split` read one row at a time: `check` lists every bad row with its row, line and column; `split` writes files of `--rows` N rows, each with the header, and refuses to replace a file before it writes any. A row may be at most 1 MiB.
 - `data json query --timeout` and `data xml query --timeout`: stop a query that runs longer; no limit unless given.
 - Two error codes: `SUBTITLE_INVALID` (exit 2), a subtitle file that is not valid SubRip or WebVTT, with the line; `QUERY_TIMEOUT` (exit 7), a query that ran past its `--timeout`.
 
 ### Changed
 
 - The help of `--indent` and `--minify` no longer names JSON, as XML, YAML and TOML take them too.
+
+### Fixed
+
+- `time convert` says when a local time falls in a change of the clock, in a `note:` line and in `data.note`: a time the clock skips is read with the offset before the change (02:30 becomes 03:30 on the day New York skips an hour), a time it shows twice is the earlier one. `time show` and `time compare` read such times the same way. The help says so.
+- `time cron show`: an hour out of range says "is not an hour" (it said "is not a hour").
 
 ## v1.2.0 - 2026-12-27
 

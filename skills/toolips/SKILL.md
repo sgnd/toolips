@@ -88,7 +88,13 @@ command line.
 ## Commands
 
 - `toolips agent skill install`: Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips
+- `toolips data csv check`: Check that a file is valid CSV, listing every bad row
+- `toolips data csv compare`: List the differences between two CSV files
 - `toolips data csv convert`: Convert CSV to JSON or YAML
+- `toolips data csv create`: Make sample CSV rows from a JSON Schema
+- `toolips data csv edit`: Keep, drop, reorder or rename CSV columns
+- `toolips data csv format`: Write CSV again with even quoting, separator and line ends
+- `toolips data csv split`: Split CSV into files of N rows, each with the header
 - `toolips data json check`: Check that a file is valid JSON
 - `toolips data json compare`: List the differences between two JSON files
 - `toolips data json convert`: Convert JSON to YAML or CSV

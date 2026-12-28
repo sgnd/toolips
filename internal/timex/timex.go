@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -81,27 +82,83 @@ var epoch = regexp.MustCompile(`^[+-]?\d{1,19}$`)
 // time without an offset (read in loc), a date (midnight in loc), or the
 // RFC 1123 form of mail and HTTP.
 func Parse(s string, loc *time.Location, now time.Time) (time.Time, error) {
+	t, _, err := ParseNote(s, loc, now)
+	return t, err
+}
+
+// ParseNote is Parse that also says, in note, when a local time read in
+// loc falls in a change of the clock (daylight saving time). A time the
+// clock skips is read with the offset in force before the change, so it
+// lands as far after the change as it was meant to be after the skipped
+// start (02:30 on a day New York skips 02:00 to 03:00 is 03:30 EDT). A
+// time the clock shows twice is the earlier of the two. This is the
+// "compatible" choice of RFC 9557 readers, JavaScript Temporal and
+// java.time. note is empty for any other time.
+func ParseNote(s string, loc *time.Location, now time.Time) (time.Time, string, error) {
+	t, local, err := parse(s, loc, now)
+	if err != nil || !local {
+		return t, "", err
+	}
+	t, note := resolveLocal(t, loc)
+	return t, note, nil
+}
+
+// resolveLocal places the wall clock time wall (read in UTC) in loc, and
+// says so when the clock skips or repeats it there.
+func resolveLocal(wall time.Time, loc *time.Location) (time.Time, string) {
+	offsetAt := func(u time.Time) int { _, o := u.In(loc).Zone(); return o }
+	before, after := offsetAt(wall.Add(-24*time.Hour)), offsetAt(wall.Add(24*time.Hour))
+	var fits []time.Time
+	for _, o := range []int{before, after} {
+		u := wall.Add(-time.Duration(o) * time.Second)
+		if offsetAt(u) == o && !slices.ContainsFunc(fits, u.Equal) {
+			fits = append(fits, u)
+		}
+	}
+	day := wall.Format("2006-01-02 15:04:05")
+	switch len(fits) {
+	case 0:
+		u := wall.Add(-time.Duration(before) * time.Second).In(loc)
+		return u, fmt.Sprintf("%s does not exist in %s: the clock skips it; read with the offset before the change, as %s", day, loc, u.Format("15:04:05 MST"))
+	case 2:
+		u := fits[0]
+		if fits[1].Before(u) {
+			u = fits[1]
+		}
+		u = u.In(loc)
+		return u, fmt.Sprintf("%s happens twice in %s: the clock goes back; read as the earlier one, %s", day, loc, u.Format("15:04:05 MST"))
+	}
+	return fits[0].In(loc), ""
+}
+
+// parse is Parse; local says the time had no offset and was read in loc.
+func parse(s string, loc *time.Location, now time.Time) (time.Time, bool, error) {
 	s = strings.TrimSpace(s)
 	switch {
 	case len(s) > maxInput:
-		return time.Time{}, invalid("the time is longer than %d characters", maxInput)
+		return time.Time{}, false, invalid("the time is longer than %d characters", maxInput)
 	case s == "":
-		return time.Time{}, invalid("the time is empty")
+		return time.Time{}, false, invalid("the time is empty")
 	case strings.EqualFold(s, "now"):
-		return now.In(loc), nil
+		return now.In(loc), false, nil
 	case epoch.MatchString(s):
 		n, err := strconv.ParseInt(s, 10, 64)
 		if err != nil {
-			return time.Time{}, invalid("the number %s is too large for a Unix time", s)
+			return time.Time{}, false, invalid("the number %s is too large for a Unix time", s)
 		}
-		return FromUnix(n).In(loc), nil
+		return FromUnix(n).In(loc), false, nil
 	}
 	for _, l := range layouts {
-		if t, err := time.ParseInLocation(l, s, loc); err == nil {
-			return t, nil
+		if strings.Contains(l, "07") || strings.Contains(l, "MST") {
+			if t, err := time.ParseInLocation(l, s, loc); err == nil {
+				return t, false, nil
+			}
+		} else if wall, err := time.Parse(l, s); err == nil {
+			// The wall clock, read in UTC; resolveLocal places it in loc.
+			return wall, true, nil
 		}
 	}
-	return time.Time{}, invalid("cannot read %q as a time: use RFC 3339 (2026-12-28T09:30:00+07:00), a date and time (2026-12-28 09:30), a date (2026-12-28) or a Unix time", s)
+	return time.Time{}, false, invalid("cannot read %q as a time: use RFC 3339 (2026-12-28T09:30:00+07:00), a date and time (2026-12-28 09:30), a date (2026-12-28) or a Unix time", s)
 }
 
 // FromUnix reads a Unix time whose unit follows from its size: below 1e11

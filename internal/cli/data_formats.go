@@ -401,17 +401,9 @@ same data again; data.seed says the seed of each run.
 			if count < 0 || count > 1000 {
 				return out.Usage("--count must be 1 to 1000 (got %d)", count)
 			}
-			var s uint64
-			if seed != "" {
-				n, err := strconv.ParseUint(seed, 10, 64)
-				if err != nil {
-					return out.Usage("--seed must be a whole number from 0 to %d (got %q)", uint64(1<<64-1), seed)
-				}
-				s = n
-			} else {
-				var b [8]byte
-				_, _ = rand.Read(b[:]) // crypto/rand.Read never fails
-				s = binary.LittleEndian.Uint64(b[:])
+			s, err := parseSeed(seed)
+			if err != nil {
+				return err
 			}
 			schema, err := readValue(cmd, "json", fileArg(args))
 			if err != nil {
@@ -449,6 +441,20 @@ same data again; data.seed says the seed of each run.
 	cmd.Flags().StringVar(&seed, "seed", "", flagDict["seed"].usage)
 	addWriteFlags(cmd)
 	return cmd
+}
+
+// parseSeed reads --seed, or makes a random seed when it is empty.
+func parseSeed(seed string) (uint64, error) {
+	if seed == "" {
+		var b [8]byte
+		_, _ = rand.Read(b[:]) // crypto/rand.Read never fails
+		return binary.LittleEndian.Uint64(b[:]), nil
+	}
+	n, err := strconv.ParseUint(seed, 10, 64)
+	if err != nil {
+		return 0, out.Usage("--seed must be a whole number from 0 to %d (got %q)", uint64(1<<64-1), seed)
+	}
+	return n, nil
 }
 
 type dataCreateOut struct {

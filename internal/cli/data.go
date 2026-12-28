@@ -263,13 +263,16 @@ func convertTarget(to, format, from string, targets []string) (string, error) {
 }
 
 // parseDelimiter reads --delimiter: one character, or "tab".
-func parseDelimiter(s string) (rune, error) {
+func parseDelimiter(s string) (rune, error) { return parseDelimiterFlag("delimiter", s) }
+
+// parseDelimiterFlag reads a separator given to --flag.
+func parseDelimiterFlag(flag, s string) (rune, error) {
 	if s == "tab" || s == `\t` {
 		return '\t', nil
 	}
 	r, size := utf8.DecodeRuneInString(s)
 	if size == 0 || size != len(s) || r == utf8.RuneError || r == '"' || r == '\r' || r == '\n' {
-		return 0, out.Usage(`--delimiter must be one character other than a quote or a line break, or tab (got %q)`, s)
+		return 0, out.Usage(`--%s must be one character other than a quote or a line break, or tab (got %q)`, flag, s)
 	}
 	return r, nil
 }

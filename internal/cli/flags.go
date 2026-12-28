@@ -47,6 +47,13 @@ var flagDict = map[string]flagDef{
 	"limit":         {"int", "the most items to show; 0 is no limit"},
 	"zone":          {"stringArray", "a time zone: an IANA name such as Asia/Jakarta, UTC, local or an offset such as +07:00"},
 	"in":            {"string", "the time zone a time without an offset is read in"},
+	"to-delimiter":  {"string", "the character between CSV fields in the result: one character, or tab"},
+	"crlf":          {"bool", "end each CSV line with \\r\\n instead of \\n"},
+	"columns":       {"string", "the CSV columns to keep, in order, separated by commas"},
+	"drop":          {"string", "the CSV columns to leave out, separated by commas"},
+	"rename":        {"stringArray", "rename a CSV column: OLD=NEW"},
+	"rows":          {"int", "the data rows in each file"},
+	"key":           {"string", "the CSV column that names each row, to match rows by it"},
 }
 
 func addTo(cmd *cobra.Command)    { cmd.Flags().String("to", "", flagDict["to"].usage) }
