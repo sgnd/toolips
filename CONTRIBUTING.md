@@ -76,28 +76,44 @@ when a command of `toolips schema` was not run.
 
 The CI job "Binary size and memory" runs
 [`scripts/measure.sh`](scripts/measure.sh) on Linux and fails when a number
-is over its budget. Each budget is a whole MiB (1048576 bytes), about 20%
-over the binary sizes measured on 2026-12-22 and about 40% over the peak
-memory, which moves more between systems and Go versions. The headroom
-column is the budget over the largest measured value.
+is over its budget. Each size budget is a whole MiB (1048576 bytes), about
+20% over the binary size measured on 2026-12-28, rounded up. The peak memory
+budget is about 40% over the measured peak, which moves more between systems
+and Go versions. The headroom column is the budget over the measured value.
 
 | What | Measured | Budget | Headroom |
 |---|---|---|---|
-| Binary, darwin/amd64 | 16.7 MiB | 20 MiB | 20% |
-| Binary, linux/amd64 | 16.3 MiB | 20 MiB | 23% |
-| Binary, windows/amd64 | 16.8 MiB | 20 MiB | 19% |
-| Binary, darwin/arm64 | 15.4 MiB | 18 MiB | 17% |
-| Binary, linux/arm64 | 14.9 MiB | 18 MiB | 21% |
-| Binary, windows/arm64 | 15.1 MiB | 18 MiB | 19% |
+| Binary, darwin/amd64 | 19.9 MiB | 24 MiB | 20% |
+| Binary, linux/amd64 | 19.5 MiB | 24 MiB | 23% |
+| Binary, windows/amd64 | 20.0 MiB | 25 MiB | 25% |
+| Binary, darwin/arm64 | 18.4 MiB | 23 MiB | 25% |
+| Binary, linux/arm64 | 17.9 MiB | 22 MiB | 23% |
+| Binary, windows/arm64 | 18.1 MiB | 22 MiB | 21% |
 | Peak memory, `document pdf merge` of five PDFs, 50 MiB in all | 66 to 67 MiB (Linux, CI), 70 MiB (macOS) | 100 MiB | 43% |
 | Peak memory, `document pdf compress` of that PDF | 66 MiB (Linux, CI), 69 MiB (macOS) | 100 MiB | 45% |
 
 The binaries are those of `make bins` (`-trimpath -s -w`). The memory is the
 maximum resident set size that `/usr/bin/time` reports. The PDFs hold
-random image data, so the runs read and write the whole 50 MiB.
+random image data, so the runs read and write the whole 50 MiB. The memory
+numbers were measured on 2026-12-22.
 
-A change that needs a higher budget raises it in `scripts/measure.sh` and in
-this table in the same pull request, and says why.
+The size budgets were first set on 2026-12-22, about 20% over the v1.0.0
+binaries. They were raised once, on 2026-12-28, for the 2026 command batch
+(about 120 new commands on the way), to about 20% over the binaries of the
+security password and certificate commands. From v1.2.0 to then the binaries
+grew by 2.8 to 3.0 MiB, most of it from the data json, yaml, xml and toml
+commands (1.7 MiB) and the built-in time zone database (0.4 MiB).
+
+On a pull request the job also builds the base branch for linux/amd64 and
+adds a table of each binary's size on the base, on the change and the
+growth in MiB to the run's summary.
+
+- Every pull request of a command batch states that growth in its text.
+- A pull request that adds more than 0.5 MiB says why.
+- A change that needs a higher budget raises it in `scripts/measure.sh` and
+  in this table in the same pull request, with the measured numbers first:
+  the size on each platform before and after, and which packages and
+  modules the growth came from.
 
 ## Merging outside pull requests
 

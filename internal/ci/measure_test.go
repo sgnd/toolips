@@ -118,6 +118,28 @@ func TestMeasureHasABudgetForEveryPlatform(t *testing.T) {
 	}
 }
 
+// With BASE_BINS the summary gets a growth table: each platform built on
+// both sides, with its base size, its size here and the difference. A
+// platform the base did not build has no row in it.
+func TestMeasureShowsGrowthOverTheBase(t *testing.T) {
+	head := fakeBins(t, 3*mib/2, "linux_amd64", "darwin_arm64")
+	base := fakeBins(t, mib, "linux_amd64")
+	code, stdout, stderr := measure(t, fakeToolips(t, true), head, "BASE_BINS="+base)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	if !strings.Contains(stdout, "| Binary linux_amd64 | 1.0 MiB | 1.5 MiB | +0.50 MiB |") {
+		t.Errorf("no growth row for linux_amd64 in:\n%s", stdout)
+	}
+	if strings.Contains(stdout, "| Binary darwin_arm64 | 1.0 MiB") || strings.Count(stdout, "| Binary darwin_arm64 |") != 1 {
+		t.Errorf("darwin_arm64 has a growth row without a base build:\n%s", stdout)
+	}
+	// Without BASE_BINS there is no growth table.
+	if _, stdout, _ := measure(t, fakeToolips(t, true), head); strings.Contains(stdout, "Growth") {
+		t.Errorf("growth table without BASE_BINS:\n%s", stdout)
+	}
+}
+
 // stepScript returns the run block of the step named name in the workflow
 // file.
 func stepScript(t *testing.T, workflow, name string) string {
