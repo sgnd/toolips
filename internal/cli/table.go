@@ -25,7 +25,10 @@ type capability struct {
 	// Results says the command takes several inputs and answers one result
 	// per input in data.results; one failure does not stop the others.
 	Results bool
-	Make    func() *cobra.Command
+	// Experimental marks a command in its first minor release: its help
+	// ends with experimentalHelp (README, section "Stability").
+	Experimental bool
+	Make         func() *cobra.Command
 }
 
 // words is the path of the command, one word per level.
@@ -45,6 +48,11 @@ func (c capability) path() string { return strings.Join(c.words(), " ") }
 const resultsHelp = `Each input gets its own result: data.results in JSON, one line in text. One
 input that fails does not stop the others; the exit code is that of the first
 input that failed.`
+
+// experimentalHelp ends the help of every experimental command, word for
+// word the same.
+const experimentalHelp = `Experimental: this command works and is tested, but its flags, output and
+error codes may still change before it is called stable.`
 
 // maxDepth is the most words before INPUT; the build fails above it.
 const maxDepth = 4
@@ -67,25 +75,25 @@ func init() {
 		{Type: "document", Kind: "pdf", Area: "page", Verb: "extract", Use: "FILE --pages PAGES", Short: "Write the chosen pages of a PDF, in the order given", Batch: 1, Make: pdfPageExtract},
 		{Type: "document", Kind: "pdf", Area: "page", Verb: "delete", Use: "FILE --pages PAGES", Short: "Write a PDF without the chosen pages", Batch: 1, Make: pdfPageDelete},
 		{Type: "document", Kind: "pdf", Area: "image", Verb: "extract", Use: "FILE", Short: "Save the pictures inside a PDF", Batch: 1, Make: pdfImageExtract},
-		{Type: "document", Kind: "pdf", Verb: "check", Use: "FILE [FILE...]", Short: "Check that PDFs follow the specification and their signatures hold", Batch: 2, Results: true, Make: pdfCheck},
-		{Type: "document", Kind: "pdf", Verb: "resize", Use: "FILE", Short: "Set the pages of a PDF to one paper size, or scale them", Batch: 2, Make: pdfResize},
-		{Type: "document", Kind: "pdf", Verb: "crop", Use: "FILE --margin MARGIN", Short: "Cut a margin off the pages of a PDF", Batch: 2, Make: pdfCrop},
-		{Type: "document", Kind: "pdf", Verb: "strip", Use: "FILE", Short: "Remove metadata, annotations, scripts and empty pages from a PDF", Batch: 2, Make: pdfStrip},
-		{Type: "document", Kind: "pdf", Area: "image", Verb: "list", Use: "FILE", Short: "List the pictures inside a PDF", Batch: 2, Make: pdfImageList},
-		{Type: "document", Kind: "pdf", Area: "bookmark", Verb: "list", Use: "FILE", Short: "List the bookmarks of a PDF", Batch: 2, Make: pdfBookmarkList},
-		{Type: "document", Kind: "pdf", Area: "bookmark", Verb: "edit", Use: "FILE --from FILE", Short: "Replace or add the bookmarks of a PDF from a JSON file", Batch: 2, Make: pdfBookmarkEdit},
-		{Type: "document", Kind: "pdf", Area: "attachment", Verb: "list", Use: "FILE", Short: "List the files embedded in a PDF", Batch: 2, Make: pdfAttachmentList},
-		{Type: "document", Kind: "pdf", Area: "attachment", Verb: "extract", Use: "FILE", Short: "Save the files embedded in a PDF", Batch: 2, Make: pdfAttachmentExtract},
-		{Type: "document", Kind: "pdf", Area: "form", Verb: "show", Use: "FILE", Short: "List the fields of the form of a PDF", Batch: 2, Make: pdfFormShow},
-		{Type: "document", Kind: "pdf", Area: "form", Verb: "edit", Use: "FILE --from FILE", Short: "Fill the form of a PDF from a JSON file", Batch: 2, Make: pdfFormEdit},
-		{Type: "document", Kind: "markdown", Verb: "convert", Use: "[FILE]", Short: "Convert Markdown to HTML", Batch: 2, Make: markdownConvert},
-		{Type: "document", Kind: "markdown", Verb: "format", Use: "[FILE]", Short: "Write Markdown again in one style", Batch: 2, Make: markdownFormat},
-		{Type: "document", Kind: "html", Verb: "read", Use: "[FILE]", Short: "List the title, headings, links and images of an HTML file", Batch: 2, Make: htmlRead},
-		{Type: "document", Kind: "html", Verb: "convert", Use: "[FILE]", Short: "Convert HTML to Markdown", Batch: 2, Make: htmlConvert},
-		{Type: "document", Kind: "html", Verb: "format", Use: "[FILE]", Short: "Pretty-print or minify HTML", Batch: 2, Make: htmlFormat},
-		{Type: "document", Kind: "mail", Verb: "read", Use: "FILE", Short: "Read the header, text and attachments of a mail message", Batch: 2, Make: mailRead},
-		{Type: "document", Kind: "mail", Verb: "extract", Use: "FILE", Short: "Save the attachments of a mail message", Batch: 2, Make: mailExtract},
-		{Type: "document", Kind: "ebook", Verb: "read", Use: "FILE", Short: "Read the details, chapters and text of an EPUB book", Batch: 2, Make: ebookRead},
+		{Type: "document", Kind: "pdf", Verb: "check", Use: "FILE [FILE...]", Short: "Check that PDFs follow the specification and their signatures hold", Batch: 2, Experimental: true, Results: true, Make: pdfCheck},
+		{Type: "document", Kind: "pdf", Verb: "resize", Use: "FILE", Short: "Set the pages of a PDF to one paper size, or scale them", Batch: 2, Experimental: true, Make: pdfResize},
+		{Type: "document", Kind: "pdf", Verb: "crop", Use: "FILE --margin MARGIN", Short: "Cut a margin off the pages of a PDF", Batch: 2, Experimental: true, Make: pdfCrop},
+		{Type: "document", Kind: "pdf", Verb: "strip", Use: "FILE", Short: "Remove metadata, annotations, scripts and empty pages from a PDF", Batch: 2, Experimental: true, Make: pdfStrip},
+		{Type: "document", Kind: "pdf", Area: "image", Verb: "list", Use: "FILE", Short: "List the pictures inside a PDF", Batch: 2, Experimental: true, Make: pdfImageList},
+		{Type: "document", Kind: "pdf", Area: "bookmark", Verb: "list", Use: "FILE", Short: "List the bookmarks of a PDF", Batch: 2, Experimental: true, Make: pdfBookmarkList},
+		{Type: "document", Kind: "pdf", Area: "bookmark", Verb: "edit", Use: "FILE --from FILE", Short: "Replace or add the bookmarks of a PDF from a JSON file", Batch: 2, Experimental: true, Make: pdfBookmarkEdit},
+		{Type: "document", Kind: "pdf", Area: "attachment", Verb: "list", Use: "FILE", Short: "List the files embedded in a PDF", Batch: 2, Experimental: true, Make: pdfAttachmentList},
+		{Type: "document", Kind: "pdf", Area: "attachment", Verb: "extract", Use: "FILE", Short: "Save the files embedded in a PDF", Batch: 2, Experimental: true, Make: pdfAttachmentExtract},
+		{Type: "document", Kind: "pdf", Area: "form", Verb: "show", Use: "FILE", Short: "List the fields of the form of a PDF", Batch: 2, Experimental: true, Make: pdfFormShow},
+		{Type: "document", Kind: "pdf", Area: "form", Verb: "edit", Use: "FILE --from FILE", Short: "Fill the form of a PDF from a JSON file", Batch: 2, Experimental: true, Make: pdfFormEdit},
+		{Type: "document", Kind: "markdown", Verb: "convert", Use: "[FILE]", Short: "Convert Markdown to HTML", Batch: 2, Experimental: true, Make: markdownConvert},
+		{Type: "document", Kind: "markdown", Verb: "format", Use: "[FILE]", Short: "Write Markdown again in one style", Batch: 2, Experimental: true, Make: markdownFormat},
+		{Type: "document", Kind: "html", Verb: "read", Use: "[FILE]", Short: "List the title, headings, links and images of an HTML file", Batch: 2, Experimental: true, Make: htmlRead},
+		{Type: "document", Kind: "html", Verb: "convert", Use: "[FILE]", Short: "Convert HTML to Markdown", Batch: 2, Experimental: true, Make: htmlConvert},
+		{Type: "document", Kind: "html", Verb: "format", Use: "[FILE]", Short: "Pretty-print or minify HTML", Batch: 2, Experimental: true, Make: htmlFormat},
+		{Type: "document", Kind: "mail", Verb: "read", Use: "FILE", Short: "Read the header, text and attachments of a mail message", Batch: 2, Experimental: true, Make: mailRead},
+		{Type: "document", Kind: "mail", Verb: "extract", Use: "FILE", Short: "Save the attachments of a mail message", Batch: 2, Experimental: true, Make: mailExtract},
+		{Type: "document", Kind: "ebook", Verb: "read", Use: "FILE", Short: "Read the details, chapters and text of an EPUB book", Batch: 2, Experimental: true, Make: ebookRead},
 
 		{Type: "image", Verb: "compress", Use: "FILE [FILE...]", Short: "Make images smaller", Batch: 1, Results: true, Make: imageCompress},
 		{Type: "image", Verb: "resize", Use: "FILE [FILE...]", Short: "Change the size of images", Batch: 1, Results: true, Make: imageResize},
@@ -96,101 +104,101 @@ func init() {
 		{Type: "image", Verb: "strip", Use: "FILE [FILE...]", Short: "Remove EXIF, GPS and other details from JPG and PNG images", Batch: 1, Results: true, Make: imageStrip},
 		{Type: "image", Verb: "merge", Use: "FILE [FILE...]", Short: "Put images into one PDF", Batch: 1, Make: imageMerge},
 		{Type: "image", Area: "qr", Verb: "create", Use: "TEXT", Short: "Make a QR code picture for a text or URL", Batch: 1, Make: qrCreate},
-		{Type: "image", Verb: "compare", Use: "FILE FILE", Short: "Compare two pictures pixel by pixel", Batch: 2, Make: imageCompare},
-		{Type: "image", Area: "qr", Verb: "read", Use: "FILE", Short: "Read the text of a clean QR code picture", Batch: 2, Make: qrRead},
-		{Type: "image", Area: "barcode", Verb: "create", Use: "TEXT", Short: "Make a Code 128 or EAN-13 barcode picture", Batch: 2, Make: barcodeCreate},
-		{Type: "image", Area: "icon", Verb: "create", Use: "FILE", Short: "Make an ICO icon file from a picture", Batch: 2, Make: iconCreate},
-		{Type: "image", Area: "chart", Verb: "create", Use: "[FILE]", Short: "Draw a bar, line or pie chart from CSV as SVG or PNG", Batch: 2, Make: chartCreate},
-		{Type: "image", Area: "color", Verb: "convert", Use: "COLOR", Short: "Write a colour as hex, RGB, HSL and CMYK", Batch: 2, Make: colorConvert},
-		{Type: "image", Area: "color", Verb: "extract", Use: "FILE", Short: "List the main colours of a picture", Batch: 2, Make: colorExtract},
+		{Type: "image", Verb: "compare", Use: "FILE FILE", Short: "Compare two pictures pixel by pixel", Batch: 2, Experimental: true, Make: imageCompare},
+		{Type: "image", Area: "qr", Verb: "read", Use: "FILE", Short: "Read the text of a clean QR code picture", Batch: 2, Experimental: true, Make: qrRead},
+		{Type: "image", Area: "barcode", Verb: "create", Use: "TEXT", Short: "Make a Code 128 or EAN-13 barcode picture", Batch: 2, Experimental: true, Make: barcodeCreate},
+		{Type: "image", Area: "icon", Verb: "create", Use: "FILE", Short: "Make an ICO icon file from a picture", Batch: 2, Experimental: true, Make: iconCreate},
+		{Type: "image", Area: "chart", Verb: "create", Use: "[FILE]", Short: "Draw a bar, line or pie chart from CSV as SVG or PNG", Batch: 2, Experimental: true, Make: chartCreate},
+		{Type: "image", Area: "color", Verb: "convert", Use: "COLOR", Short: "Write a colour as hex, RGB, HSL and CMYK", Batch: 2, Experimental: true, Make: colorConvert},
+		{Type: "image", Area: "color", Verb: "extract", Use: "FILE", Short: "List the main colours of a picture", Batch: 2, Experimental: true, Make: colorExtract},
 
 		{Type: "network", Kind: "tls", Verb: "check", Use: "HOST", Short: "Check the TLS certificate of a host", Batch: 1, Make: tlsCheck},
 		{Type: "network", Kind: "http", Verb: "show", Use: "URL", Short: "Show the status, redirects and headers of a URL", Batch: 1, Make: httpShow},
 		{Type: "network", Kind: "domain", Verb: "list", Use: "DOMAIN", Short: "List the certificates logged for a domain", Batch: 1, Make: domainList},
 		{Type: "network", Kind: "dns", Verb: "show", Use: "DOMAIN", Short: "Show the DNS records of a domain", Batch: 1, Make: dnsShow},
 		{Type: "network", Kind: "email", Verb: "check", Use: "DOMAIN", Short: "Check the MX, SPF and DMARC setup of a domain", Batch: 1, Make: emailCheck},
-		{Type: "network", Kind: "dns", Verb: "check", Use: "DOMAIN", Short: "Check the name servers, zone transfer and DNSSEC of a domain", Batch: 2, Make: dnsCheck},
-		{Type: "network", Kind: "domain", Verb: "check", Use: "DOMAIN", Short: "Say whether a domain name is still free, from DNS", Batch: 2, Make: domainCheck},
-		{Type: "network", Kind: "ip", Verb: "list", Use: "[RANGE]", Short: "List the devices on a local network", Batch: 2, Make: ipList},
-		{Type: "network", Kind: "port", Verb: "list", Use: "HOST", Short: "List the open TCP ports of one host", Batch: 2, Make: portList},
-		{Type: "network", Kind: "route", Verb: "show", Use: "HOST", Short: "Show the route to a host, hop by hop", Batch: 2, Make: routeShow},
-		{Type: "network", Kind: "email", Verb: "read", Use: "FILE", Short: "Read the header of a message or a DMARC report", Batch: 2, Make: emailRead},
-		{Type: "web", Kind: "page", Verb: "read", Use: "URL", Short: "Read a web page as Markdown", Batch: 2, Make: webPageRead},
-		{Type: "web", Kind: "page", Verb: "extract", Use: "URL", Short: "List the links, images, headings and meta data of a web page", Batch: 2, Make: webPageExtract},
-		{Type: "web", Kind: "page", Verb: "check", Use: "URL", Short: "Check the title, headings, images and headers of a web page", Batch: 2, Make: webPageCheck},
-		{Type: "web", Kind: "site", Verb: "list", Use: "URL", Short: "List the pages of a site from its sitemap or links", Batch: 2, Make: webSiteList},
-		{Type: "network", Kind: "email", Verb: "test", Use: "HOST", Short: "Test a mail server: greeting, STARTTLS, certificate, relay", Batch: 2, Make: emailTest},
+		{Type: "network", Kind: "dns", Verb: "check", Use: "DOMAIN", Short: "Check the name servers, zone transfer and DNSSEC of a domain", Batch: 2, Experimental: true, Make: dnsCheck},
+		{Type: "network", Kind: "domain", Verb: "check", Use: "DOMAIN", Short: "Say whether a domain name is still free, from DNS", Batch: 2, Experimental: true, Make: domainCheck},
+		{Type: "network", Kind: "ip", Verb: "list", Use: "[RANGE]", Short: "List the devices on a local network", Batch: 2, Experimental: true, Make: ipList},
+		{Type: "network", Kind: "port", Verb: "list", Use: "HOST", Short: "List the open TCP ports of one host", Batch: 2, Experimental: true, Make: portList},
+		{Type: "network", Kind: "route", Verb: "show", Use: "HOST", Short: "Show the route to a host, hop by hop", Batch: 2, Experimental: true, Make: routeShow},
+		{Type: "network", Kind: "email", Verb: "read", Use: "FILE", Short: "Read the header of a message or a DMARC report", Batch: 2, Experimental: true, Make: emailRead},
+		{Type: "web", Kind: "page", Verb: "read", Use: "URL", Short: "Read a web page as Markdown", Batch: 2, Experimental: true, Make: webPageRead},
+		{Type: "web", Kind: "page", Verb: "extract", Use: "URL", Short: "List the links, images, headings and meta data of a web page", Batch: 2, Experimental: true, Make: webPageExtract},
+		{Type: "web", Kind: "page", Verb: "check", Use: "URL", Short: "Check the title, headings, images and headers of a web page", Batch: 2, Experimental: true, Make: webPageCheck},
+		{Type: "web", Kind: "site", Verb: "list", Use: "URL", Short: "List the pages of a site from its sitemap or links", Batch: 2, Experimental: true, Make: webSiteList},
+		{Type: "network", Kind: "email", Verb: "test", Use: "HOST", Short: "Test a mail server: greeting, STARTTLS, certificate, relay", Batch: 2, Experimental: true, Make: emailTest},
 
 		{Type: "security", Kind: "jwt", Verb: "show", Use: "[FILE]", Short: "Show the header and claims of a JWT", Batch: 1, Make: jwtShow},
 		{Type: "security", Kind: "secret", Verb: "create", Short: "Make random secrets for API keys and tokens", Batch: 1, Make: secretCreate},
-		{Type: "security", Kind: "password", Verb: "check", Short: "Score how strong a password is, or check it against a hash", Batch: 2, Make: securityPasswordCheck},
-		{Type: "security", Kind: "password", Verb: "hash", Short: "Hash a password with Argon2id or bcrypt", Batch: 2, Make: securityPasswordHash},
-		{Type: "security", Kind: "certificate", Verb: "show", Use: "[FILE]", Short: "Show the certificates of a PEM, DER or PKCS#12 file", Batch: 2, Make: securityCertificateShow},
-		{Type: "security", Kind: "certificate", Verb: "check", Use: "[FILE]", Short: "Check the dates, chain, host and key of a certificate file", Batch: 2, Make: securityCertificateCheck},
-		{Type: "security", Kind: "certificate", Verb: "convert", Use: "[FILE]", Short: "Convert a certificate between PEM, DER and PKCS#12", Batch: 2, Make: securityCertificateConvert},
+		{Type: "security", Kind: "password", Verb: "check", Short: "Score how strong a password is, or check it against a hash", Batch: 2, Experimental: true, Make: securityPasswordCheck},
+		{Type: "security", Kind: "password", Verb: "hash", Short: "Hash a password with Argon2id or bcrypt", Batch: 2, Experimental: true, Make: securityPasswordHash},
+		{Type: "security", Kind: "certificate", Verb: "show", Use: "[FILE]", Short: "Show the certificates of a PEM, DER or PKCS#12 file", Batch: 2, Experimental: true, Make: securityCertificateShow},
+		{Type: "security", Kind: "certificate", Verb: "check", Use: "[FILE]", Short: "Check the dates, chain, host and key of a certificate file", Batch: 2, Experimental: true, Make: securityCertificateCheck},
+		{Type: "security", Kind: "certificate", Verb: "convert", Use: "[FILE]", Short: "Convert a certificate between PEM, DER and PKCS#12", Batch: 2, Experimental: true, Make: securityCertificateConvert},
 		{Type: "security", Kind: "uuid", Verb: "create", Short: "Make random UUIDs (version 4 or 7)", Batch: 1, Make: uuidCreate},
 
 		{Type: "text", Verb: "encode", Use: "[TEXT]", Short: "Encode text or a file as base64, base32, hex, URL or HTML", Batch: 1, Make: textEncode},
 		{Type: "text", Verb: "decode", Use: "[TEXT]", Short: "Decode base64, base32, hex, URL or HTML text", Batch: 1, Make: textDecode},
 		{Type: "text", Verb: "hash", Use: "[TEXT]", Short: "Print the checksum or HMAC of a text", Batch: 1, Make: textHash},
-		{Type: "text", Verb: "edit", Use: "[TEXT]", Short: "Replace, tidy, sort or deduplicate the lines of a text", Batch: 2, Make: textEdit},
-		{Type: "text", Verb: "query", Use: "PATTERN [TEXT]", Short: "Find what a regular expression matches in a text", Batch: 2, Make: textQuery},
-		{Type: "text", Verb: "split", Use: "[TEXT]", Short: "Cut a long text into parts by lines, size or headings", Batch: 2, Make: textSplit},
-		{Type: "text", Verb: "create", Use: "KIND", Short: "Make lorem ipsum text or ULIDs", Batch: 2, Make: textCreate},
+		{Type: "text", Verb: "edit", Use: "[TEXT]", Short: "Replace, tidy, sort or deduplicate the lines of a text", Batch: 2, Experimental: true, Make: textEdit},
+		{Type: "text", Verb: "query", Use: "PATTERN [TEXT]", Short: "Find what a regular expression matches in a text", Batch: 2, Experimental: true, Make: textQuery},
+		{Type: "text", Verb: "split", Use: "[TEXT]", Short: "Cut a long text into parts by lines, size or headings", Batch: 2, Experimental: true, Make: textSplit},
+		{Type: "text", Verb: "create", Use: "KIND", Short: "Make lorem ipsum text or ULIDs", Batch: 2, Experimental: true, Make: textCreate},
 
-		{Type: "video", Area: "subtitle", Verb: "convert", Use: "[FILE]", Short: "Convert subtitles between SRT and WebVTT", Batch: 2, Make: videoSubtitleConvert},
-		{Type: "video", Area: "subtitle", Verb: "edit", Use: "[FILE]", Short: "Shift or stretch the times of subtitles", Batch: 2, Make: videoSubtitleEdit},
+		{Type: "video", Area: "subtitle", Verb: "convert", Use: "[FILE]", Short: "Convert subtitles between SRT and WebVTT", Batch: 2, Experimental: true, Make: videoSubtitleConvert},
+		{Type: "video", Area: "subtitle", Verb: "edit", Use: "[FILE]", Short: "Shift or stretch the times of subtitles", Batch: 2, Experimental: true, Make: videoSubtitleEdit},
 
-		{Type: "time", Verb: "show", Use: "[TIME]", Short: "Show a time in several zones, with its Unix time", Batch: 2, Make: timeShow},
-		{Type: "time", Verb: "convert", Use: "TIME", Short: "Write a time in another zone or form", Batch: 2, Make: timeConvert},
-		{Type: "time", Verb: "compare", Use: "TIME TIME", Short: "Show the difference between two times", Batch: 2, Make: timeCompare},
-		{Type: "time", Area: "cron", Verb: "show", Use: "SCHEDULE", Short: "Say when a cron schedule runs, and list its next runs", Batch: 2, Make: timeCronShow},
+		{Type: "time", Verb: "show", Use: "[TIME]", Short: "Show a time in several zones, with its Unix time", Batch: 2, Experimental: true, Make: timeShow},
+		{Type: "time", Verb: "convert", Use: "TIME", Short: "Write a time in another zone or form", Batch: 2, Experimental: true, Make: timeConvert},
+		{Type: "time", Verb: "compare", Use: "TIME TIME", Short: "Show the difference between two times", Batch: 2, Experimental: true, Make: timeCompare},
+		{Type: "time", Area: "cron", Verb: "show", Use: "SCHEDULE", Short: "Say when a cron schedule runs, and list its next runs", Batch: 2, Experimental: true, Make: timeCronShow},
 
-		{Type: "number", Verb: "convert", Use: "NUMBER", Short: "Write a number in other bases and as a Roman numeral", Batch: 2, Make: numberConvert},
-		{Type: "number", Area: "unit", Verb: "convert", Use: "QUANTITY [UNIT]", Short: "Convert a quantity to other units", Batch: 2, Make: numberUnitConvert},
+		{Type: "number", Verb: "convert", Use: "NUMBER", Short: "Write a number in other bases and as a Roman numeral", Batch: 2, Experimental: true, Make: numberConvert},
+		{Type: "number", Area: "unit", Verb: "convert", Use: "QUANTITY [UNIT]", Short: "Convert a quantity to other units", Batch: 2, Experimental: true, Make: numberUnitConvert},
 
 		{Type: "data", Kind: "json", Verb: "format", Use: "[FILE]", Short: "Pretty-print or minify JSON, and sort its keys", Batch: 1, Make: dataJSONFormat},
 		{Type: "data", Kind: "json", Verb: "check", Use: "[FILE]", Short: "Check that a file is valid JSON", Batch: 1, Make: dataJSONCheck},
 		{Type: "data", Kind: "json", Verb: "convert", Use: "[FILE]", Short: "Convert JSON to YAML or CSV", Batch: 1, Make: dataJSONConvert},
-		{Type: "data", Kind: "json", Verb: "show", Use: "[FILE]", Short: "Show the shape of JSON: top, depth, keys and value counts", Batch: 2, Make: dataJSONShow},
-		{Type: "data", Kind: "json", Verb: "query", Use: "QUERY [FILE]", Short: "Select values from JSON with JSONPath", Batch: 2, Make: dataJSONQuery},
-		{Type: "data", Kind: "json", Verb: "compare", Use: "FILE FILE", Short: "List the differences between two JSON files", Batch: 2, Make: dataJSONCompare},
-		{Type: "data", Kind: "json", Verb: "create", Use: "[SCHEMA]", Short: "Make sample JSON that fits a JSON Schema", Batch: 2, Make: dataJSONCreate},
-		{Type: "data", Kind: "yaml", Verb: "format", Use: "[FILE]", Short: "Write YAML again with even indentation", Batch: 2, Make: dataYAMLFormat},
-		{Type: "data", Kind: "yaml", Verb: "check", Use: "[FILE]", Short: "Check that a file is valid YAML", Batch: 2, Make: dataYAMLCheck},
+		{Type: "data", Kind: "json", Verb: "show", Use: "[FILE]", Short: "Show the shape of JSON: top, depth, keys and value counts", Batch: 2, Experimental: true, Make: dataJSONShow},
+		{Type: "data", Kind: "json", Verb: "query", Use: "QUERY [FILE]", Short: "Select values from JSON with JSONPath", Batch: 2, Experimental: true, Make: dataJSONQuery},
+		{Type: "data", Kind: "json", Verb: "compare", Use: "FILE FILE", Short: "List the differences between two JSON files", Batch: 2, Experimental: true, Make: dataJSONCompare},
+		{Type: "data", Kind: "json", Verb: "create", Use: "[SCHEMA]", Short: "Make sample JSON that fits a JSON Schema", Batch: 2, Experimental: true, Make: dataJSONCreate},
+		{Type: "data", Kind: "yaml", Verb: "format", Use: "[FILE]", Short: "Write YAML again with even indentation", Batch: 2, Experimental: true, Make: dataYAMLFormat},
+		{Type: "data", Kind: "yaml", Verb: "check", Use: "[FILE]", Short: "Check that a file is valid YAML", Batch: 2, Experimental: true, Make: dataYAMLCheck},
 		{Type: "data", Kind: "yaml", Verb: "convert", Use: "[FILE]", Short: "Convert YAML to JSON or CSV", Batch: 1, Make: dataYAMLConvert},
-		{Type: "data", Kind: "yaml", Verb: "compare", Use: "FILE FILE", Short: "List the differences between two YAML files", Batch: 2, Make: dataYAMLCompare},
-		{Type: "data", Kind: "xml", Verb: "format", Use: "[FILE]", Short: "Indent or minify XML", Batch: 2, Make: dataXMLFormat},
-		{Type: "data", Kind: "xml", Verb: "check", Use: "[FILE]", Short: "Check that a file is well-formed XML", Batch: 2, Make: dataXMLCheck},
-		{Type: "data", Kind: "xml", Verb: "convert", Use: "[FILE]", Short: "Convert XML to JSON or YAML", Batch: 2, Make: dataXMLConvert},
-		{Type: "data", Kind: "xml", Verb: "query", Use: "XPATH [FILE]", Short: "Select from XML with XPath", Batch: 2, Make: dataXMLQuery},
-		{Type: "data", Kind: "toml", Verb: "format", Use: "[FILE]", Short: "Write TOML again in one layout", Batch: 2, Make: dataTOMLFormat},
-		{Type: "data", Kind: "toml", Verb: "check", Use: "[FILE]", Short: "Check that a file is valid TOML", Batch: 2, Make: dataTOMLCheck},
-		{Type: "data", Kind: "toml", Verb: "convert", Use: "[FILE]", Short: "Convert TOML to JSON or YAML", Batch: 2, Make: dataTOMLConvert},
+		{Type: "data", Kind: "yaml", Verb: "compare", Use: "FILE FILE", Short: "List the differences between two YAML files", Batch: 2, Experimental: true, Make: dataYAMLCompare},
+		{Type: "data", Kind: "xml", Verb: "format", Use: "[FILE]", Short: "Indent or minify XML", Batch: 2, Experimental: true, Make: dataXMLFormat},
+		{Type: "data", Kind: "xml", Verb: "check", Use: "[FILE]", Short: "Check that a file is well-formed XML", Batch: 2, Experimental: true, Make: dataXMLCheck},
+		{Type: "data", Kind: "xml", Verb: "convert", Use: "[FILE]", Short: "Convert XML to JSON or YAML", Batch: 2, Experimental: true, Make: dataXMLConvert},
+		{Type: "data", Kind: "xml", Verb: "query", Use: "XPATH [FILE]", Short: "Select from XML with XPath", Batch: 2, Experimental: true, Make: dataXMLQuery},
+		{Type: "data", Kind: "toml", Verb: "format", Use: "[FILE]", Short: "Write TOML again in one layout", Batch: 2, Experimental: true, Make: dataTOMLFormat},
+		{Type: "data", Kind: "toml", Verb: "check", Use: "[FILE]", Short: "Check that a file is valid TOML", Batch: 2, Experimental: true, Make: dataTOMLCheck},
+		{Type: "data", Kind: "toml", Verb: "convert", Use: "[FILE]", Short: "Convert TOML to JSON or YAML", Batch: 2, Experimental: true, Make: dataTOMLConvert},
 		{Type: "data", Kind: "csv", Verb: "convert", Use: "[FILE]", Short: "Convert CSV to JSON or YAML", Batch: 1, Make: dataCSVConvert},
-		{Type: "data", Kind: "csv", Verb: "format", Use: "[FILE]", Short: "Write CSV again with even quoting, separator and line ends", Batch: 2, Make: dataCSVFormat},
-		{Type: "data", Kind: "csv", Verb: "check", Use: "[FILE]", Short: "Check that a file is valid CSV, listing every bad row", Batch: 2, Make: dataCSVCheck},
-		{Type: "data", Kind: "csv", Verb: "edit", Use: "[FILE]", Short: "Keep, drop, reorder or rename CSV columns", Batch: 2, Make: dataCSVEdit},
-		{Type: "data", Kind: "csv", Verb: "split", Use: "[FILE]", Short: "Split CSV into files of N rows, each with the header", Batch: 2, Make: dataCSVSplit},
-		{Type: "data", Kind: "csv", Verb: "compare", Use: "FILE FILE", Short: "List the differences between two CSV files", Batch: 2, Make: dataCSVCompare},
-		{Type: "data", Kind: "csv", Verb: "create", Use: "[SCHEMA]", Short: "Make sample CSV rows from a JSON Schema", Batch: 2, Make: dataCSVCreate},
+		{Type: "data", Kind: "csv", Verb: "format", Use: "[FILE]", Short: "Write CSV again with even quoting, separator and line ends", Batch: 2, Experimental: true, Make: dataCSVFormat},
+		{Type: "data", Kind: "csv", Verb: "check", Use: "[FILE]", Short: "Check that a file is valid CSV, listing every bad row", Batch: 2, Experimental: true, Make: dataCSVCheck},
+		{Type: "data", Kind: "csv", Verb: "edit", Use: "[FILE]", Short: "Keep, drop, reorder or rename CSV columns", Batch: 2, Experimental: true, Make: dataCSVEdit},
+		{Type: "data", Kind: "csv", Verb: "split", Use: "[FILE]", Short: "Split CSV into files of N rows, each with the header", Batch: 2, Experimental: true, Make: dataCSVSplit},
+		{Type: "data", Kind: "csv", Verb: "compare", Use: "FILE FILE", Short: "List the differences between two CSV files", Batch: 2, Experimental: true, Make: dataCSVCompare},
+		{Type: "data", Kind: "csv", Verb: "create", Use: "[SCHEMA]", Short: "Make sample CSV rows from a JSON Schema", Batch: 2, Experimental: true, Make: dataCSVCreate},
 
 		{Type: "file", Verb: "hash", Use: "FILE [FILE...]", Short: "Print the checksum of files", Batch: 1, Results: true, Make: fileHash},
 		{Type: "file", Verb: "check", Use: "[FILE...] --sum-file FILE", Short: "Compare files with a list of checksums", Batch: 1, Make: fileCheck},
 
 		{Type: "agent", Kind: "skill", Verb: "install", Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips", Batch: 1, Make: skillInstall},
 
-		{Type: "snippet", Verb: "create", Use: "NAME --step STEP [--step STEP...]", Short: "Save a chain of Toolips commands under a name", Batch: 2, Make: snippetCreate},
-		{Type: "snippet", Verb: "edit", Use: "NAME", Short: "Change the steps or description of a saved snippet", Batch: 2, Make: snippetEdit},
-		{Type: "snippet", Verb: "exec", Use: "NAME [INPUT...]", Short: "Run a saved snippet on files, or on each new file of a folder", Batch: 2, Make: snippetExec},
-		{Type: "snippet", Verb: "list", Short: "List the saved snippets", Batch: 2, Make: snippetList},
-		{Type: "snippet", Verb: "show", Use: "NAME", Short: "Show the steps, tier and file of a saved snippet", Batch: 2, Make: snippetShow},
-		{Type: "snippet", Verb: "rename", Use: "NAME NEW-NAME", Short: "Give a saved snippet a new name", Batch: 2, Make: snippetRename},
-		{Type: "snippet", Verb: "remove", Use: "NAME", Short: "Remove a saved snippet", Batch: 2, Make: snippetRemove},
+		{Type: "snippet", Verb: "create", Use: "NAME --step STEP [--step STEP...]", Short: "Save a chain of Toolips commands under a name", Batch: 2, Experimental: true, Make: snippetCreate},
+		{Type: "snippet", Verb: "edit", Use: "NAME", Short: "Change the steps or description of a saved snippet", Batch: 2, Experimental: true, Make: snippetEdit},
+		{Type: "snippet", Verb: "exec", Use: "NAME [INPUT...]", Short: "Run a saved snippet on files, or on each new file of a folder", Batch: 2, Experimental: true, Make: snippetExec},
+		{Type: "snippet", Verb: "list", Short: "List the saved snippets", Batch: 2, Experimental: true, Make: snippetList},
+		{Type: "snippet", Verb: "show", Use: "NAME", Short: "Show the steps, tier and file of a saved snippet", Batch: 2, Experimental: true, Make: snippetShow},
+		{Type: "snippet", Verb: "rename", Use: "NAME NEW-NAME", Short: "Give a saved snippet a new name", Batch: 2, Experimental: true, Make: snippetRename},
+		{Type: "snippet", Verb: "remove", Use: "NAME", Short: "Remove a saved snippet", Batch: 2, Experimental: true, Make: snippetRemove},
 
-		{Type: "config", Verb: "get", Use: "KEY", Short: "Print one setting", Batch: 2, Make: configGet},
-		{Type: "config", Verb: "set", Use: "KEY VALUE", Short: "Set one setting", Batch: 2, Make: configSet},
-		{Type: "config", Verb: "show", Short: "Show every setting and the file they are kept in", Batch: 2, Make: configShow},
+		{Type: "config", Verb: "get", Use: "KEY", Short: "Print one setting", Batch: 2, Experimental: true, Make: configGet},
+		{Type: "config", Verb: "set", Use: "KEY VALUE", Short: "Set one setting", Batch: 2, Experimental: true, Make: configSet},
+		{Type: "config", Verb: "show", Short: "Show every setting and the file they are kept in", Batch: 2, Experimental: true, Make: configShow},
 
 		{Verb: "list", Short: "List the commands", Batch: 1, Make: cmdList},
 		{Verb: "version", Short: "Print the toolips version", Batch: 1, Make: cmdVersion},
@@ -422,6 +430,13 @@ func buildTree(root *cobra.Command) {
 				long = c.Short + "."
 			}
 			leaf.Long = long + "\n\n" + resultsHelp
+		}
+		if c.Experimental {
+			long := leaf.Long
+			if long == "" {
+				long = c.Short + "."
+			}
+			leaf.Long = long + "\n\n" + experimentalHelp
 		}
 		if c.Type != "" && isTypeWord(c.Type) && leaf.Annotations["inputs"] != "text" {
 			leaf.Annotations["field"] = c.Type
