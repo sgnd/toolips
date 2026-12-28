@@ -87,6 +87,9 @@ func TestSnippetTier(t *testing.T) {
 		"short yes":     {"image", "compress", "-y"},
 		"output":        {"file", "hash", "--output=text"},
 		"short output":  {"file", "hash", "-otext"},
+		"joined yy":     {"time", "show", "now", "-yy"},
+		"joined oy":     {"time", "show", "now", "-oy"},
+		"joined yo":     {"time", "show", "now", "-yo"},
 		"double dash":   {"file", "hash", "--", "x"},
 		"half a path":   {"document", "pdf"},
 		"unknown level": {"documentx", "pdf", "merge"},
@@ -215,16 +218,20 @@ func TestConfigCommands(t *testing.T) {
 	if err != nil || !strings.Contains(string(raw), `"pretty": "true"`) || !strings.Contains(string(raw), `"version": 1`) {
 		t.Fatalf("config.json: %s %v", raw, err)
 	}
-	// The setting reaches another command: its JSON is indented.
-	body := runJSONRaw(t, []string{"version", "-o", "json"})
-	if !strings.Contains(body, "\n  \"ok\"") {
-		t.Errorf("pretty setting not applied: %q", body)
+	// Piped output never changes: the JSON stays one line.
+	if body := runJSONRaw(t, []string{"version", "-o", "json"}); strings.Contains(body, "\n  \"ok\"") {
+		t.Errorf("a setting changed piped output: %q", body)
 	}
-	// A flag on the line wins.
-	body = runJSONRaw(t, []string{"version", "-o", "json", "--pretty=false"})
-	if strings.Contains(body, "\n  \"ok\"") {
+	// At a terminal the setting applies, and a flag on the line wins.
+	old := stdoutIsTerminal
+	stdoutIsTerminal = func() bool { return true }
+	if body := runJSONRaw(t, []string{"version", "-o", "json"}); !strings.Contains(body, "\n  \"ok\"") {
+		t.Errorf("pretty setting not applied at a terminal: %q", body)
+	}
+	if body := runJSONRaw(t, []string{"version", "-o", "json", "--pretty=false"}); strings.Contains(body, "\n  \"ok\"") {
 		t.Errorf("--pretty=false lost to the setting: %q", body)
 	}
+	stdoutIsTerminal = old
 	for name, args := range map[string][]string{
 		"unknown key": {"config", "set", "yes", "true"},
 		"dry run key": {"config", "set", "dry-run", "true"},
@@ -248,14 +255,46 @@ func TestConfigCommands(t *testing.T) {
 	if raw, _ := os.ReadFile(filepath.Join(dir, "config.json")); strings.Contains(string(raw), "pretty") {
 		t.Errorf("the default stayed in the file: %s", raw)
 	}
-	// A broken file stops other commands with the file named; config show
-	// still reports it.
+	// A settings file that cannot be read stops only the config commands;
+	// every other command runs on its defaults.
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"version":1,"settings":{"yes":"true"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	code, env = runFailure(t, []string{"version", "-o", "json"})
-	if e := errOf(env); code != 2 || e["code"] != "JSON_INVALID" || !strings.Contains(e["message"].(string), "config.json") {
-		t.Errorf("broken settings: exit %d %v", code, e)
+	if code, env := runFailure(t, []string{"version", "-o", "json"}); code != 0 || env["ok"] != true {
+		t.Errorf("version with a bad settings file: exit %d %v", code, env)
+	}
+	for _, args := range [][]string{{"config", "show"}, {"config", "get", "pretty"}, {"config", "set", "pretty", "true"}} {
+		code, env := runFailure(t, append(args, "-o", "json"))
+		if e := errOf(env); code != 2 || e["code"] != "JSON_INVALID" || !strings.Contains(e["message"].(string), "config.json") {
+			t.Errorf("%v with a bad settings file: exit %d %v", args, code, e)
+		}
+	}
+}
+
+// A bad settings file is named once on stderr, and the answer is the
+// usual one.
+func TestBadSettingsFileIsNamedOnce(t *testing.T) {
+	dir := tempConfig(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := newRoot()
+	var stderr bytes.Buffer
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"version", "-o", "json"})
+	var buf bytes.Buffer
+	old := out.P
+	out.P = &out.Printer{Format: "json", Version: Version, Start: time.Now(), W: &buf}
+	defer func() { out.P = old }()
+	_, _ = cmd.ExecuteC()
+	if n := strings.Count(stderr.String(), "settings file was ignored"); n != 1 {
+		t.Errorf("stderr names the settings file %d times: %q", n, stderr.String())
+	}
+	if !strings.Contains(buf.String(), `"ok":true`) {
+		t.Errorf("answer: %s", buf.String())
 	}
 }
 

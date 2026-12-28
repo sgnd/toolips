@@ -19,7 +19,9 @@ func configHelp() string {
 (~/.config on Linux, ~/Library/Application Support on macOS, %AppData% on
 Windows), mode 0600 in a folder of mode 0700; on Windows the file takes the
 access rules of its folder. A flag on the command line always wins over a
-setting. These are the only settings; any other key is refused:
+setting, and a setting applies at a terminal only: piped output never
+changes. A settings file that cannot be read is ignored by every other
+command, which says so once on stderr. These are the only settings; any other key is refused:
 
 `)
 	for _, k := range confx.Keys {
@@ -165,23 +167,35 @@ func configShow() *cobra.Command {
 	}
 }
 
+// stdoutIsTerminal says whether standard output is a terminal. Tests
+// replace it.
+var stdoutIsTerminal = func() bool { return term.IsTerminal(int(os.Stdout.Fd())) }
+
 // applySettings sets the global flags that the command line left alone
-// from the settings. output applies only at a terminal: piped output stays
-// JSON unless -o says otherwise. The config commands read the file
-// themselves, so a bad file can still be shown.
-func applySettings(cmd *cobra.Command) error {
+// from the settings, at a terminal only: piped output never changes. A
+// settings file that cannot be read is ignored here, with one line on
+// stderr; only the config commands fail on it.
+func applySettings(cmd *cobra.Command) {
 	if strings.HasPrefix(commandID(cmd), "config.") {
-		return nil
+		return
 	}
 	s, err := loadSettings()
 	if err != nil {
-		return err
+		var oe *out.Error
+		msg := err.Error()
+		if errors.As(err, &oe) {
+			msg = oe.Message
+		}
+		fmt.Fprintf(cmd.ErrOrStderr(), "toolips: the settings file was ignored (%s); `toolips config show` says why\n", out.SafeText(msg))
+		return
 	}
-	if v, ok := s.Settings["output"]; ok && !cmd.Flags().Changed("output") && term.IsTerminal(int(os.Stdout.Fd())) {
+	if !stdoutIsTerminal() {
+		return
+	}
+	if v, ok := s.Settings["output"]; ok && !cmd.Flags().Changed("output") {
 		g.output = v
 	}
 	if v, ok := s.Settings["pretty"]; ok && !cmd.Flags().Changed("pretty") {
 		g.pretty = v == "true"
 	}
-	return nil
 }

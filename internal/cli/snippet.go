@@ -107,8 +107,10 @@ func checkStep(n int, args []string) (stepInfo, error) {
 		case "--yes", "-y", "--output", "-o", "--":
 			return stepInfo{}, fmt.Errorf("step %d gives %s; the snippet sets it itself (--yes when you approve the run, -o json to read each result)", n, name)
 		}
-		if strings.HasPrefix(a, "-o") && len(a) > 2 && !strings.HasPrefix(a, "--") {
-			return stepInfo{}, fmt.Errorf("step %d gives -o; the snippet sets it itself", n)
+		// Short flags can be joined (-yo); any group that holds y or o sets
+		// what the snippet sets itself. A negative number is a value.
+		if len(a) > 1 && a[0] == '-' && a[1] != '-' && (a[1] < '0' || a[1] > '9') && strings.ContainsAny(strings.SplitN(a[1:], "=", 2)[0], "yo") {
+			return stepInfo{}, fmt.Errorf("step %d gives %s, which holds -y or -o; the snippet sets them itself", n, a)
 		}
 	}
 	net := best.Type == "network" || best.Type == "web"
@@ -556,6 +558,10 @@ var selfPath = os.Executable
 // terminal input, and reads its JSON answer.
 func runStep(ctx context.Context, args []string, input string, approved bool) stepRun {
 	shown := append([]string{}, args...)
+	// An input is always read as a file, never as a flag.
+	if strings.HasPrefix(input, "-") && input != "-" {
+		input = "." + string(filepath.Separator) + input
+	}
 	if input != "" {
 		shown = append(shown, input)
 	}
@@ -779,6 +785,9 @@ func folderFiles(dir string) map[string]string {
 // watchFolder runs the steps on each new file of dir until ctx ends. A
 // failing step stops that file only.
 func watchFolder(ctx context.Context, cmd *cobra.Command, dir string, steps []stepInfo, approved bool, res *execOut) *out.Error {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
 	seen := map[string]bool{}
 	for name := range folderFiles(dir) {
 		seen[name] = true

@@ -171,9 +171,7 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 			out.P.Reset()
 			out.P.Version = Version
 			out.P.DryRun = g.dryRun
-			if err := applySettings(cmd); err != nil {
-				return err
-			}
+			applySettings(cmd)
 			f, ok := outputFormat(g.output)
 			if !ok {
 				if g.output == "" || g.output == "auto" {

@@ -162,7 +162,7 @@ var Keys = []Key{
 	{Name: "output", Default: "auto", Values: []string{"auto", "text", "json"},
 		Meaning: "the output format at a terminal, as -o; piped output stays JSON"},
 	{Name: "pretty", Default: "false", Values: []string{"false", "true"},
-		Meaning: "indent JSON, as --pretty"},
+		Meaning: "indent JSON at a terminal, as --pretty; piped output stays one line"},
 }
 
 // KeyOf is the setting called name.

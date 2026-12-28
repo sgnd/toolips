@@ -228,7 +228,7 @@ use [AGENTS.md](AGENTS.md).
 | `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips |
 | `snippet create / edit / show / list / rename / remove` | Save a chain of Toolips commands under a name (`--step "image compress --quality 70"` once per step), change, show, list, rename or remove it. A step is one Toolips command, read without a shell; a snippet command or a command for a person only cannot be a step (experimental) |
 | `snippet exec` | Run a saved snippet: each step as this same binary, with the INPUT files at the end, stopping at the first that fails; `--watch DIR` runs it on each new file of a folder until Ctrl-C or `--timeout`. Its tier is the highest of its steps; a step that writes or uses the network makes it need `--yes` from an agent, one yes for every step (experimental) |
-| `config get / set / show` | The settings: `output` (`auto`, `text`, `json`; at a terminal only, piped output stays JSON) and `pretty` (`true`, `false`). A flag on the command line wins; any other key is refused (experimental) |
+| `config get / set / show` | The settings: `output` (`auto`, `text`, `json`) and `pretty` (`true`, `false`), applied at a terminal only, so piped output never changes. A flag on the command line wins; any other key is refused. A settings file that cannot be read is ignored by every other command (experimental) |
 | `version` / `list` / `schema` / `completion` | About Toolips, the command list, the full command table as JSON, shell completion |
 
 A signed PDF: every command that writes a changed copy of a PDF (`merge`,
@@ -303,7 +303,7 @@ comes only in v2.0.0. Scripts and agents can rely on it.
 | Errors | Each error code in the table of [Commands](#commands) keeps its meaning and its exit code, and the exit codes 0 to 8 keep their meaning |
 | Files | An output file that exists is replaced only with `--overwrite`, and an input never; `agent skill install` alone updates its skill file and keeps the old one as `.bak`. `file check` reads `checksums.txt` files as it does now |
 | Agent skill | `agent skill install` writes to the places it names now (see [Connect your AI agent](#connect-your-ai-agent)) |
-| Settings | Toolips reads one settings file, `toolips/config.json` in the user's config folder, with only the keys `toolips config` lists; a flag on the command line wins over it, and piped output stays JSON whatever it says |
+| Settings | Toolips reads one settings file, `toolips/config.json` in the user's config folder, with only the keys `toolips config` lists. A setting applies at a terminal only and never changes piped output; a flag on the command line wins over it. A settings file that cannot be read never stops a command: the command runs on its defaults and says so once on stderr, and only `config get`, `set` and `show` fail on it |
 
 What a minor release (1.1.0, 1.2.0) may add: a command, a flag, a field of
 `data` or `meta`, an error code at one of the exit codes 0 to 8. What any

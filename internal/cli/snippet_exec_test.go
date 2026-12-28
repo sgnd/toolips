@@ -151,3 +151,52 @@ func TestSnippetExecWatchStopsOnCtrlC(t *testing.T) {
 		t.Errorf("exit %d (%v), answer %s", c.ProcessState.ExitCode(), err, stdout)
 	}
 }
+
+// Under --watch . an input whose name starts with a dash reaches the step
+// as a file path.
+func TestSnippetExecWatchPassesPaths(t *testing.T) {
+	work := execSetup(t)
+	if code := runCaptured(t, []string{"snippet", "create", "sums", "--step", "file hash", "-o", "json"}); code != 0 {
+		t.Fatal(code)
+	}
+	t.Chdir(work)
+	c, stdout := startWatch(t, ".", "--timeout", "4s")
+	time.Sleep(1500 * time.Millisecond)
+	_ = os.WriteFile(filepath.Join(work, "--overwrite"), []byte("abc"), 0o644)
+	if err := c.Wait(); err != nil {
+		t.Fatalf("watch: %v %s", err, stdout)
+	}
+	var env map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &env); err != nil {
+		t.Fatalf("%v: %s", err, stdout)
+	}
+	steps, _ := dataOf(env)["steps"].([]any)
+	if len(steps) != 1 {
+		t.Fatalf("steps: %v", env)
+	}
+	st := steps[0].(map[string]any)
+	args := st["args"].([]any)
+	last, _ := args[len(args)-1].(string)
+	if st["ok"] != true || !filepath.IsAbs(last) || filepath.Base(last) != "--overwrite" {
+		t.Errorf("step %v", st)
+	}
+}
+
+// An INPUT that starts with a dash is passed as ./NAME.
+func TestSnippetExecInputWithADash(t *testing.T) {
+	work := execSetup(t)
+	t.Chdir(work)
+	_ = os.WriteFile("-yy", []byte("abc"), 0o644)
+	if code := runCaptured(t, []string{"snippet", "create", "sums", "--step", "file hash", "-o", "json"}); code != 0 {
+		t.Fatal(code)
+	}
+	code, env := runFailure(t, []string{"snippet", "exec", "sums", "-o", "json", "--", "-yy"})
+	steps, _ := dataOf(env)["steps"].([]any)
+	if code != 0 || len(steps) != 1 {
+		t.Fatalf("exit %d %v", code, env)
+	}
+	args := steps[0].(map[string]any)["args"].([]any)
+	if args[len(args)-1] != "."+string(filepath.Separator)+"-yy" {
+		t.Errorf("args %v", args)
+	}
+}
