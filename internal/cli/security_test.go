@@ -361,3 +361,36 @@ func TestHintShowsSecretFileFlagsAsFILE(t *testing.T) {
 		}
 	}
 }
+
+// The hash may come from standard input when the password comes from a
+// file; when both would come from standard input the check is refused
+// with that reason.
+func TestPasswordCheckStdinTakesOneOfThem(t *testing.T) {
+	pwFile := writeText(t, "pw.txt", secretPW+"\n")
+	code, env := runFailure(t, []string{"security", "password", "hash", "--password-file", pwFile, "--algorithm", "bcrypt", "--cost", "10", "-o", "json"})
+	hash, _ := dataOf(env)["hash"].(string)
+	if code != 0 || hash == "" {
+		t.Fatalf("hash: exit %d, %v", code, env)
+	}
+	code, env = runIn(t, hash+"\n", []string{"security", "password", "check", "--password-file", pwFile, "--hash-file", "-", "-o", "json"})
+	if code != 0 || dataOf(env)["match"] != true {
+		t.Errorf("hash on stdin: exit %d, %v", code, env)
+	}
+	for _, args := range [][]string{
+		{"security", "password", "check", "--hash-file", "-"},
+		{"security", "password", "check", "--hash-file", "-", "--password-file", "-"},
+	} {
+		code, env := runIn(t, hash+"\n", append(args, "-o", "json"))
+		e := errOf(env)
+		if msg, _ := e["message"].(string); code != 2 || e["code"] != "USAGE" || !strings.Contains(msg, "cannot both come from stdin") {
+			t.Errorf("%v: exit %d, %v", args, code, e)
+		}
+	}
+}
+
+// The help of the hash command gives the Argon2id memory in MiB.
+func TestPasswordHashHelpGivesMemoryInMiB(t *testing.T) {
+	if long := securityPasswordHash().Long; !strings.Contains(long, "Argon2id uses 64 MiB of memory") {
+		t.Errorf("help: %q", long)
+	}
+}

@@ -325,6 +325,179 @@ func TestSnippetListGolden(t *testing.T) {
 	}
 }
 
+// A step that writes keeps the snippet at confirm when a step that only
+// looks comes after it, and an error names the number of the step.
+func TestSnippetPlanOrderAndStepNumber(t *testing.T) {
+	_, got, err := snippetPlan(&confx.Snippet{Steps: [][]string{{"image", "compress"}, {"file", "hash"}}})
+	if err != nil || got != tierConfirm {
+		t.Errorf("write then look: tier %s, %v; want confirm", got, err)
+	}
+	_, _, err = snippetPlan(&confx.Snippet{Steps: [][]string{{"file", "hash"}, {"rm", "x"}}})
+	if err == nil || !strings.HasPrefix(err.Error(), "step 2 (rm x) names no Toolips command") {
+		t.Errorf("second step: %v", err)
+	}
+}
+
+// A lone dash (standard input) and a value that starts with a dash and a
+// digit are values, not flags, also when letters follow the digit.
+func TestSnippetStepTakesDashValues(t *testing.T) {
+	for _, step := range [][]string{
+		{"file", "hash", "-"},
+		{"time", "show", "now", "-0o7"},
+		{"time", "show", "now", "-9y"},
+	} {
+		if _, _, err := snippetPlan(&confx.Snippet{Steps: [][]string{step}}); err != nil {
+			t.Errorf("%q: %v", step, err)
+		}
+	}
+}
+
+// A --step that cannot be read is named by its number.
+func TestSnippetCreateNamesTheBadStep(t *testing.T) {
+	tempConfig(t)
+	for want, step := range map[string]string{
+		"--step 2: a quote": `text encode "a`,
+		"--step 2 is empty": "   ",
+	} {
+		code, env := runFailure(t, []string{"snippet", "create", "x", "--step", "file hash", "--step", step, "-o", "json"})
+		e := errOf(env)
+		if msg, _ := e["message"].(string); code != 2 || e["code"] != "USAGE" || !strings.HasPrefix(msg, want) {
+			t.Errorf("%q: exit %d %v; want a message that starts with %q", step, code, e, want)
+		}
+	}
+}
+
+// The text of a snippet: name and tier, the description when there is
+// one, the numbered steps and the file, then the note when there is one.
+func TestSnippetShowText(t *testing.T) {
+	tempConfig(t)
+	if code := runCaptured(t, []string{"snippet", "create", "sums", "--step", "file hash --algo sha512", "--step", "time show", "--description", "SHA-512 of files", "-o", "json"}); code != 0 {
+		t.Fatal(code)
+	}
+	if code := runCaptured(t, []string{"snippet", "create", "bare", "--step", "time show", "-o", "json"}); code != 0 {
+		t.Fatal(code)
+	}
+	sums, _ := confx.SnippetPath("sums")
+	bare, _ := confx.SnippetPath("bare")
+	newFile, _ := confx.SnippetPath("other")
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"snippet", "show", "sums"}, "sums (tier read)\nSHA-512 of files\n  1. toolips file hash --algo sha512\n  2. toolips time show\nfile: " + sums + "\n"},
+		{[]string{"snippet", "show", "bare"}, "bare (tier read)\n  1. toolips time show\nfile: " + bare + "\n"},
+		{[]string{"snippet", "create", "other", "--step", "time show", "--dry-run"}, "other (tier read)\n  1. toolips time show\nfile: " + newFile + "\nwould save this snippet\n"},
+	} {
+		if code, got := runText(t, c.args); code != 0 || got != c.want {
+			t.Errorf("%v: exit %d\ngot  %q\nwant %q", c.args, code, got, c.want)
+		}
+	}
+}
+
+// Editing only the description keeps the steps.
+func TestSnippetEditDescriptionKeepsSteps(t *testing.T) {
+	tempConfig(t)
+	if code := runCaptured(t, []string{"snippet", "create", "sums", "--step", "file hash", "-o", "json"}); code != 0 {
+		t.Fatal(code)
+	}
+	if code := runCaptured(t, []string{"snippet", "edit", "sums", "--description", "new words", "-o", "json"}); code != 0 {
+		t.Fatalf("edit exit %d", code)
+	}
+	s, err := confx.LoadSnippet("sums")
+	if err != nil || s.Description != "new words" || len(s.Steps) != 1 || strings.Join(s.Steps[0], " ") != "file hash" {
+		t.Errorf("after edit: %+v, %v", s, err)
+	}
+}
+
+// With nothing saved the list says so; files that cannot be read are
+// listed by name, in order.
+func TestSnippetListEmptyAndUnreadable(t *testing.T) {
+	dir := tempConfig(t)
+	if code, got := runText(t, []string{"snippet", "list"}); code != 0 || got != "no snippets saved\n" {
+		t.Errorf("empty list: exit %d %q", code, got)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "snippets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"bb", "aa"} {
+		if err := os.WriteFile(filepath.Join(dir, "snippets", n+".json"), []byte(`{`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, env := runFailure(t, []string{"snippet", "list", "-o", "json"})
+	bad, _ := dataOf(env)["unreadable"].([]any)
+	if code != 0 || len(bad) != 2 || bad[0].(map[string]any)["name"] != "aa" || bad[1].(map[string]any)["name"] != "bb" {
+		t.Errorf("unreadable: exit %d %v", code, env)
+	}
+	code, got := runText(t, []string{"snippet", "list"})
+	if code != 0 || !strings.HasPrefix(got, "aa ") || !strings.Contains(got, "\nbb ") || strings.Contains(got, "no snippets saved") {
+		t.Errorf("unreadable text: exit %d %q", code, got)
+	}
+}
+
+// A dry run of rename checks both names and moves nothing.
+func TestSnippetRenameDryRun(t *testing.T) {
+	dir := tempConfig(t)
+	for _, n := range []string{"one", "two"} {
+		if code := runCaptured(t, []string{"snippet", "create", n, "--step", "file hash", "-o", "json"}); code != 0 {
+			t.Fatal(code)
+		}
+	}
+	code, env := runFailure(t, []string{"snippet", "rename", "one", "three", "--dry-run", "-o", "json"})
+	if code != 0 || dataOf(env)["note"] != "would rename one to three" {
+		t.Errorf("free name: exit %d %v", code, env)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "snippets", "one.json")); err != nil {
+		t.Errorf("a dry run moved the snippet: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "snippets", "three.json")); err == nil {
+		t.Error("a dry run wrote the new name")
+	}
+	code, env = runFailure(t, []string{"snippet", "rename", "none", "three", "--dry-run", "-o", "json"})
+	if e := errOf(env); code != 3 || e["code"] != "INPUT_NOT_FOUND" {
+		t.Errorf("missing snippet: exit %d %v", code, e)
+	}
+	code, env = runFailure(t, []string{"snippet", "rename", "one", "two", "--dry-run", "-o", "json"})
+	if e := errOf(env); code != 8 || e["code"] != "OUTPUT_EXISTS" {
+		t.Errorf("taken name: exit %d %v", code, e)
+	}
+}
+
+// The text of a run: one line a step, with the error of a failed step,
+// then the note when there is one.
+func TestSnippetExecText(t *testing.T) {
+	steps := []stepRun{
+		{Args: []string{"file", "hash", "a"}, OK: true},
+		{Args: []string{"file", "hash", "b"}, Error: &out.Error{Message: "b is not there"}},
+	}
+	if got, want := (execOut{Steps: steps}).Text(), "ok     toolips file hash a\nfailed toolips file hash b: b is not there\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got, want := (execOut{Steps: steps[:1], Note: "watched x"}).Text(), "ok     toolips file hash a\nwatched x\n"; got != want {
+		t.Errorf("with a note: got %q, want %q", got, want)
+	}
+}
+
+// Each command path in the table is listed once, and none is the start of
+// another, so a step matches at most one command.
+func TestCommandPathsAreDistinct(t *testing.T) {
+	seen := map[string]bool{}
+	for _, c := range caps {
+		p := c.path()
+		if seen[p] {
+			t.Errorf("%q is listed twice", p)
+		}
+		seen[p] = true
+	}
+	for _, a := range caps {
+		for _, b := range caps {
+			if a.path() != b.path() && strings.HasPrefix(b.path()+" ", a.path()+" ") {
+				t.Errorf("%q starts %q", a.path(), b.path())
+			}
+		}
+	}
+}
+
 // config show notes a missing settings file, and only then.
 func TestConfigShowNotesAMissingFile(t *testing.T) {
 	tempConfig(t)
