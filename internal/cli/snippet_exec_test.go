@@ -4,7 +4,10 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +15,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/sgnd/toolips/internal/out"
 )
 
 // The steps of a snippet run as this same binary: in a test, the test
@@ -198,5 +205,210 @@ func TestSnippetExecInputWithADash(t *testing.T) {
 	args := steps[0].(map[string]any)["args"].([]any)
 	if args[len(args)-1] != "."+string(filepath.Separator)+"-yy" {
 		t.Errorf("args %v", args)
+	}
+}
+
+// jsonPrinter sets the JSON printer for a test that calls the step runner
+// directly.
+func jsonPrinter(t *testing.T) {
+	t.Helper()
+	old := out.P
+	out.P = &out.Printer{Format: "json", Version: Version, Start: time.Now(), W: io.Discard}
+	t.Cleanup(func() { out.P = old })
+}
+
+// runAs makes each step run prog instead of this binary.
+func runAs(t *testing.T, prog string) {
+	t.Helper()
+	old := selfPath
+	selfPath = func() (string, error) { return prog, nil }
+	t.Cleanup(func() { selfPath = old })
+}
+
+// script writes an executable shell script and returns its path.
+func script(t *testing.T, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "step.sh")
+	if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// A snippet without INPUT files that fails answers with the error of its
+// step; one that works answers ok.
+func TestSnippetExecWithoutInputs(t *testing.T) {
+	work := execSetup(t)
+	if code := runCaptured(t, []string{"snippet", "create", "miss", "--step", "file hash " + filepath.Join(work, "none.txt"), "-o", "json"}); code != 0 {
+		t.Fatal(code)
+	}
+	code, env := runFailure(t, []string{"snippet", "exec", "miss", "-o", "json"})
+	if e := errOf(env); code != 3 || e["code"] != "INPUT_NOT_FOUND" {
+		t.Errorf("failing step: exit %d %v", code, env)
+	}
+	if code := runCaptured(t, []string{"snippet", "create", "now", "--step", "time show", "-o", "json"}); code != 0 {
+		t.Fatal(code)
+	}
+	if code, env := runFailure(t, []string{"snippet", "exec", "now", "-o", "json"}); code != 0 || env["ok"] != true {
+		t.Errorf("working step: exit %d %v", code, env)
+	}
+}
+
+// With text output, the steps are shown on stderr before they run, and
+// each step's result as it ends.
+func TestSnippetExecTextShowsSteps(t *testing.T) {
+	execSetup(t)
+	if code := runCaptured(t, []string{"snippet", "create", "now", "--step", "time show", "-o", "json"}); code != 0 {
+		t.Fatal(code)
+	}
+	cmd := newRoot()
+	var stderr bytes.Buffer
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"snippet", "exec", "now", "-o", "text"})
+	old := out.P
+	out.P = &out.Printer{Format: "text", Version: Version, Start: time.Now(), W: io.Discard, Err: io.Discard}
+	defer func() { out.P = old }()
+	_, _ = cmd.ExecuteC()
+	if want := "Snippet now (tier read) runs:\n  toolips time show\nok     toolips time show\n"; stderr.String() != want {
+		t.Errorf("stderr %q, want %q", stderr.String(), want)
+	}
+}
+
+// A step that gives no answer is COMMAND_FAILED with exit 1, also when it
+// ended with exit 0.
+func TestSnippetStepWithoutAnswer(t *testing.T) {
+	jsonPrinter(t)
+	for _, prog := range []string{"/usr/bin/true", "/usr/bin/false"} {
+		runAs(t, prog)
+		r := runStep(context.Background(), []string{"time", "show"}, "", false)
+		if r.OK || r.Exit != out.ExitFailed || r.Error == nil || r.Error.Code != out.CodeCommandFailed.Name {
+			t.Errorf("%s: %+v", prog, r)
+		}
+	}
+}
+
+// A step that fails without an error names its number; a step that fails
+// with exit 0 still fails the run with exit 1.
+func TestSnippetFailedStepExit(t *testing.T) {
+	jsonPrinter(t)
+	steps := []stepInfo{{Args: []string{"time", "show"}, Command: "time show"}}
+	runAs(t, script(t, `printf '%s' '{"ok":true}'; exit 3`))
+	_, e := runSteps(context.Background(), &cobra.Command{}, steps, "", false)
+	if e == nil || e.Message != "step 1 failed" || e.Exit != out.ExitFailed || e.Code != out.CodeCommandFailed.Name {
+		t.Errorf("no error: %+v", e)
+	}
+	runAs(t, script(t, `printf '%s' '{"ok":false,"error":{"code":"USAGE","message":"bad"}}'`))
+	_, e = runSteps(context.Background(), &cobra.Command{}, steps, "", false)
+	if e == nil || e.Message != "step 1 (time show) failed: bad" || e.Exit != out.ExitFailed || e.Code != "USAGE" {
+		t.Errorf("exit 0: %+v", e)
+	}
+}
+
+// A signal to Toolips is passed to the step that runs and leaves the rest
+// to it: a step that ignores the signal goes on.
+func TestStopChildPassesTheSignal(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		body  string
+		alive bool
+	}{
+		{"ends on the signal", "exec sleep 30", false},
+		{"ignores the signal", "trap '' TERM; sleep 30", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := exec.Command("/bin/sh", "-c", c.body)
+			if err := p.Start(); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan struct{})
+			go func() { _ = p.Wait(); close(done) }()
+			t.Cleanup(func() { _ = p.Process.Kill(); <-done })
+			time.Sleep(200 * time.Millisecond) // let the shell set its trap
+			child.Store(p)
+			stopChild(syscall.SIGTERM)
+			child.Store(nil)
+			select {
+			case <-done:
+				if c.alive {
+					t.Error("the step ended")
+				}
+			case <-time.After(time.Second):
+				if !c.alive {
+					t.Error("the step did not end")
+				}
+			}
+		})
+	}
+}
+
+// watchRun runs the watch loop in this process for d, with each step run
+// as /usr/bin/true, and calls write once the watch has started; write
+// ends when ctx does.
+func watchRun(t *testing.T, d time.Duration, res *execOut, write func(ctx context.Context, dir string)) {
+	t.Helper()
+	jsonPrinter(t)
+	runAs(t, "/usr/bin/true")
+	old := watchInterval
+	watchInterval = 50 * time.Millisecond
+	t.Cleanup(func() { watchInterval = old })
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	defer cancel()
+	wrote := make(chan struct{})
+	go func() {
+		defer close(wrote)
+		time.Sleep(100 * time.Millisecond)
+		write(ctx, dir)
+	}()
+	steps := []stepInfo{{Args: []string{"file", "hash"}, Command: "file hash"}}
+	e := watchFolder(ctx, &cobra.Command{}, dir, steps, false, res)
+	<-wrote
+	if e != nil {
+		t.Fatal(e)
+	}
+}
+
+// A watch runs on every file that is ready, also on two at once.
+func TestWatchRunsOnEachReadyFile(t *testing.T) {
+	res := &execOut{}
+	watchRun(t, time.Second, res, func(_ context.Context, dir string) {
+		_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644)
+		_ = os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b"), 0o644)
+	})
+	if res.Files != 2 || len(res.Steps) != 2 {
+		t.Errorf("files %d, steps %d; want 2 and 2", res.Files, len(res.Steps))
+	}
+}
+
+// A watch waits until a file stops growing.
+func TestWatchWaitsForAGrowingFile(t *testing.T) {
+	res := &execOut{}
+	watchRun(t, time.Second, res, func(ctx context.Context, dir string) {
+		f, err := os.Create(filepath.Join(dir, "grow.txt"))
+		if err != nil {
+			return
+		}
+		defer f.Close()
+		for ctx.Err() == nil {
+			_, _ = f.Write([]byte("x"))
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+	if res.Files != 0 {
+		t.Errorf("ran on a growing file: %d", res.Files)
+	}
+}
+
+// A watch keeps the last 1000 step results.
+func TestWatchKeepsTheLastResults(t *testing.T) {
+	res := &execOut{}
+	for i := range maxWatchResults {
+		res.Steps = append(res.Steps, stepRun{Command: fmt.Sprint(i)})
+	}
+	watchRun(t, time.Second, res, func(_ context.Context, dir string) {
+		_ = os.WriteFile(filepath.Join(dir, "new.txt"), []byte("n"), 0o644)
+	})
+	if len(res.Steps) != maxWatchResults || res.Steps[0].Command != "1" || !strings.HasSuffix(res.Steps[len(res.Steps)-1].Input, "new.txt") {
+		t.Errorf("%d results, first %q", len(res.Steps), res.Steps[0].Command)
 	}
 }
