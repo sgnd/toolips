@@ -418,3 +418,196 @@ func FuzzMarkdown(f *testing.F) {
 		_ = Extract(doc, base)
 	})
 }
+
+// The longest matching rule decides; at equal length, allow wins, in
+// either order. A * may match nothing, and a $ ends the path.
+func TestRobotsMatchEdges(t *testing.T) {
+	r := ParseRobots([]byte(`User-agent: *
+Disallow: /page
+Allow: /page
+Allow: /open
+Disallow: /open
+Disallow: /private
+Allow: /pri
+Disallow: /a*b
+Disallow: /*x*y
+Disallow: /end$
+`), "toolips")
+	for path, want := range map[string]bool{
+		"/page":      true,
+		"/open":      true,
+		"/private/x": false,
+		"/pri":       true,
+		"/ab":        false,
+		"/a/b":       false,
+		"/yx":        true,
+		"/xy":        false,
+		"/end":       false,
+		"/end/end":   true,
+		"/endx":      true,
+	} {
+		if got := r.Allowed(path); got != want {
+			t.Errorf("%q: %t, want %t", path, got, want)
+		}
+	}
+}
+
+// A Crawl-delay counts only above 0 and under a day; a later line that
+// does not count keeps the one before.
+func TestRobotsCrawlDelayRange(t *testing.T) {
+	for body, want := range map[string]time.Duration{
+		"Crawl-delay: 5\nCrawl-delay: 0\n": 5 * time.Second,
+		"Crawl-delay: 86400\n":             0,
+		"Crawl-delay: 86399\n":             86399 * time.Second,
+	} {
+		if r := ParseRobots([]byte("User-agent: *\n"+body), "toolips"); r.Delay != want {
+			t.Errorf("%q: delay %v, want %v", body, r.Delay, want)
+		}
+	}
+}
+
+// At most 50 Sitemap lines are kept, the first 50.
+func TestRobotsKeeps50Sitemaps(t *testing.T) {
+	var b strings.Builder
+	for i := range 51 {
+		b.WriteString("Sitemap: https://site.test/s" + strconv.Itoa(i+1) + ".xml\n")
+	}
+	r := ParseRobots([]byte(b.String()), "toolips")
+	if len(r.Sitemaps) != 50 || r.Sitemaps[49] != "https://site.test/s50.xml" {
+		t.Errorf("%d sitemaps, the last %q; want 50", len(r.Sitemaps), r.Sitemaps[len(r.Sitemaps)-1])
+	}
+}
+
+// The first 10000 lines are read and the rest is not.
+func TestRobotsReads10000Lines(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("User-agent: *\n")
+	for range 9998 {
+		b.WriteString("# filler\n")
+	}
+	b.WriteString("Disallow: /last\nDisallow: /late\n")
+	r := ParseRobots([]byte(b.String()), "toolips")
+	if r.Allowed("/last") || !r.Allowed("/late") {
+		t.Errorf("/last allowed %t, /late allowed %t; want line 10000 read and line 10001 not", r.Allowed("/last"), r.Allowed("/late"))
+	}
+}
+
+func noSleep(context.Context, time.Duration) error { return nil }
+
+// The wait between requests: the Crawl-delay when it is longer than
+// c.Wait, up to 10 seconds; a delay of exactly 10 seconds is no problem.
+func TestCrawlDelayLimits(t *testing.T) {
+	for _, c := range []struct {
+		delay    string
+		wait     time.Duration
+		want     time.Duration
+		problems int
+	}{
+		{"10", time.Second, 10 * time.Second, 0},
+		{"30", time.Second, 10 * time.Second, 1},
+		{"30", 30 * time.Second, 30 * time.Second, 0},
+	} {
+		f := &fakeSite{pages: map[string]Response{
+			"https://site.test/robots.txt": {Status: 200, Body: []byte("User-agent: *\nCrawl-delay: " + c.delay + "\n")},
+			"https://site.test/":           htmlPage(`<title>Home</title>`),
+		}}
+		var waits []time.Duration
+		cr := Crawl{Get: f.get, Agent: "toolips", Limit: 5, Wait: c.wait, Sleep: func(_ context.Context, d time.Duration) error {
+			waits = append(waits, d)
+			return nil
+		}}
+		s, err := cr.List(context.Background(), mustURL(t, "https://site.test/"))
+		if err != nil || len(waits) == 0 || waits[0] != c.want || len(s.Problems) != c.problems {
+			t.Errorf("delay %s, wait %v: waits %v, problems %q, %v; want %v and %d problems", c.delay, c.wait, waits, s.Problems, err, c.want, c.problems)
+		}
+		if c.problems == 1 && !strings.Contains(s.Problems[0], "this list waits 10s") {
+			t.Errorf("problem %q", s.Problems[0])
+		}
+	}
+}
+
+// At most 10 sitemap files are read.
+func TestCrawlReads10Sitemaps(t *testing.T) {
+	robots := "User-agent: *\n"
+	pages := map[string]Response{}
+	for i := range 12 {
+		m := "https://site.test/s" + strconv.Itoa(i+1) + ".xml"
+		robots += "Sitemap: " + m + "\n"
+		pages[m] = Response{Status: 200, Body: []byte(`<urlset><url><loc>https://site.test/p` + strconv.Itoa(i+1) + `</loc></url></urlset>`)}
+	}
+	pages["https://site.test/robots.txt"] = Response{Status: 200, Body: []byte(robots)}
+	f := &fakeSite{pages: pages}
+	s, err := Crawl{Get: f.get, Agent: "toolips", Limit: 100, Sleep: noSleep}.List(context.Background(), mustURL(t, "https://site.test/"))
+	if err != nil || len(s.Pages) != 10 || s.Requests != 11 || s.Pages[9].URL != "https://site.test/p10" {
+		t.Errorf("%d pages, %d requests, %v; want 10 pages from 10 sitemaps", len(s.Pages), s.Requests, err)
+	}
+}
+
+// A robots.txt rule matches the path with its query, and a path without a
+// query has none.
+func TestCrawlRobotsSeesTheQuery(t *testing.T) {
+	f := &fakeSite{pages: map[string]Response{
+		"https://site.test/robots.txt":  {Status: 200, Body: []byte("User-agent: *\nDisallow: /*?\n")},
+		"https://site.test/sitemap.xml": {Status: 200, Body: []byte(`<urlset><url><loc>https://site.test/a</loc></url><url><loc>https://site.test/p?x=1</loc></url></urlset>`)},
+	}}
+	s, err := Crawl{Get: f.get, Agent: "toolips", Limit: 10, Sleep: noSleep}.List(context.Background(), mustURL(t, "https://site.test/"))
+	if err != nil || !slices.Equal(s.Pages, []SitePage{{URL: "https://site.test/a"}}) || s.Disallowed != 1 {
+		t.Errorf("site %+v, %v", s, err)
+	}
+}
+
+// failingSite answers like fakeSite, but fails the URLs in fail.
+type failingSite struct {
+	fakeSite
+	fail map[string]bool
+}
+
+func (f *failingSite) get(ctx context.Context, u string) (Response, error) {
+	if f.fail[u] {
+		f.asked = append(f.asked, u)
+		return Response{}, errors.New("connection reset")
+	}
+	return f.fakeSite.get(ctx, u)
+}
+
+// A start page that cannot be fetched fails the list; a later page that
+// cannot is listed with its error.
+func TestCrawlFetchErrors(t *testing.T) {
+	f := &failingSite{fakeSite: fakeSite{pages: map[string]Response{}}, fail: map[string]bool{"https://site.test/": true}}
+	if _, err := (Crawl{Get: f.get, Agent: "toolips", Limit: 5, Sleep: noSleep}).List(context.Background(), mustURL(t, "https://site.test/")); err == nil || err.Error() != "connection reset" {
+		t.Errorf("start fails: %v, want its error", err)
+	}
+	f = &failingSite{fakeSite: fakeSite{pages: map[string]Response{
+		"https://site.test/": htmlPage(`<a href="/a">A</a>`),
+	}}, fail: map[string]bool{"https://site.test/a": true}}
+	s, err := Crawl{Get: f.get, Agent: "toolips", Limit: 5, Sleep: noSleep}.List(context.Background(), mustURL(t, "https://site.test/"))
+	want := []SitePage{{URL: "https://site.test/", Status: 200}, {URL: "https://site.test/a", Error: "connection reset"}}
+	if err != nil || !slices.Equal(s.Pages, want) {
+		t.Errorf("a later page fails: %+v, %v", s.Pages, err)
+	}
+}
+
+// A page that redirects to another host is listed with that error and its
+// links are not followed; links of a page redirected on the same site
+// resolve against where it landed.
+func TestCrawlFollowsWhereThePageLanded(t *testing.T) {
+	away := htmlPage(`<a href="/never">x</a>`)
+	away.URL = mustURL(t, "https://other.test/x")
+	moved := htmlPage(`<a href="next">next</a>`)
+	moved.URL = mustURL(t, "https://site.test/dir/")
+	f := &fakeSite{pages: map[string]Response{
+		"https://site.test/":      htmlPage(`<a href="/away">away</a><a href="/moved">moved</a>`),
+		"https://site.test/away":  away,
+		"https://site.test/moved": moved,
+	}}
+	s, err := Crawl{Get: f.get, Agent: "toolips", Limit: 10, Sleep: noSleep}.List(context.Background(), mustURL(t, "https://site.test/"))
+	if err != nil || len(s.Pages) != 4 {
+		t.Fatalf("pages %+v, %v", s.Pages, err)
+	}
+	if p := s.Pages[1]; p.URL != "https://site.test/away" || p.Error != "redirected to another host: https://other.test/x" {
+		t.Errorf("redirected away: %+v", p)
+	}
+	if s.Pages[3].URL != "https://site.test/dir/next" || slices.Contains(f.asked, "https://site.test/never") {
+		t.Errorf("pages %+v, asked %q", s.Pages, f.asked)
+	}
+}
