@@ -248,12 +248,14 @@ func portList() *cobra.Command {
 ranges, such as 22,80,8000-8100, at most %d) or, without it, %d common
 ones, with the service each usually is. A port that refuses is closed; one
 that gives no answer in --timeout is silent (a firewall that drops, or no
-device).
+device). It keeps at most 64 connections open at once on a local network
+and %d to any other host.
 
 On this computer (localhost, a loopback address or one of its own) it just
 runs. Any other host is a scan of someone's machine: an agent needs a
 person's yes (--yes; CONFIRM_REQUIRED, exit 6), and a person at a terminal
-is asked. List only hosts you own or may test.`, netx.MaxPorts, len(netx.CommonPorts)),
+is asked. List only hosts you own or may test: a scan of a host you do not
+own may break the terms of use of its network or provider.`, netx.MaxPorts, len(netx.CommonPorts), netx.ParallelRemote),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireName(args[0], "host"); err != nil {
@@ -438,16 +440,16 @@ func (h headersOut) Text() string {
 	var b strings.Builder
 	for _, kv := range [][2]string{{"From", h.From}, {"To", h.To}, {"Cc", h.Cc}, {"Reply-To", h.ReplyTo}, {"Return-Path", h.ReturnPath}, {"Subject", h.Subject}, {"Date", h.Date}, {"Message-ID", h.MessageID}} {
 		if kv[1] != "" {
-			fmt.Fprintf(&b, "%-12s %s\n", kv[0]+":", kv[1])
+			fmt.Fprintf(&b, "%-12s %s\n", kv[0]+":", oneLine(kv[1]))
 		}
 	}
 	for i, r := range h.Received {
-		fmt.Fprintf(&b, "hop %d: from %s by %s", i+1, orDash(r.From), orDash(r.By))
+		fmt.Fprintf(&b, "hop %d: from %s by %s", i+1, oneLine(orDash(r.From)), oneLine(orDash(r.By)))
 		if r.With != "" {
-			fmt.Fprintf(&b, " with %s", r.With)
+			fmt.Fprintf(&b, " with %s", oneLine(r.With))
 		}
 		if r.Date != "" {
-			fmt.Fprintf(&b, ", %s", r.Date)
+			fmt.Fprintf(&b, ", %s", oneLine(r.Date))
 		}
 		if r.Delay != nil {
 			fmt.Fprintf(&b, " (+%ds)", *r.Delay)
@@ -455,15 +457,22 @@ func (h headersOut) Text() string {
 		b.WriteString("\n")
 	}
 	for _, a := range h.Authentication {
-		fmt.Fprintf(&b, "%s=%s (%s)\n", a.Method, a.Result, a.Server)
+		fmt.Fprintf(&b, "%s=%s (%s)\n", oneLine(a.Method), oneLine(a.Result), oneLine(a.Server))
 	}
 	for _, d := range h.DKIM {
-		fmt.Fprintf(&b, "DKIM signature d=%s s=%s a=%s\n", d.Domain, d.Selector, d.Algorithm)
+		fmt.Fprintf(&b, "DKIM signature d=%s s=%s a=%s\n", oneLine(d.Domain), oneLine(d.Selector), oneLine(d.Algorithm))
 	}
 	for _, n := range h.Notes {
-		fmt.Fprintf(&b, "note: %s\n", n)
+		fmt.Fprintf(&b, "note: %s\n", oneLine(n))
 	}
 	return b.String()
+}
+
+// oneLine keeps a value read from a message on its own line of the text
+// form: a line break in it is shown as \n or \r, so the value cannot
+// start a line of its own. The JSON form keeps the value as it is.
+func oneLine(s string) string {
+	return strings.NewReplacer("\n", `\n`, "\r", `\r`).Replace(s)
 }
 
 func orDash(s string) string {
@@ -477,10 +486,10 @@ type dmarcOut struct{ *netx.DMARCReport }
 
 func (r dmarcOut) Text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "DMARC report %s from %s, %s to %s\n", r.ReportID, r.Org, orDash(r.Begin), orDash(r.End))
-	fmt.Fprintf(&b, "policy of %s: p=%s\n", r.Policy.Domain, r.Policy.P)
+	fmt.Fprintf(&b, "DMARC report %s from %s, %s to %s\n", oneLine(r.ReportID), oneLine(r.Org), oneLine(orDash(r.Begin)), oneLine(orDash(r.End)))
+	fmt.Fprintf(&b, "policy of %s: p=%s\n", oneLine(r.Policy.Domain), oneLine(r.Policy.P))
 	for _, rec := range r.Records {
-		fmt.Fprintf(&b, "  %s  %d  %s  dkim %s, spf %s\n", rec.SourceIP, rec.Count, rec.Disposition, rec.DKIM, rec.SPF)
+		fmt.Fprintf(&b, "  %s  %d  %s  dkim %s, spf %s\n", oneLine(rec.SourceIP), rec.Count, oneLine(rec.Disposition), oneLine(rec.DKIM), oneLine(rec.SPF))
 	}
 	fmt.Fprintf(&b, "%d messages: %d passed, %d failed\n", r.Messages, r.Passed, r.Failed)
 	return b.String()
@@ -577,7 +586,7 @@ func (s smtpOut) Text() string {
 		return fmt.Sprintf("would test %s\n", t.Address)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s  %s\n", t.Address, t.Banner)
+	fmt.Fprintf(&b, "%s  %s\n", t.Address, oneLine(t.Banner))
 	if len(t.Extensions) > 0 {
 		fmt.Fprintf(&b, "  extensions: %s\n", strings.Join(t.Extensions, ", "))
 	}

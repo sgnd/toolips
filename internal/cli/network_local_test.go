@@ -285,3 +285,26 @@ func TestEmailTestSendStops(t *testing.T) {
 		t.Errorf("--send without --yes: exit %d, error %v", code, e)
 	}
 }
+
+func TestEmailReadKeepsEachValueOnOneLine(t *testing.T) {
+	// The subject decodes to "hi", a carriage return, a line feed and
+	// "X-Other: 1"; the text form keeps it on the Subject line.
+	p := writeFile(t, "m.eml", "From: a@a.example\r\nSubject: =?utf-8?b?aGkNClgtT3RoZXI6IDE=?=\r\n\r\nbody\r\n")
+	code, text := runText(t, []string{"network", "email", "read", p})
+	want := "From:        a@a.example\n" +
+		`Subject:     hi\r\nX-Other: 1` + "\n"
+	if code != 0 || text != want {
+		t.Errorf("exit %d, text:\n%s\nwant:\n%s", code, text, want)
+	}
+	code, env := runFailure(t, []string{"network", "email", "read", p, "-o", "json"})
+	if got := dataOf(env)["subject"]; code != 0 || got != "hi\r\nX-Other: 1" {
+		t.Errorf("exit %d, subject %q; want it as decoded", code, got)
+	}
+}
+
+func TestPortListHelpNamesItsPace(t *testing.T) {
+	long := portList().Long
+	if !strings.Contains(long, "and 16 to any other host") || !strings.Contains(long, "terms of use") {
+		t.Errorf("help:\n%s", long)
+	}
+}
