@@ -5,6 +5,7 @@
 //	e2e missing SCHEMA SEEN              # print each command id of `toolips schema` (in SCHEMA) that SEEN lacks; exit 1 when one is missing
 //	e2e silent SECONDS                   # listen on TCP and UDP on 127.0.0.1 and never answer, for SECONDS; print "TCP_ADDR UDP_ADDR" first
 //	e2e certs DIR                        # write the fixed test certificates and keys into DIR: leaf.pem, chain.pem, leaf.key, other.key
+//	e2e pdfs DIR                         # write the test PDF of pdftest.Sample into DIR as sample.pdf
 package main
 
 import (
@@ -15,12 +16,14 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/sgnd/toolips/internal/certx/certtest"
+	"github.com/sgnd/toolips/internal/pdfx/pdftest"
 )
 
 func main() {
@@ -48,8 +51,10 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return silent(time.Duration(secs)*time.Second, stdout)
 	case len(args) == 2 && args[0] == "certs":
 		return certs(args[1])
+	case len(args) == 2 && args[0] == "pdfs":
+		return os.WriteFile(filepath.Join(args[1], "sample.pdf"), pdftest.Sample(), 0o644)
 	}
-	return errors.New("usage: e2e result OK CODE SEEN | e2e missing SCHEMA SEEN | e2e silent SECONDS | e2e certs DIR")
+	return errors.New("usage: e2e result OK CODE SEEN | e2e missing SCHEMA SEEN | e2e silent SECONDS | e2e certs DIR | e2e pdfs DIR")
 }
 
 // certs writes the fixed certificate set of the tests: made at each run,

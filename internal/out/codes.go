@@ -67,6 +67,7 @@ var (
 	CodeCertCheckFailed = def("CERTIFICATE_CHECK_FAILED", ExitInvalid) // a check of `security certificate check` that failed: dates, chain or host
 	CodeCertKeyMismatch = def("CERTIFICATE_KEY_MISMATCH", ExitInvalid) // a private key that does not belong to its certificate
 	CodePasswordHashBad = def("PASSWORD_HASH_INVALID", ExitInvalid)    // a hash that is not a bcrypt or Argon2id hash that can be read
+	CodePDFSignatureBad = def("PDF_SIGNATURE_INVALID", ExitInvalid)    // a digital signature of a PDF that does not match its bytes or certificate
 
 	CodeInputNotFound  = def("INPUT_NOT_FOUND", ExitNotFound)
 	CodeDomainNotFound = def("DOMAIN_NOT_FOUND", ExitNotFound)
