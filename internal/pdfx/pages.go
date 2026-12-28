@@ -173,6 +173,19 @@ type Move struct {
 // ErrSigned is the refusal to move the pages of a signed PDF (see MovePages).
 var ErrSigned = errors.New("the PDF is signed, and moving its pages makes every signature in it invalid")
 
+// Signed says whether inFile is signed or certified, as a move of its
+// pages sees it (isSigned). Every command that writes a changed copy of a
+// PDF asks it first: the copy's bytes are not the bytes a signature
+// covers, so no signature holds in it.
+func Signed(ctx context.Context, inFile string) (signed bool, err error) {
+	defer recoverPDF(&err)
+	c, err := readPDF(ctx, inFile)
+	if err != nil {
+		return false, err
+	}
+	return isSigned(c), nil
+}
+
 // isSigned says whether c holds a signature, or a certification that only
 // holds while the file is unchanged: the signature flags of the form, a
 // signed field, or a permissions entry in the catalogue.

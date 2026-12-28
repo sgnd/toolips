@@ -113,7 +113,7 @@ use [AGENTS.md](AGENTS.md).
 | `document pdf encrypt / decrypt` | Add or remove a password (AES-256) |
 | `document pdf edit` | Several changes in one run: `--watermark`, `--number`, then `--nup` (several pages per sheet) or `--booklet` (print and fold) |
 | `document pdf page list` | Number, size in points (as a reader shows it) and rotation of each page (`--pages` to choose; PDFs of up to 10,000 pages) |
-| `document pdf page move` | Move the chosen pages to just after another page, or to the front; bookmarks, links, form and title stay (`--pages`, `--after`; a signed PDF needs `--yes`; PDFs of up to 10,000 pages) |
+| `document pdf page move` | Move the chosen pages to just after another page, or to the front; bookmarks, links, form and title stay (`--pages`, `--after`; PDFs of up to 10,000 pages) |
 | `document pdf page extract / delete` | Write the chosen pages, in the order given, or everything else (`--pages`; PDFs of up to 10,000 pages) |
 | `document pdf image extract` | Save the **embedded** pictures (not page rasterization) |
 | `document pdf image list` | The pictures a PDF holds, page by page: object, size in pixels, colour space, filter and stored bytes (`--pages` to choose) (experimental) |
@@ -124,7 +124,7 @@ use [AGENTS.md](AGENTS.md).
 | `document pdf bookmark list` | The bookmarks (outline) of a PDF with their pages, nested (experimental) |
 | `document pdf bookmark edit` | Replace the bookmarks, or `--add` to them, from a JSON file (`--from`) in the shape that `bookmark list -o json` writes; an empty list removes them (experimental) |
 | `document pdf attachment list` | The files embedded in a PDF: name, description, date and size (experimental) |
-| `document pdf attachment extract` | Save the embedded files into a folder (`--to-dir`, `--name` to choose); each is written under the last part of its name, never outside the folder; up to 10,000 files, 1 GiB in all (experimental) |
+| `document pdf attachment extract` | Save the embedded files into a folder (`--to-dir`, `--name` to choose); each is written under the last part of its name, never outside the folder; up to 10,000 files, 1 GiB in all; a file stored as is or packed with Flate is copied a piece at a time, one packed another way may be up to 64 MiB (experimental) |
 | `document pdf form show` | The fields of a PDF form: name, type, value, default, options, locked, pages (experimental) |
 | `document pdf form edit` | Fill a PDF form from a JSON object of field names and values (`--from`); an unknown field or a value of the wrong kind writes nothing (experimental) |
 | `image compress / resize / convert / crop / rotate / edit` | Read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF (many files, a folder, or a glob; pictures of up to 100 megapixels, and `resize` makes none larger). `compress` writes a picture with transparent pixels as PNG and any other as JPEG; a result that is not smaller never takes the original's place (without `--to` nothing is written for it, with `--to` the file named gets the smaller of the two in its format), and the result says so. A JPEG of a transparent picture is on white. `edit` adds `--watermark` and `--grayscale` |
@@ -187,6 +187,16 @@ use [AGENTS.md](AGENTS.md).
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
 | `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips |
 | `version` / `list` / `schema` / `completion` | About Toolips, the command list, the full command table as JSON, shell completion |
+
+A signed PDF: every command that writes a changed copy of a PDF (`merge`,
+`split`, `compress`, `rotate`, `encrypt`, `edit`, `page move`, `page extract`,
+`page delete`, `resize`, `crop`, `strip`, `bookmark edit`, `form edit`) stops
+at a signed input, because no signature holds in the copy. An agent gets
+`CONFIRM_REQUIRED` (exit 6) and nothing is written; a person at a terminal is
+asked. A person who agrees adds `--yes`, and the result's note says the
+signatures are no longer valid. `--dry-run` says when `--yes` is needed.
+`decrypt` is not stopped: it cannot see the signatures before the password
+opens the file.
 
 Global flags: `-o text\|json\|auto`, `--pretty`, `--dry-run` (writes), `--yes`
 (a person's yes; an agent adds it only after you agreed).

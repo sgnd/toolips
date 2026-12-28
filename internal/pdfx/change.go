@@ -2,6 +2,7 @@ package pdfx
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/filter"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
@@ -566,11 +568,20 @@ const (
 // MaxAttachments or MaxAttachmentBytes; IsTooLarge is true for it.
 var ErrAttachmentsTooLarge = errors.New("the attachments are over the limit")
 
+// MaxFilteredAttachment is the most an attachment packed with a filter
+// other than Flate may decode to. Such a stream is decoded whole in memory
+// by pdfcpu before a byte is written, so its cap is lower than the one of
+// an unpacked or Flate stream, which is read a piece at a time.
+const MaxFilteredAttachment = 64 << 20
+
 // eachAttachment calls fn with each attachment of c, in the order of the
-// file, its size and its bytes, one at a time. An attachment over
-// Limits.DecodeBytes, or all of them over the limits above, is
-// ErrAttachmentsTooLarge.
-func eachAttachment(ctx context.Context, c *model.Context, fn func(a model.Attachment, n int64, b *bytes.Buffer) error) error {
+// file, and a reader of its bytes, one at a time. An unpacked or Flate
+// stream is read from the file a piece at a time, so the memory it takes
+// does not grow with its size. A reader that passes Limits.DecodeBytes, or
+// all of them together MaxAttachmentBytes, fails with
+// ErrAttachmentsTooLarge; so does a list of more than MaxAttachments. fn
+// may leave its reader unread (a file it skips).
+func eachAttachment(ctx context.Context, c *model.Context, fn func(a model.Attachment, r io.Reader) error) error {
 	aa, err := c.ListAttachments(ctx)
 	if err != nil {
 		return err
@@ -580,26 +591,122 @@ func eachAttachment(ctx context.Context, c *model.Context, fn func(a model.Attac
 	}
 	var total int64
 	for _, a := range aa {
-		full, err := c.ExtractAttachment(ctx, a)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		r, err := attachmentReader(ctx, c, a.ID)
 		if err != nil {
 			return err
 		}
-		var b bytes.Buffer
-		if full != nil && full.Reader != nil {
-			if _, err := b.ReadFrom(io.LimitReader(full.Reader, Limits.DecodeBytes+1)); err != nil {
-				return err
-			}
-		}
-		n := int64(b.Len())
-		total += n
-		if n > Limits.DecodeBytes || total > MaxAttachmentBytes {
-			return ErrAttachmentsTooLarge
-		}
-		if err := fn(a, n, &b); err != nil {
+		lr := &capReader{r: r, left: min(Limits.DecodeBytes, MaxAttachmentBytes-total)}
+		err = fn(a, lr)
+		total += lr.read
+		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// capReader reads r up to left bytes; one byte more is
+// ErrAttachmentsTooLarge. read counts the bytes it gave.
+type capReader struct {
+	r    io.Reader
+	left int64
+	read int64
+}
+
+func (l *capReader) Read(p []byte) (int, error) {
+	if int64(len(p)) > l.left+1 {
+		p = p[:l.left+1]
+	}
+	n, err := l.r.Read(p)
+	if int64(n) > l.left {
+		n = int(l.left)
+		err = ErrAttachmentsTooLarge
+	}
+	l.left -= int64(n)
+	l.read += int64(n)
+	return n, err
+}
+
+// attachmentReader is a reader of the bytes of the attachment id of c (a
+// key of its EmbeddedFiles name tree, as ListAttachments gives it).
+func attachmentReader(ctx context.Context, c *model.Context, id string) (io.Reader, error) {
+	tree := c.Names["EmbeddedFiles"]
+	if tree == nil {
+		return nil, errors.New("the PDF has no list of attachments")
+	}
+	v, ok, err := tree.Value(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("attachment %q is not in the list of attachments", id)
+	}
+	sd, err := attachmentStream(c, v)
+	if err != nil {
+		return nil, err
+	}
+	if sd == nil {
+		return bytes.NewReader(nil), nil
+	}
+	switch fpl := sd.FilterPipeline; {
+	case len(fpl) == 0:
+		return bytes.NewReader(sd.Raw), nil
+	case len(fpl) == 1 && fpl[0].Name == filter.Flate && fpl[0].DecodeParms == nil:
+		zr, err := zlib.NewReader(bytes.NewReader(sd.Raw))
+		if err != nil {
+			return nil, err
+		}
+		return flateReader{zr}, nil
+	}
+	conf := c.Configuration
+	old := conf.Limits.MaxDecodeBytes
+	conf.Limits.MaxDecodeBytes = min(Limits.DecodeBytes, MaxFilteredAttachment)
+	defer func() { conf.Limits.MaxDecodeBytes = old }()
+	if err := c.DecodeStream(sd); err != nil {
+		if errors.Is(err, filter.ErrDecodeLimitExceeded) {
+			return nil, ErrAttachmentsTooLarge
+		}
+		return nil, err
+	}
+	return bytes.NewReader(sd.Content), nil
+}
+
+// attachmentStream is the stream of the file specification o: the entry F
+// of its EF dictionary, or nil when it has none.
+func attachmentStream(c *model.Context, o types.Object) (*types.StreamDict, error) {
+	d, err := c.DereferenceDict(o)
+	if err != nil || d == nil {
+		return nil, err
+	}
+	ef, found := d.Find("EF")
+	if !found || ef == nil {
+		return nil, nil
+	}
+	efd, err := c.DereferenceDict(ef)
+	if err != nil || efd == nil {
+		return nil, err
+	}
+	f, found := efd.Find("F")
+	if !found || f == nil {
+		return nil, nil
+	}
+	sd, _, err := c.DereferenceStreamDict(f)
+	return sd, err
+}
+
+// flateReader ends a Flate stream that stops early as its end, as pdfcpu
+// does: many files carry a stream cut short of its checksum.
+type flateReader struct{ r io.Reader }
+
+func (f flateReader) Read(p []byte) (int, error) {
+	n, err := f.r.Read(p)
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		err = io.EOF
+	}
+	return n, err
 }
 
 // AttachmentName is the name a file embedded as name is written under: its
@@ -657,7 +764,7 @@ func ExtractAttachments(ctx context.Context, inFile, outDir string, names []stri
 		}
 		defer root.Close()
 		taken := map[string]bool{}
-		return eachAttachment(ctx, c, func(a model.Attachment, _ int64, b *bytes.Buffer) error {
+		return eachAttachment(ctx, c, func(a model.Attachment, r io.Reader) error {
 			if len(names) > 0 && !slices.Contains(names, a.FileName) && !slices.Contains(names, a.ID) {
 				return nil
 			}
@@ -670,7 +777,7 @@ func ExtractAttachments(ctx context.Context, inFile, outDir string, names []stri
 			if err != nil {
 				return err
 			}
-			if _, err := b.WriteTo(f); err != nil {
+			if _, err := io.Copy(f, r); err != nil {
 				f.Close()
 				return err
 			}
