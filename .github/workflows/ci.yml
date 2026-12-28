@@ -133,16 +133,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # On a pull request the checkout is the merge commit, and its first
+          # parent is the base: depth 2 holds it without another fetch.
+          fetch-depth: 2
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - run: make build
       - run: make bins OUT=bins
+      # The base build is linux/amd64 only, to keep the job short; the growth
+      # table in the summary compares that one platform.
+      - name: Build the base
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          make -C "$RUNNER_TEMP/base" bins OUT="$PWD/base-bins" PLATFORMS=linux/amd64
       # The budgets are in CONTRIBUTING.md. No pipe: the table reaches the
       # summary also when a budget fails, and the failure fails the job.
       - name: Measure
         run: |
           status=0
+          if [ -d base-bins ]; then export BASE_BINS=base-bins; fi
           sh scripts/measure.sh ./bin/toolips bins >measure.md || status=$?
           cat measure.md
           cat measure.md >>"$GITHUB_STEP_SUMMARY"
