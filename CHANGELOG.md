@@ -25,6 +25,7 @@ The commands that were experimental in v1.1.1 (`text encode`, `decode` and `hash
 - `data toml format`, `check` and `convert` (to JSON or YAML).
 - Two error codes at exit 2: `XML_INVALID` and `TOML_INVALID`, input that is not valid in that format, with the line.
 - `THIRD_PARTY_NOTICES.md`: the licence of every module built into the binary.
+- `github.com/pelletier/go-toml/v2` v2.4.3, `github.com/theory/jsonpath` v0.13.1 and `github.com/antchfx/xmlquery` v1.5.2 (all MIT) for the TOML, JSON query and XML commands, in the third-party notices; they bring `github.com/antchfx/xpath` and `github.com/golang/groupcache`, and move `gopkg.in/yaml.v3` to v3.0.6.
 - `text edit`: replace what a regular expression matches (`--replace`, `--with`), tidy spaces and blank lines (`--trim`), drop repeated lines (`--unique`) and sort lines (`--sort`).
 - `text query`: the matches of a regular expression, with the line, column and groups of each; `--ignore-case`, `--limit`.
 - `text split`: cut a text into parts by `--lines`, `--bytes`, `--tokens` (an estimate of 4 characters a token) or Markdown `--headings`; printed, or written with `--to-dir`.

@@ -312,8 +312,9 @@ release may change: the text output for people, help text, and the words of
 `error.code` or the exit code, not on text.
 
 A command added after v1.0.0 is experimental in its first minor release:
-this section, the changelog and its own help say so, and that command may still change in
-the next minor release. Then it joins this promise, and is stable: until
+this section, the changelog and its own help say so, and that command may
+still change in the next minor release. Then it joins this promise, and is
+stable: until
 v2.0.0 it keeps its name, each of its flags keeps its name and meaning, and
 each field of its `-o json` answer keeps its name and type. No command is
 experimental in v1.0.0. Experimental in v1.1.1: `text
