@@ -1,7 +1,10 @@
 package pwx
 
 import (
+	"bytes"
+	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -171,6 +174,104 @@ func TestArgonSettingsCaps(t *testing.T) {
 		_, err := parseArgon("$argon2id$v=19$" + c.settings + "$" + salt + "$" + key)
 		if (err == nil) != c.ok {
 			t.Errorf("%s: %v, want read=%v", c.settings, err, c.ok)
+		}
+	}
+}
+
+// Each character lands in its class at the edges of the ranges: A and Z are
+// upper case, 9 is a digit, U+007F is a symbol and U+0080 is other.
+func TestCheckClassEdges(t *testing.T) {
+	for pw, want := range map[string]string{
+		"A":      "upper",
+		"Z":      "upper",
+		"9":      "digit",
+		"\u007f": "symbol",
+		"\u0080": "other",
+	} {
+		if got := strings.Join(Check(pw).Classes, ","); got != want {
+			t.Errorf("%q: classes %q, want %q", pw, got, want)
+		}
+	}
+}
+
+// A run is three characters or more, in each direction: a repeat, a
+// sequence down, and a keyboard row forward and back from its first key.
+// Two characters are no run.
+func TestCheckRunsOfThree(t *testing.T) {
+	const runFinding = "has repeated or sequential characters"
+	for pw, want := range map[string]bool{
+		"aaa": true,
+		"cba": true,
+		"qwe": true,
+		"ewq": true,
+		"aa":  false,
+		"qw":  false,
+		"qe":  false,
+	} {
+		got := slices.Contains(Check(pw).Findings, runFinding)
+		if got != want {
+			t.Errorf("%q: run found %v, want %v", pw, got, want)
+		}
+	}
+	// "qwe": one fresh character of the lower case pool and two of a run,
+	// log2(26) + 2 = 6.7 bits.
+	if s := Check("qwe"); s.Bits != 6.7 {
+		t.Errorf("qwe: %.1f bits, want 6.7", s.Bits)
+	}
+}
+
+// A common word of four letters with a letter swap and digits at its end
+// is common: "l0ve99" is "love".
+func TestIsCommonSwappedShortWord(t *testing.T) {
+	if !IsCommon("l0ve99") {
+		t.Error(`IsCommon("l0ve99") = false, want true`)
+	}
+}
+
+// bcrypt takes a password of exactly 72 bytes and refuses 73.
+func TestHashBcryptLengthEdge(t *testing.T) {
+	pw := strings.Repeat("a", BcryptMaxBytes)
+	h, err := Hash(pw, "bcrypt", BcryptMin)
+	if err != nil {
+		t.Fatalf("72 bytes: %v", err)
+	}
+	if err := Verify(pw, h); err != nil {
+		t.Errorf("72 bytes: verify %v", err)
+	}
+	if _, err := Hash(pw+"a", "bcrypt", BcryptMin); !errors.Is(err, ErrTooLong) {
+		t.Errorf("73 bytes: %v, want ErrTooLong", err)
+	}
+}
+
+// The edges of the Argon2id settings read from a hash: 64 lanes, 8 KiB a
+// lane, a salt of 8 to 64 bytes and a key of 16 to 128 bytes are read; one
+// step past each is refused.
+func TestArgonHashFieldEdges(t *testing.T) {
+	b64 := func(n int) string { return base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte{7}, n)) }
+	salt, key := b64(16), b64(32)
+	for _, c := range []struct {
+		name, settings, salt, key string
+		ok                        bool
+	}{
+		{"64 lanes", "m=512,t=1,p=64", salt, key, true},
+		{"65 lanes", "m=520,t=1,p=65", salt, key, false},
+		{"8 KiB a lane", "m=32,t=1,p=4", salt, key, true},
+		{"under 8 KiB a lane", "m=31,t=1,p=4", salt, key, false},
+		{"salt of 8", "m=8,t=1,p=1", b64(8), key, true},
+		{"salt of 7", "m=8,t=1,p=1", b64(7), key, false},
+		{"salt of 64", "m=8,t=1,p=1", b64(64), key, true},
+		{"salt of 65", "m=8,t=1,p=1", b64(65), key, false},
+		{"key of 16", "m=8,t=1,p=1", salt, b64(16), true},
+		{"key of 15", "m=8,t=1,p=1", salt, b64(15), false},
+		{"key of 128", "m=8,t=1,p=1", salt, b64(128), true},
+		{"key of 129", "m=8,t=1,p=1", salt, b64(129), false},
+	} {
+		err := Verify("pw", "$argon2id$v=19$"+c.settings+"$"+c.salt+"$"+c.key)
+		if c.ok && !errors.Is(err, ErrMismatch) {
+			t.Errorf("%s: %v, want the hash read (ErrMismatch)", c.name, err)
+		}
+		if !c.ok && !errors.Is(err, ErrHashInvalid) {
+			t.Errorf("%s: %v, want ErrHashInvalid", c.name, err)
 		}
 	}
 }
