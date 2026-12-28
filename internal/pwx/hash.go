@@ -35,10 +35,11 @@ const (
 )
 
 // Limits on the settings read from an Argon2id hash, so a hash from outside
-// cannot make a check take hours or gigabytes.
+// cannot make a check take minutes or gigabytes. They sit well above the
+// settings in common use (19 to 64 MiB, 1 to 4 passes).
 const (
-	maxArgonMemory  = 1024 * 1024 // KiB: 1 GiB
-	maxArgonTime    = 64
+	maxArgonMemory  = 256 * 1024 // KiB: 256 MiB
+	maxArgonTime    = 16
 	maxArgonThreads = 64
 )
 
@@ -161,11 +162,11 @@ func parseArgon(hash string) (argonParams, error) {
 	case len(seen) != 3:
 		return bad("settings are not m=N,t=N,p=N")
 	case p.time < 1 || p.time > maxArgonTime:
-		return bad("passes are not 1 to 64")
+		return bad("passes are not 1 to 16")
 	case p.threads < 1:
 		return bad("lanes are not 1 to 64")
 	case p.memory < 8*uint32(p.threads) || p.memory > maxArgonMemory:
-		return bad("memory is not 8 KiB a lane to 1 GiB")
+		return bad("memory is not 8 KiB a lane to 256 MiB")
 	}
 	var err error
 	if p.salt, err = base64.RawStdEncoding.DecodeString(f[4]); err != nil || len(p.salt) < 8 || len(p.salt) > 64 {

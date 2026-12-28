@@ -76,7 +76,7 @@ command line.
    the password from `--password-file FILE` or stdin, never an argument;
    `toolips security certificate` commands open a PKCS#12 file with
    `--password-file`. A private key is never printed; `certificate
-   convert --include-key` writes it to a file of mode 0600. An HMAC key goes in `--key-file FILE` (or `-` for
+   convert --include-key` writes it to a file of mode 0600 (on Windows the file takes the access rules of its folder: write it to a folder only the user can read). An HMAC key goes in `--key-file FILE` (or `-` for
    stdin) of `toolips text hash` and `toolips file hash`; it is never printed.
    Never echo them, and do not leave the file behind. A secret from
    `toolips security secret create` is printed once: store it where the

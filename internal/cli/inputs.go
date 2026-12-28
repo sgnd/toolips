@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -168,12 +170,16 @@ func anyFile(string) bool { return true }
 func readSecretLine(cmd *cobra.Command, path, what, hint string, limit int64) (string, error) {
 	var r io.Reader = cmd.InOrStdin()
 	if path != "-" {
+		// The answer names the file by its flag, never by its path, and
+		// the command in the hint shows FILE in its place: a value given
+		// to a secret's flag is kept out of the output and of logs.
+		showArgAs(path, "FILE")
 		f, err := os.Open(path)
 		if err != nil {
-			if e, ok := classify(err, path); ok {
-				return "", e.WithHint(hint)
+			if errors.Is(err, fs.ErrNotExist) {
+				return "", out.E(out.CodeInputNotFound, hint, "the %s file does not exist", what)
 			}
-			return "", out.E(out.CodeReadFailed, hint, "read %s: %v", what, err)
+			return "", out.E(out.CodeReadFailed, hint, "cannot read the %s file: %s", what, causeOf(err))
 		}
 		defer f.Close()
 		r = f
@@ -182,7 +188,7 @@ func readSecretLine(cmd *cobra.Command, path, what, hint string, limit int64) (s
 	// standard input, whose error may name /dev/stdin or another path.
 	line, err := bufio.NewReader(io.LimitReader(r, limit+1)).ReadString('\n')
 	if err != nil && err != io.EOF {
-		return "", out.E(out.CodeReadFailed, hint, "cannot read the %s: %v", what, err)
+		return "", out.E(out.CodeReadFailed, hint, "cannot read the %s: %s", what, causeOf(err))
 	}
 	// A first line longer than the limit is refused, never cut short: a
 	// shorter secret than the one in the file would give a wrong result.
@@ -194,4 +200,12 @@ func readSecretLine(cmd *cobra.Command, path, what, hint string, limit int64) (s
 		return "", out.Usage("the %s is empty", what)
 	}
 	return v, nil
+}
+
+// causeOf is the error text without the path a file error names.
+func causeOf(err error) string {
+	if _, cause, ok := fileError(err); ok {
+		return cause
+	}
+	return err.Error()
 }

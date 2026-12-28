@@ -109,7 +109,7 @@ func TestHashAndVerify(t *testing.T) {
 }
 
 // A hash from outside is read with its settings capped: none can make a
-// check take more than 1 GiB or 64 passes.
+// check take more than 256 MiB or 16 passes.
 func TestVerifyRefusesBadHashes(t *testing.T) {
 	const salt, key = "c2FsdHNhbHRzYWx0c2FsdA", "a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2U"
 	for _, h := range []string{
@@ -120,6 +120,8 @@ func TestVerifyRefusesBadHashes(t *testing.T) {
 		"$argon2id$v=16$m=65536,t=3,p=4$" + salt + "$" + key,
 		"$argon2id$v=19$m=4194304,t=3,p=4$" + salt + "$" + key,
 		"$argon2id$v=19$m=65536,t=1000,p=4$" + salt + "$" + key,
+		"$argon2id$v=19$m=262145,t=3,p=4$" + salt + "$" + key,
+		"$argon2id$v=19$m=65536,t=17,p=4$" + salt + "$" + key,
 		"$argon2id$v=19$m=65536,t=3,p=0$" + salt + "$" + key,
 		"$argon2id$v=19$m=65536,t=3,p=300$" + salt + "$" + key,
 		"$argon2id$v=19$m=65536,t=3$" + salt + "$" + key,
@@ -151,4 +153,24 @@ func FuzzCheck(f *testing.F) {
 			t.Fatalf("%q is common and scored %d", pw, s.Score)
 		}
 	})
+}
+
+// Settings at the caps are read; one step over is refused. The edges are
+// counted from the help text (256 MiB, 16 passes), not from the constants.
+func TestArgonSettingsCaps(t *testing.T) {
+	const salt, key = "c2FsdHNhbHRzYWx0c2FsdA", "a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2U"
+	for _, c := range []struct {
+		settings string
+		ok       bool
+	}{
+		{"m=262144,t=1,p=1", true},
+		{"m=262145,t=1,p=1", false},
+		{"m=8,t=16,p=1", true},
+		{"m=8,t=17,p=1", false},
+	} {
+		_, err := parseArgon("$argon2id$v=19$" + c.settings + "$" + salt + "$" + key)
+		if (err == nil) != c.ok {
+			t.Errorf("%s: %v, want read=%v", c.settings, err, c.ok)
+		}
+	}
 }

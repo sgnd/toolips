@@ -58,7 +58,9 @@ THIRD_PARTY_NOTICES.md. A password is never looked up in a breach service.
 With --hash-file the hash is the first line of that file: bcrypt ($2a$,
 $2b$, $2y$) or Argon2id ($argon2id$). A password that does not match is
 PASSWORD_WRONG (exit 4); a hash that cannot be read is
-PASSWORD_HASH_INVALID (exit 2).
+PASSWORD_HASH_INVALID (exit 2), as is an Argon2id hash whose settings ask
+for more than 256 MiB, 16 passes or 64 lanes. At those caps one check takes
+up to 256 MiB of memory and some seconds.
 
 ` + passwordInputHelp,
 		Example: `  toolips security password check --password-file pw.txt
