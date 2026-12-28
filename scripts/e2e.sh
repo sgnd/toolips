@@ -26,7 +26,9 @@ check=$work/e2e$exe
 mkdir "$work/run" "$work/home"
 HOME=$work/home
 USERPROFILE=$work/home
-export HOME USERPROFILE
+XDG_CONFIG_HOME=$work/home/.config
+APPDATA=$work/home/AppData
+export HOME USERPROFILE XDG_CONFIG_HOME APPDATA
 unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy
 cp "$root/scripts/e2e/testdata/photo.png" "$root/scripts/e2e/testdata/token.jwt" \
 	"$root/scripts/e2e/testdata/message.eml" "$root/scripts/e2e/testdata/dmarc.xml" \
@@ -473,6 +475,33 @@ run 1 false HASH_MISMATCH file check --sum-file bad-sums.txt
 : >empty-sums.txt
 run 2 false SUM_FILE_INVALID file check --sum-file empty-sums.txt
 [ ! -e "$work/home/.claude" ] && [ ! -e "$work/home/.agents" ] || { echo "e2e: FAIL: a refused install wrote to the home folder" >&2; exit 1; }
+
+# Snippets and settings, in the config folder inside $work/home: create,
+# list, show, exec (a read-only one with no yes; a writing one refused
+# without --yes and run with it), edit, rename, remove; then the settings.
+run 0 true - snippet create sums --step "file hash --algo sha512" --description "SHA-512 of files"
+run 0 true - snippet create gray --step "image edit --grayscale --to-dir gray"
+run 8 false OUTPUT_EXISTS snippet create sums --step "file hash"
+run 2 false USAGE snippet create ../evil --step "file hash"
+run 2 false USAGE snippet create bad --step "sh -c ls"
+run 0 true - snippet list
+run 0 true - snippet show gray
+run 0 true - snippet exec sums photo.png token.jwt
+run 6 false CONFIRM_REQUIRED snippet exec gray photo.png
+[ ! -e gray ] || { echo "e2e: FAIL: a refused snippet wrote files" >&2; exit 1; }
+run 0 true - snippet exec gray photo.png --yes
+[ -e gray/photo.png ] || { echo "e2e: FAIL: snippet exec --yes wrote no result" >&2; exit 1; }
+run 0 true - snippet exec sums --watch . --timeout 2s
+run 0 true - snippet edit sums --step "file hash"
+run 0 true - snippet rename sums sums2
+run 0 true - snippet remove sums2
+run 3 false INPUT_NOT_FOUND snippet show sums2
+run 0 true - config show
+run 0 true - config set pretty true
+run 0 true - config get pretty
+run 2 false USAGE config set yes true
+run 0 true - config set pretty false
+ls "$work/home/.config/toolips/snippets/gray.json" "$work/home/Library/Application Support/toolips/snippets/gray.json" "$work/home/AppData/toolips/snippets/gray.json" 2>/dev/null | grep -q gray.json || { echo "e2e: FAIL: the snippet is not in the test config folder" >&2; exit 1; }
 
 # Every command of the schema ran.
 "$check" missing "$work/schema.json" "$seen" || { echo "e2e: FAIL: the commands above were not run" >&2; exit 1; }

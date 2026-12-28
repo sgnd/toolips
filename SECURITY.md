@@ -44,8 +44,11 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
   parent exited) is not above Toolips any more, so the walk cannot see it;
   the other two checks still apply.
 - Toolips stores nothing on disk besides the files you ask it to write
-  (and, while it writes them, a staging folder beside them): no settings,
-  cache, log or secret. A PDF password is read from a file or
+  (and, while it writes them, a staging folder beside them), and the
+  snippets and settings you save (`snippet create`, `config set`), in the
+  folder `toolips` of your config folder, mode 0600 in a 0700 folder: no
+  cache, log or secret. A snippet step runs only Toolips itself, with no
+  shell. A PDF password is read from a file or
   stdin (`--password-file`), and a token for `security jwt show` from a file
   or stdin, and an HMAC key from `--key-file`, never from the command line.
 - Releases are signed. The release workflow signs `checksums.txt` with the

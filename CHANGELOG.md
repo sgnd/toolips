@@ -64,6 +64,9 @@ These commands are experimental in their first minor release (see the README sec
 - Error code `SMTP_FAILED` (exit 5): a mail server that refused a step of `network email test`, or does not speak SMTP.
 - `github.com/miekg/dns` v1.1.74 (BSD-3-Clause) for `network dns check` and `domain check`, in the third-party notices; it moves `golang.org/x/net` to v0.63.0 and `golang.org/x/crypto` to v0.59.0.
 - Two error codes: `SUBTITLE_INVALID` (exit 2), a subtitle file that is not valid SubRip or WebVTT, with the line; `QUERY_TIMEOUT` (exit 7), a query that ran past its `--timeout`.
+- `snippet create`, `edit`, `exec`, `list`, `show`, `rename` and `remove`: a saved chain of Toolips commands. Each step is one Toolips command, read without a shell, and runs as the same binary; no other program runs. `exec` adds the INPUT files to each step, stops at the first step that fails, and with `--watch DIR` runs on each new file of a folder until Ctrl-C (`CANCELLED`) or `--timeout`. Its tier is the highest of its steps; a step that writes or uses the network makes it need `--yes` from an agent, one yes for every step.
+- `config get`, `set` and `show`: two settings, `output` (at a terminal only; piped output stays JSON) and `pretty`. A flag on the command line wins; any other key is refused.
+- Toolips now keeps files on disk, only those you save: snippets and settings as JSON files (with a version field, at most 64 KiB) in the folder `toolips` of the user's config folder (`os.UserConfigDir`), mode 0600 in a folder of mode 0700, written whole or not at all. On Windows the files take the access rules of that folder, in the user's profile. The README sections on privacy, stability and uninstall say so.
 
 ### Changed
 
@@ -74,6 +77,9 @@ These commands are experimental in their first minor release (see the README sec
 
 ### Fixed
 
+- `document ebook read` reads and lists each document of the spine once, also when the spine names it many times, and cuts a long description on a character boundary.
+- `document mail read` streams the parts of a message and only counts an attachment, so a large message needs little more memory than its own bytes.
+- The `ENGINE_MISSING` hint no longer names an engine command: engines come in a later release.
 - `time convert` says when a local time falls in a change of the clock, in a `note:` line and in `data.note`: a time the clock skips is read with the offset before the change (02:30 becomes 03:30 on the day New York skips an hour), a time it shows twice is the earlier one. `time show` and `time compare` read such times the same way. The help says so.
 - `time cron show`: an hour out of range says "is not an hour" (it said "is not a hour").
 - `data csv split` writes its files to a staging folder and moves them into `--to-dir` only when every row was written: an input that changes between its two passes stops the run with `READ_FAILED`, and no file is written.
