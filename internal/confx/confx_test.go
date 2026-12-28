@@ -1,6 +1,7 @@
 package confx
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -195,5 +196,110 @@ func TestSettingsFile(t *testing.T) {
 	s, err = LoadSettings()
 	if err != nil || s.Settings["pretty"] != "true" {
 		t.Fatalf("LoadSettings = %+v, %v", s, err)
+	}
+}
+
+func TestCheckNameDigitEdges(t *testing.T) {
+	for _, ok := range []string{"0", "9", "a0", "z9"} {
+		if err := CheckName(ok); err != nil {
+			t.Errorf("CheckName(%q) = %v", ok, err)
+		}
+	}
+}
+
+// snippetJSON is a snippet file of one description and the given steps.
+func snippetJSON(t *testing.T, desc string, steps [][]string) []byte {
+	t.Helper()
+	b, err := Marshal(Snippet{Version: Version, Description: desc, Steps: steps})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestParseSnippetLimitsAreInclusive(t *testing.T) {
+	many := make([][]string, MaxSteps)
+	for i := range many {
+		many[i] = []string{"list"}
+	}
+	wide := make([]string, MaxArgs)
+	for i := range wide {
+		wide[i] = "x"
+	}
+	for name, in := range map[string][]byte{
+		"description at the limit": snippetJSON(t, strings.Repeat("d", MaxDescription), [][]string{{"list"}}),
+		"steps at the limit":       snippetJSON(t, "", many),
+		"arguments at the limit":   snippetJSON(t, "", [][]string{wide}),
+		"argument at the limit":    snippetJSON(t, "", [][]string{{strings.Repeat("a", MaxArg)}}),
+		"no-break space":           snippetJSON(t, "", [][]string{{"a\u00a0b"}}),
+	} {
+		if _, err := ParseSnippet(in); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, in := range map[string][]byte{
+		"description over": snippetJSON(t, strings.Repeat("d", MaxDescription+1), [][]string{{"list"}}),
+		"arguments over":   snippetJSON(t, "", [][]string{append(wide, "x")}),
+		"argument over":    snippetJSON(t, "", [][]string{{strings.Repeat("a", MaxArg+1)}}),
+		"C1 control 0x80":  snippetJSON(t, "", [][]string{{"a\u0080"}}),
+		"C1 control 0x85":  snippetJSON(t, "", [][]string{{"a\u0085"}}),
+		"C1 control 0x9f":  snippetJSON(t, "", [][]string{{"a\u009f"}}),
+		"delete":           snippetJSON(t, "", [][]string{{"a\u007f"}}),
+	} {
+		if _, err := ParseSnippet(in); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v, want ErrInvalid", name, err)
+		}
+	}
+}
+
+func TestParseSnippetNamesTheStep(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"version":1,"steps":[[]]}`:                   "step 1 has 0 arguments; a step has 1 to 100",
+		`{"version":1,"steps":[["list"],[]]}`:          "step 2 has 0 arguments",
+		`{"version":1,"steps":[["list",""]]}`:          "step 1 has an argument that is empty, over 4096 bytes",
+		`{"version":1,"steps":[["list"],["list",""]]}`: "step 2 has an argument",
+	} {
+		_, err := ParseSnippet([]byte(in))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("ParseSnippet(%s) = %v, want %q", in, err, want)
+		}
+	}
+}
+
+// fileOf is a JSON file of exactly n bytes: a snippet padded with spaces.
+func fileOf(t *testing.T, n int) []byte {
+	t.Helper()
+	b := []byte(`{"version":1,"steps":[["list"]]}`)
+	return append(b, bytes.Repeat([]byte(" "), n-len(b))...)
+}
+
+func TestFileSizeLimitIsInclusive(t *testing.T) {
+	if _, err := ParseSnippet(fileOf(t, MaxFile)); err != nil {
+		t.Errorf("a file of MaxFile bytes: %v", err)
+	}
+	if _, err := ParseSnippet(fileOf(t, MaxFile+1)); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a file of MaxFile+1 bytes: %v, want ErrInvalid", err)
+	}
+	// A JSON string marshals to its text, two quotes and a line break.
+	if b, err := Marshal(strings.Repeat("a", MaxFile-3)); err != nil || len(b) != MaxFile {
+		t.Errorf("Marshal at the limit = %d bytes, %v", len(b), err)
+	}
+	if _, err := Marshal(strings.Repeat("a", MaxFile-2)); !errors.Is(err, ErrInvalid) {
+		t.Errorf("Marshal over the limit: %v, want ErrInvalid", err)
+	}
+	dir := t.TempDir()
+	at := filepath.Join(dir, "at.json")
+	over := filepath.Join(dir, "over.json")
+	if err := os.WriteFile(at, fileOf(t, MaxFile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(over, fileOf(t, MaxFile+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := ReadFile(at); err != nil || len(b) != MaxFile {
+		t.Errorf("ReadFile at the limit = %d bytes, %v; want %d", len(b), err, MaxFile)
+	}
+	if _, err := ReadFile(over); !errors.Is(err, ErrInvalid) {
+		t.Errorf("ReadFile over the limit: %v, want ErrInvalid", err)
 	}
 }
