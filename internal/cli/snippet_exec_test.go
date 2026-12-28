@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -312,27 +313,41 @@ func TestStopChildPassesTheSignal(t *testing.T) {
 		body  string
 		alive bool
 	}{
-		{"ends on the signal", "exec sleep 30", false},
-		{"ignores the signal", "trap '' TERM; sleep 30", true},
+		{"ends on the signal", "echo ready; exec sleep 30", false},
+		{"ignores the signal", "trap '' TERM; echo ready; exec sleep 30", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := exec.Command("/bin/sh", "-c", c.body)
+			stdout, err := p.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
 			if err := p.Start(); err != nil {
 				t.Fatal(err)
+			}
+			// The script prints its line once its trap is set.
+			line, err := bufio.NewReader(stdout).ReadString('\n')
+			if err != nil || line != "ready\n" {
+				_ = p.Process.Kill()
+				_ = p.Wait()
+				t.Fatalf("first line %q, %v", line, err)
 			}
 			done := make(chan struct{})
 			go func() { _ = p.Wait(); close(done) }()
 			t.Cleanup(func() { _ = p.Process.Kill(); <-done })
-			time.Sleep(200 * time.Millisecond) // let the shell set its trap
 			child.Store(p)
 			stopChild(syscall.SIGTERM)
 			child.Store(nil)
+			wait := 10 * time.Second
+			if c.alive {
+				wait = time.Second
+			}
 			select {
 			case <-done:
 				if c.alive {
 					t.Error("the step ended")
 				}
-			case <-time.After(time.Second):
+			case <-time.After(wait):
 				if !c.alive {
 					t.Error("the step did not end")
 				}
@@ -341,61 +356,100 @@ func TestStopChildPassesTheSignal(t *testing.T) {
 	}
 }
 
-// watchRun runs the watch loop in this process for d, with each step run
-// as /usr/bin/true, and calls write once the watch has started; write
-// ends when ctx does.
-func watchRun(t *testing.T, d time.Duration, res *execOut, write func(ctx context.Context, dir string)) {
+// watchLoop is the watch loop running in this process on its own folder,
+// with each step run as a script that adds the size of its input to a
+// file, one line a run.
+type watchLoop struct {
+	dir   string
+	lines string
+	stop  func()
+	err   *out.Error
+}
+
+// startWatchLoop starts the loop with the given tick.
+func startWatchLoop(t *testing.T, tick time.Duration, res *execOut) *watchLoop {
 	t.Helper()
 	jsonPrinter(t)
-	runAs(t, "/usr/bin/true")
+	w := &watchLoop{dir: t.TempDir(), lines: filepath.Join(t.TempDir(), "runs")}
+	// The step adds the size of its input ($3) to the file of lines.
+	runAs(t, script(t, "wc -c < \"$3\" | tr -d ' ' >> '"+w.lines+"'"))
 	old := watchInterval
-	watchInterval = 50 * time.Millisecond
+	watchInterval = tick
 	t.Cleanup(func() { watchInterval = old })
-	dir := t.TempDir()
-	ctx, cancel := context.WithTimeout(context.Background(), d)
-	defer cancel()
-	wrote := make(chan struct{})
-	go func() {
-		defer close(wrote)
-		time.Sleep(100 * time.Millisecond)
-		write(ctx, dir)
-	}()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
 	steps := []stepInfo{{Args: []string{"file", "hash"}, Command: "file hash"}}
-	e := watchFolder(ctx, &cobra.Command{}, dir, steps, false, res)
-	<-wrote
-	if e != nil {
-		t.Fatal(e)
+	go func() {
+		defer close(done)
+		w.err = watchFolder(ctx, &cobra.Command{}, w.dir, steps, false, res)
+	}()
+	w.stop = func() { cancel(); <-done }
+	t.Cleanup(w.stop)
+	return w
+}
+
+// runs is how many steps have run.
+func (w *watchLoop) runs() int {
+	b, _ := os.ReadFile(w.lines)
+	return strings.Count(string(b), "\n")
+}
+
+// try calls write with a new attempt number until n more steps run after
+// it, and returns how many ran. A file written before the loop read the
+// folder, or while a step ran, is taken as already there and never run on,
+// so an attempt that sees fewer than n runs is followed by another with new
+// file names.
+func (w *watchLoop) try(t *testing.T, n int, write func(i int)) int {
+	t.Helper()
+	for i := range 5 {
+		before := w.runs()
+		write(i)
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if got := w.runs() - before; got >= n {
+				return got
+			}
+		}
 	}
+	t.Fatalf("no attempt ran %d steps", n)
+	return 0
 }
 
 // A watch runs on every file that is ready, also on two at once.
 func TestWatchRunsOnEachReadyFile(t *testing.T) {
 	res := &execOut{}
-	watchRun(t, time.Second, res, func(_ context.Context, dir string) {
-		_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644)
-		_ = os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b"), 0o644)
+	w := startWatchLoop(t, 50*time.Millisecond, res)
+	got := w.try(t, 2, func(i int) {
+		_ = os.WriteFile(filepath.Join(w.dir, fmt.Sprintf("a-%d.txt", i)), []byte("a"), 0o644)
+		_ = os.WriteFile(filepath.Join(w.dir, fmt.Sprintf("b-%d.txt", i)), []byte("b"), 0o644)
 	})
-	if res.Files != 2 || len(res.Steps) != 2 {
-		t.Errorf("files %d, steps %d; want 2 and 2", res.Files, len(res.Steps))
+	w.stop()
+	if total := w.runs(); got != 2 || w.err != nil || res.Files != total || len(res.Steps) != total {
+		t.Errorf("ran %d, files %d, steps %d, %v; want 2 and %d", got, res.Files, len(res.Steps), w.err, total)
 	}
 }
 
-// A watch waits until a file stops growing.
+// A watch waits until a file stops growing, then runs on the whole file.
 func TestWatchWaitsForAGrowingFile(t *testing.T) {
 	res := &execOut{}
-	watchRun(t, time.Second, res, func(ctx context.Context, dir string) {
-		f, err := os.Create(filepath.Join(dir, "grow.txt"))
+	w := startWatchLoop(t, 300*time.Millisecond, res)
+	size := 0
+	w.try(t, 1, func(i int) {
+		f, err := os.Create(filepath.Join(w.dir, fmt.Sprintf("grow-%d.txt", i)))
 		if err != nil {
-			return
+			t.Fatal(err)
 		}
-		defer f.Close()
-		for ctx.Err() == nil {
-			_, _ = f.Write([]byte("x"))
-			time.Sleep(10 * time.Millisecond)
+		size = 0
+		for end := time.Now().Add(1500 * time.Millisecond); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			n, _ := f.Write([]byte("x"))
+			size += n
 		}
+		_ = f.Close()
 	})
-	if res.Files != 0 {
-		t.Errorf("ran on a growing file: %d", res.Files)
+	w.stop()
+	b, _ := os.ReadFile(w.lines)
+	lines := strings.Fields(string(b))
+	if len(lines) != 1 || lines[0] != fmt.Sprint(size) {
+		t.Errorf("runs on sizes %v, want one run on %d bytes", lines, size)
 	}
 }
 
@@ -405,10 +459,13 @@ func TestWatchKeepsTheLastResults(t *testing.T) {
 	for i := range maxWatchResults {
 		res.Steps = append(res.Steps, stepRun{Command: fmt.Sprint(i)})
 	}
-	watchRun(t, time.Second, res, func(_ context.Context, dir string) {
-		_ = os.WriteFile(filepath.Join(dir, "new.txt"), []byte("n"), 0o644)
+	w := startWatchLoop(t, 50*time.Millisecond, res)
+	w.try(t, 1, func(i int) {
+		_ = os.WriteFile(filepath.Join(w.dir, fmt.Sprintf("new-%d.txt", i)), []byte("n"), 0o644)
 	})
-	if len(res.Steps) != maxWatchResults || res.Steps[0].Command != "1" || !strings.HasSuffix(res.Steps[len(res.Steps)-1].Input, "new.txt") {
-		t.Errorf("%d results, first %q", len(res.Steps), res.Steps[0].Command)
+	w.stop()
+	first := fmt.Sprint(w.runs())
+	if len(res.Steps) != maxWatchResults || res.Steps[0].Command != first || !strings.Contains(res.Steps[len(res.Steps)-1].Input, "new-") {
+		t.Errorf("%d results, first %q; want %d, first %q", len(res.Steps), res.Steps[0].Command, maxWatchResults, first)
 	}
 }
