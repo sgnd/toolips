@@ -90,8 +90,9 @@ command line.
    skill into the human's home folder; an agent gets `NEEDS_PERSON` (exit 6)
    and tells the human the command to run. `--project` (the current folder)
    and `--dry-run` are fine for an agent. Replacing more than three files
-   with `--overwrite` needs `--yes`, and so does moving the pages of a signed
-   PDF (it makes every signature invalid). You add `--yes` only after the
+   with `--overwrite` needs `--yes`, and so does every command that writes a
+   changed copy of a signed PDF (no signature holds in the copy; the README
+   names them). You add `--yes` only after the
    human agreed (`CONFIRM_REQUIRED`, exit 6).
 9. **Toolips shows, it does not judge.** It looks up and converts the one
    thing you name and shows what it found. To find secrets in files, or to

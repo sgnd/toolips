@@ -56,10 +56,12 @@ instead.
    that does not answer in time is `HOST_TIMEOUT` (exit 7): try again, or
    raise `--timeout`. A `data json query` or `data xml query` that runs
    past its `--timeout` is `QUERY_TIMEOUT` (exit 7). `--yes` is for a person's yes: add it only after the
-   human agreed (for example to move the pages of a signed PDF, which makes
-   its signatures invalid, to sweep a network with `network ip list`, to
-   scan another host with `network port list`, or to send a test message
-   with `network email test --send`).
+   human agreed (for example to write a changed copy of a signed PDF:
+   merge, split, compress, rotate, encrypt, edit, resize, crop, strip, or
+   a page, bookmark or form change, after which no signature holds; to
+   sweep a network with `network ip list`, to scan another host with
+   `network port list`, or to send a test message with
+   `network email test --send`).
 
 ## Commands
 

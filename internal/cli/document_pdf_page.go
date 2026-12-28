@@ -30,13 +30,61 @@ func pageErr(err error, inputs ...string) error {
 	return pdfErr("check the input PDF", err, inputs...)
 }
 
-// confirmSigned is the stop before a move of a signed PDF: the move makes
-// every signature in it invalid, and only a person may agree to that.
-func confirmSigned(cmd *cobra.Command, file string) error {
+// signedHelp ends the help of every command that writes a changed copy of
+// a PDF: the one rule for a signed input, the same in each.
+const signedHelp = `A signed PDF is stopped, because no signature holds in a changed copy. A
+person who agrees adds --yes; the result then says the signatures are no
+longer valid. A dry run says when --yes is needed.`
+
+// stopIfSigned is that rule: before a command writes a changed copy of the
+// PDFs files, a signed one stops it until a person agrees (confirm: --yes,
+// or y at the prompt; an agent gets CONFIRM_REQUIRED). doing names the
+// change, such as "resizing its pages". It says whether one is signed. A
+// file it cannot read is left to the command, which says what is wrong.
+func stopIfSigned(cmd *cobra.Command, doing string, files ...string) (bool, error) {
+	for _, f := range files {
+		if signed, err := pdfx.Signed(context.Background(), f); err == nil && signed {
+			return true, confirmSigned(cmd, doing, f)
+		}
+	}
+	return false, nil
+}
+
+// confirmSigned is the stop of stopIfSigned for the signed file.
+func confirmSigned(cmd *cobra.Command, doing, file string) error {
 	return confirm(cmd,
-		fmt.Sprintf("This PDF is signed. Moving its pages makes every signature in %s invalid.", out.SafeText(file)),
-		out.E(out.CodeConfirmRequired, "check with --dry-run, ask the user; once they agree, run it again with "+rerun("--yes"), "%s is signed: moving its pages makes every signature in it invalid", file),
-		out.E(out.CodeConfirmRequired, "run it again and answer y, or move the pages of an unsigned copy", "nothing was written: you answered no"))
+		fmt.Sprintf("This PDF is signed. %s makes every signature in %s invalid.", upperFirst(doing), out.SafeText(file)),
+		out.E(out.CodeConfirmRequired, "check with --dry-run, ask the user; once they agree, run it again with "+rerun("--yes"), "%s is signed: %s makes every signature in it invalid", file, doing),
+		out.E(out.CodeConfirmRequired, "run it again and answer y, or use an unsigned copy", "nothing was written: you answered no"))
+}
+
+// signedNote is the note of a result whose input was signed.
+func signedNote(signed bool) string {
+	switch {
+	case !signed:
+		return ""
+	case g.dryRun:
+		return "the PDF is signed: the signatures would be no longer valid"
+	}
+	return "the PDF is signed: its signatures are no longer valid"
+}
+
+// joinNotes joins the notes of a result that are not empty.
+func joinNotes(notes ...string) string {
+	var keep []string
+	for _, n := range notes {
+		if n != "" {
+			keep = append(keep, n)
+		}
+	}
+	return strings.Join(keep, "; ")
+}
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 func pdfPageList() *cobra.Command {
@@ -112,10 +160,11 @@ the form, the page mode and the title and author stay. Page labels (the numbers
 a reader shows, such as i, ii, 1, 2) belong to positions, not to pages: the
 first page of the new file gets the first label, whichever page it is.
 
-A signed PDF is stopped, because a move makes every signature in it invalid.
-A person who agrees adds --yes: the signatures stay in the file and a reader
-shows them as changed after signing. A dry run says when --yes is needed.
-Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
+Reads PDFs of up to %d pages.
+
+`+signedHelp+`
+After a move the signatures stay in the file, and a reader shows them as
+changed after signing.`, pdfx.Limits.Pages),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -139,12 +188,12 @@ Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
 			if g.dryRun {
 				m, err = pdfx.PlanMove(context.Background(), args[0], pages, after)
 				if err == nil && m.Signed {
-					err = confirmSigned(cmd, args[0])
+					err = confirmSigned(cmd, "moving its pages", args[0])
 				}
 			} else {
 				m, err = pdfx.MovePages(context.Background(), args[0], outPath, pages, after)
 				if errors.Is(err, pdfx.ErrSigned) {
-					if err = confirmSigned(cmd, args[0]); err == nil {
+					if err = confirmSigned(cmd, "moving its pages", args[0]); err == nil {
 						m, err = pdfx.MovePagesInvalidatingSignatures(context.Background(), args[0], outPath, pages, after)
 					}
 				}
@@ -157,11 +206,7 @@ Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
 				notes = append(notes, "would write "+outPath)
 			}
 			if m.Signed {
-				if g.dryRun {
-					notes = append(notes, "the PDF is signed: the signatures would be no longer valid")
-				} else {
-					notes = append(notes, "the PDF is signed: its signatures are no longer valid")
-				}
+				notes = append(notes, signedNote(true))
 			}
 			if m.Unchanged {
 				notes = append(notes, "the pages are already in this order")

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"slices"
 
@@ -220,7 +221,8 @@ type Attachment struct {
 }
 
 // Attachments lists the files embedded in inFile, in the order of the
-// file. Each is read to count its bytes, under Limits.DecodeBytes.
+// file. Each is read to count its bytes, under the limits of
+// ExtractAttachments, and none is kept in memory.
 func Attachments(ctx context.Context, inFile string) (res []Attachment, err error) {
 	defer recoverPDF(&err)
 	c, err := readPDF(ctx, inFile)
@@ -231,7 +233,11 @@ func Attachments(ctx context.Context, inFile string) (res []Attachment, err erro
 		return nil, err
 	}
 	res = []Attachment{}
-	err = eachAttachment(ctx, c, func(a model.Attachment, n int64, _ *bytes.Buffer) error {
+	err = eachAttachment(ctx, c, func(a model.Attachment, r io.Reader) error {
+		n, err := io.Copy(io.Discard, r)
+		if err != nil {
+			return err
+		}
 		at := Attachment{Name: a.FileName, Description: a.Desc, Bytes: n}
 		if at.Name == "" {
 			at.Name = a.ID

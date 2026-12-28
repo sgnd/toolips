@@ -121,8 +121,10 @@ func count(n int, what string) string {
 // pdfWrite is the frame of a command that reads one PDF and writes one:
 // it checks the input, picks the output (FILE.suffix.pdf beside the input
 // unless --to says), refuses to replace a file without --overwrite, stops
-// at a dry run, and turns an error of run into the answer.
-func pdfWrite(cmd *cobra.Command, args []string, suffix string, check func() error, run func(in, outPath string) (any, error)) error {
+// before a signed input (stopIfSigned, with doing), stops at a dry run, and
+// turns an error of run into the answer. run gets the files part of its
+// result, with the note of a signed input; a nil result is that part.
+func pdfWrite(cmd *cobra.Command, args []string, suffix, doing string, check func() error, run func(in, outPath string, files filesOut) (any, error)) error {
 	if err := requirePDFFiles(args); err != nil {
 		return err
 	}
@@ -138,15 +140,20 @@ func pdfWrite(cmd *cobra.Command, args []string, suffix string, check func() err
 	if err := refuseOverwrite(cmd, outPath); err != nil {
 		return err
 	}
-	if g.dryRun {
-		return done(cmd, newFilesOut([]string{outPath}, "would write "+outPath))
+	signed, err := stopIfSigned(cmd, doing, args[0])
+	if err != nil {
+		return err
 	}
-	res, err := run(args[0], outPath)
+	if g.dryRun {
+		return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
+	}
+	files := newFilesOut([]string{outPath}, signedNote(signed))
+	res, err := run(args[0], outPath, files)
 	if err != nil {
 		return pageErr(err, args...)
 	}
 	if res == nil {
-		res = newFilesOut([]string{outPath}, "")
+		res = files
 	}
 	return done(cmd, res)
 }
@@ -160,10 +167,12 @@ of each scaled to fit and centred, or with its pages made larger or smaller
 by a factor (--factor 0.5 halves them). Give one of the two. --paper takes
 the names pdfcpu knows: A0 to A10, B0 to B10, Letter, Legal, Ledger,
 Tabloid and more; a name it does not know is USAGE, and the message lists
-them all.`,
+them all.
+
+` + signedHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return pdfWrite(cmd, args, ".resized", func() error {
+			return pdfWrite(cmd, args, ".resized", "resizing its pages", func() error {
 				if (paper == "") == !cmd.Flags().Changed("factor") {
 					return out.Usage("give --paper or --factor, one of the two")
 				}
@@ -171,7 +180,7 @@ them all.`,
 					return out.Usage("--paper %q is not a paper size; use one of %s", paper, strings.Join(pdfx.Papers, ", "))
 				}
 				return checkPageSel(pages)
-			}, func(in, o string) (any, error) {
+			}, func(in, o string, _ filesOut) (any, error) {
 				return nil, pdfx.Resize(context.Background(), in, o, paper, scale, pageSel(pages))
 			})
 		},
@@ -194,15 +203,17 @@ in points (72 to the inch), or percentages under 50, in the order CSS uses:
 the width at the sides and 5% of the height at the top and bottom.
 
 The cut sets each page's crop box: a reader shows and prints only what is
-inside it, but the content outside stays in the file.`,
+inside it, but the content outside stays in the file.
+
+` + signedHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return pdfWrite(cmd, args, ".cropped", func() error {
+			return pdfWrite(cmd, args, ".cropped", "cropping its pages", func() error {
 				if margin == "" {
 					return out.Usage("--margin is required")
 				}
 				return checkPageSel(pages)
-			}, func(in, o string) (any, error) {
+			}, func(in, o string, _ filesOut) (any, error) {
 				return nil, pdfx.Crop(context.Background(), in, o, margin, pageSel(pages))
 			})
 		},
@@ -243,18 +254,20 @@ a flag every part below is removed; with flags only the parts they name.
 
 Bookmarks, the form and the page labels stay. The answer counts what was
 removed. Pictures are not touched: to remove the metadata of a picture,
-use toolips image strip.`,
+use toolips image strip.
+
+` + signedHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !p.Metadata && !p.Annotations && !p.Scripts && !p.EmptyPages {
 				p = pdfx.StripParts{Metadata: true, Annotations: true, Scripts: true, EmptyPages: true}
 			}
-			return pdfWrite(cmd, args, ".stripped", nil, func(in, o string) (any, error) {
+			return pdfWrite(cmd, args, ".stripped", "removing parts of it", nil, func(in, o string, files filesOut) (any, error) {
 				s, err := pdfx.Strip(context.Background(), in, o, p)
 				if err != nil {
 					return nil, err
 				}
-				return stripOut{filesOut: newFilesOut([]string{o}, ""), Removed: s}, nil
+				return stripOut{filesOut: files, Removed: s}, nil
 			})
 		},
 	}
@@ -282,7 +295,7 @@ func (r stripOut) Text() string {
 	if len(s.EmptyPages) > 0 {
 		pages = count(len(s.EmptyPages), "empty page") + " (" + strings.Join(pdfx.PageRuns(s.EmptyPages), ",") + ")"
 	}
-	return fileResultText(r.Files) + fmt.Sprintf("removed %s, %s, %s, %s\n", meta, count(s.Annotations, "annotation"), count(s.Scripts, "script"), pages)
+	return r.filesOut.Text() + fmt.Sprintf("removed %s, %s, %s, %s\n", meta, count(s.Annotations, "annotation"), count(s.Scripts, "script"), pages)
 }
 
 func pdfImageList() *cobra.Command {
@@ -393,15 +406,17 @@ gives in its data, or only the list:
 An empty list removes the bookmarks. Each page must be a page of the PDF,
 the entries of one level in page order, and an entry under another opens
 no page before it.
-Up to %d bookmarks, %d levels deep, titles up to %d bytes.`, pdfx.MaxBookmarks, pdfx.MaxBookmarkDepth, pdfx.MaxTitleBytes),
+Up to %d bookmarks, %d levels deep, titles up to %d bytes.
+
+`+signedHelp, pdfx.MaxBookmarks, pdfx.MaxBookmarkDepth, pdfx.MaxTitleBytes),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var bms []pdfx.Bookmark
-			return pdfWrite(cmd, args, ".bookmarked", func() error {
+			return pdfWrite(cmd, args, ".bookmarked", "changing its bookmarks", func() error {
 				var err error
 				bms, err = readBookmarks(cmd, from)
 				return err
-			}, func(in, o string) (any, error) {
+			}, func(in, o string, _ filesOut) (any, error) {
 				return nil, pdfx.EditBookmarks(context.Background(), in, o, bms, add)
 			})
 		},
@@ -515,8 +530,11 @@ Each file is written under the last part of its name: a name such as
 "../../x" or "C:\x" is written as "x" inside the folder, never outside it,
 and the characters a file name cannot hold on Windows become _. Two files of
 the same name get " (2)" and so on. The files reach the folder only when
-every one is written. Up to %d files of up to %d MiB each, %d MiB in all.`,
-			pdfx.MaxAttachments, pdfx.Limits.DecodeBytes>>20, pdfx.MaxAttachmentBytes>>20),
+every one is written. Up to %d files of up to %d MiB each, %d MiB in all.
+A file stored as is or packed with Flate (most are) is copied a piece at a
+time, so a large one takes little memory; one packed another way is read
+whole first, and may be up to %d MiB.`,
+			pdfx.MaxAttachments, pdfx.Limits.DecodeBytes>>20, pdfx.MaxAttachmentBytes>>20, pdfx.MaxFilteredAttachment>>20),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -611,11 +629,13 @@ A text, date, radio or combo field takes a string (a radio or a fixed combo
 one of its options), a check box true or false, a list one option or a
 list of them. A name that is no field, or a value of the wrong kind, is
 USAGE, and nothing is written. Fields the file does not name keep their
-value. document pdf form show lists the names, types and options.`,
+value. document pdf form show lists the names, types and options.
+
+` + signedHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var values map[string]any
-			return pdfWrite(cmd, args, ".filled", func() error {
+			return pdfWrite(cmd, args, ".filled", "filling its form", func() error {
 				b, err := readFrom(cmd, from)
 				if err != nil {
 					return err
@@ -624,12 +644,12 @@ value. document pdf form show lists the names, types and options.`,
 					return out.E(out.CodeJSONInvalid, "give an object of field names and values, such as {\"name\": \"Ada\"}", "the values of --from cannot be read as a JSON object")
 				}
 				return nil
-			}, func(in, o string) (any, error) {
+			}, func(in, o string, files filesOut) (any, error) {
 				set, err := pdfx.FillForm(context.Background(), in, o, values)
 				if err != nil {
 					return nil, err
 				}
-				return formEditOut{filesOut: newFilesOut([]string{o}, ""), Set: set}, nil
+				return formEditOut{filesOut: files, Set: set}, nil
 			})
 		},
 	}
@@ -644,5 +664,5 @@ type formEditOut struct {
 }
 
 func (r formEditOut) Text() string {
-	return fileResultText(r.Files) + "set " + out.SafeText(strings.Join(r.Set, ", ")) + "\n"
+	return r.filesOut.Text() + "set " + out.SafeText(strings.Join(r.Set, ", ")) + "\n"
 }

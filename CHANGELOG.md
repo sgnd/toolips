@@ -52,6 +52,8 @@ These commands are experimental in their first minor release (see the README sec
 
 - The help of `--indent` and `--minify` no longer names JSON, as XML, YAML and TOML take them too.
 - A file of `--password-file`, `--hash-file` or `--key-file` that cannot be opened is named by its flag: the message and the command in the hint show `FILE`, not the path.
+- Every command that writes a changed copy of a PDF stops at a signed input, as `page move` did: `merge`, `split`, `compress`, `rotate`, `encrypt`, `edit`, `page extract`, `page delete`, `resize`, `crop`, `strip`, `bookmark edit` and `form edit`. An agent gets `CONFIRM_REQUIRED` (exit 6) and nothing is written; a person who agrees adds `--yes`, and the result's note says the signatures are no longer valid. `--dry-run` says when `--yes` is needed. The help of each says so in the same words.
+- `document pdf attachment extract` and `attachment list` copy a file stored as is or packed with Flate a piece at a time, so a large attachment no longer takes memory of its size (a 4 GiB packed file took about 1.1 GB before it was refused). A file packed with another filter is read whole, and may be up to 64 MiB.
 
 ### Fixed
 
