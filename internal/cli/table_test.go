@@ -382,6 +382,29 @@ var topNames = []string{
 	"agent", "doctor",
 }
 
+// Every experimental command says so in its own help, in the same words;
+// a stable one does not.
+func TestExperimentalHelp(t *testing.T) {
+	root := newRoot()
+	n := 0
+	for _, c := range caps {
+		leaf, _, err := root.Find(c.words())
+		if err != nil {
+			t.Fatalf("%s: %v", c.path(), err)
+		}
+		has := strings.Contains(leaf.Long, experimentalHelp)
+		if c.Experimental {
+			n++
+		}
+		if c.Experimental != has {
+			t.Errorf("%s: experimental %v, but its help has the sentence: %v", c.path(), c.Experimental, has)
+		}
+	}
+	if n == 0 {
+		t.Error("no command is experimental; the test walked nothing")
+	}
+}
+
 // The level under a type is a kind when the row names one (document pdf)
 // and a part when it does not (image qr); a level under a kind is a part.
 func TestBuildTreeLevels(t *testing.T) {
