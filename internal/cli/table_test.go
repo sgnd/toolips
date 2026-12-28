@@ -404,3 +404,40 @@ func TestExperimentalHelp(t *testing.T) {
 		t.Error("no command is experimental; the test walked nothing")
 	}
 }
+
+// The level under a type is a kind when the row names one (document pdf)
+// and a part when it does not (image qr); a level under a kind is a part.
+func TestBuildTreeLevels(t *testing.T) {
+	root := newRoot()
+	for path, want := range map[string]string{
+		"document pdf":      "kinds",
+		"image qr":          "parts",
+		"document pdf page": "parts",
+	} {
+		c, _, err := root.Find(strings.Fields(path))
+		if err != nil || c.CommandPath() != "toolips "+path {
+			t.Fatalf("%s: %v %v", path, c, err)
+		}
+		if got := c.Annotations["level"]; got != want {
+			t.Errorf("%s: level %q, want %q", path, got, want)
+		}
+	}
+}
+
+// A top level takes its help group from its row; the rows sort by path.
+func TestBuildTreeTopGroupsAndOrder(t *testing.T) {
+	root := newRoot()
+	c, _, err := root.Find([]string{"document"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := nodes["document"].group; want == "" || c.GroupID != want {
+		t.Errorf("document: group %q, want %q", c.GroupID, want)
+	}
+	s := sortedCaps()
+	for i := 1; i < len(s); i++ {
+		if s[i-1].path() > s[i].path() {
+			t.Fatalf("%q before %q", s[i-1].path(), s[i].path())
+		}
+	}
+}

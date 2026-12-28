@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 	"github.com/sgnd/toolips/internal/pdfx/pdftest"
 )
 
@@ -717,3 +719,335 @@ func FuzzCheckSignature(f *testing.F) {
 		})
 	})
 }
+
+// Resize takes a factor up to MaxScale, writes it in full, and says why
+// it refuses 0.
+func TestResizeScaleEdges(t *testing.T) {
+	ctx := context.Background()
+	in, d := writePDF(t, "p.pdf", pdftest.Plain(1)), t.TempDir()
+	out := filepath.Join(d, "quarter.pdf")
+	if err := Resize(ctx, in, out, "", 0.25, nil); err != nil {
+		t.Fatal(err)
+	}
+	if w := pageWidths(t, out); !reflect.DeepEqual(w, [][2]float64{{153, 198}}) {
+		t.Errorf("a quarter: %v, want 153 by 198", w)
+	}
+	out = filepath.Join(d, "ten.pdf")
+	if err := Resize(ctx, in, out, "", MaxScale, nil); err != nil {
+		t.Fatalf("factor %g: %v", MaxScale, err)
+	}
+	if w := pageWidths(t, out); !reflect.DeepEqual(w, [][2]float64{{6120, 7920}}) {
+		t.Errorf("ten times: %v", w)
+	}
+	err := Resize(ctx, in, filepath.Join(d, "x.pdf"), "", 0, nil)
+	if !errors.Is(err, ErrPageArg) || !strings.Contains(err.Error(), "scale 0 is not above 0") {
+		t.Errorf("factor 0: %v, want the scale refused", err)
+	}
+}
+
+func TestCropTakesFourNumbers(t *testing.T) {
+	ctx := context.Background()
+	in := writePDF(t, "p.pdf", pdftest.Plain(1))
+	out := filepath.Join(t.TempDir(), "c.pdf")
+	if err := Crop(ctx, in, out, "10 20 30 40", nil); err != nil {
+		t.Fatal(err)
+	}
+	if w := pageWidths(t, out); w[0] != [2]float64{612 - 60, 792 - 40} {
+		t.Errorf("crop of four numbers: %v", w)
+	}
+}
+
+// Metadata is reported only when there was some to remove: in the
+// document information, the catalog or a page.
+func TestStripReportsMetadataOnlyWhenThere(t *testing.T) {
+	ctx := context.Background()
+	d := t.TempDir()
+	xmp := pdftest.Stream("/Type /Metadata /Subtype /XML", "<x:xmpmeta xmlns:x='adobe:ns:meta/'/>")
+	for name, tc := range map[string]struct {
+		pdf  []byte
+		want bool
+	}{
+		"none": {pdftest.Plain(1), false},
+		"catalog": {pdftest.Assemble([]string{
+			"<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+			xmp,
+		}, ""), true},
+		"page": {pdftest.Assemble([]string{
+			"<< /Type /Catalog /Pages 2 0 R >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Metadata 4 0 R >>",
+			xmp,
+		}, ""), true},
+	} {
+		got, err := Strip(ctx, writePDF(t, name+".pdf", tc.pdf), filepath.Join(d, name+".pdf"), StripParts{Metadata: true})
+		if err != nil || got.Metadata != tc.want {
+			t.Errorf("%s: metadata %v %v, want %v", name, got.Metadata, err, tc.want)
+		}
+	}
+}
+
+// pagesDict is the page tree root of the PDF at p.
+func pagesDict(t *testing.T, p string) types.Dict {
+	t.Helper()
+	c, err := readPDF(context.Background(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := c.Pages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := c.DereferenceDict(*ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// A page with an empty list of annotations and no content is empty; a
+// page with an annotation is not, even without content. When pages go,
+// the page tree counts what is left; when none goes, the tree stays as
+// it was.
+func TestStripEmptyPagesAndTheTree(t *testing.T) {
+	ctx := context.Background()
+	in := writePDF(t, "e.pdf", pdftest.Assemble([]string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [] >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [6 0 R] >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 7 0 R >>",
+		"<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] /Contents (note) >>",
+		pdftest.Stream("", "0 0 10 10 re f"),
+	}, ""))
+	out := filepath.Join(t.TempDir(), "o.pdf")
+	got, err := Strip(ctx, in, out, StripParts{EmptyPages: true})
+	if err != nil || !slices.Equal(got.EmptyPages, []int{1}) {
+		t.Fatalf("%+v %v, want page 1 removed", got, err)
+	}
+	if w := pageWidths(t, out); len(w) != 2 || w[0][0] != 200 || w[1][0] != 300 {
+		t.Errorf("pages %v, want pages 2 and 3", w)
+	}
+	if n, _ := pagesDict(t, out)["Count"].(types.Integer); n != 2 {
+		t.Errorf("page tree count %d, want 2", n)
+	}
+
+	nested := writePDF(t, "n.pdf", pdftest.Assemble([]string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 2 >>",
+		"<< /Type /Pages /Parent 2 0 R /Kids [4 0 R 5 0 R] /Count 2 >>",
+		"<< /Type /Page /Parent 3 0 R /MediaBox [0 0 100 100] /Contents 6 0 R >>",
+		"<< /Type /Page /Parent 3 0 R /MediaBox [0 0 200 200] /Contents 6 0 R >>",
+		pdftest.Stream("", "0 0 10 10 re f"),
+	}, ""))
+	out = filepath.Join(t.TempDir(), "n.pdf")
+	if got, err := Strip(ctx, nested, out, StripParts{EmptyPages: true}); err != nil || len(got.EmptyPages) != 0 {
+		t.Fatalf("%+v %v, want no page removed", got, err)
+	}
+	kids, _ := pagesDict(t, out)["Kids"].(types.Array)
+	if len(kids) != 1 {
+		t.Errorf("the root holds %d kids, want its one node kept", len(kids))
+	}
+}
+
+// A page whose content cannot be read is named by its number.
+func TestStripNamesThePageItCannotRead(t *testing.T) {
+	old := Limits
+	defer func() { Limits = old }()
+	Limits.DecodeBytes = 1000
+	body := "% " + strings.Repeat("x", 600)
+	in := writePDF(t, "c.pdf", pdftest.Assemble([]string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 5 0 R >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents [5 0 R 5 0 R] >>",
+		pdftest.Stream("", body),
+	}, ""))
+	_, err := Strip(context.Background(), in, filepath.Join(t.TempDir(), "o.pdf"), StripParts{EmptyPages: true})
+	if err == nil || !strings.Contains(err.Error(), "page 2 ") {
+		t.Errorf("%v, want an error that names page 2", err)
+	}
+}
+
+// nestedDicts is n dictionaries, each the value /A of the one around it.
+func nestedDicts(n int) string {
+	return strings.Repeat("<< /A ", n) + "1" + strings.Repeat(" >>", n)
+}
+
+// Strip reads objects nested exactly maxObjectDepth deep, in arrays and in
+// dictionaries, and refuses one level more.
+func TestStripObjectDepthLimit(t *testing.T) {
+	for name, tc := range map[string]struct {
+		x  string
+		ok bool
+	}{
+		// The catalog is depth 0 and its /X value depth 1.
+		"arrays at the limit": {strings.Repeat("[", maxObjectDepth) + strings.Repeat("]", maxObjectDepth), true},
+		"arrays over":         {strings.Repeat("[", maxObjectDepth+1) + strings.Repeat("]", maxObjectDepth+1), false},
+		"dicts at the limit":  {nestedDicts(maxObjectDepth - 1), true},
+		"dicts over":          {nestedDicts(maxObjectDepth + 5), false},
+	} {
+		in := writePDF(t, "d.pdf", pdftest.Assemble([]string{
+			"<< /Type /Catalog /Pages 2 0 R /X " + tc.x + " >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+		}, ""))
+		_, err := Strip(context.Background(), in, filepath.Join(t.TempDir(), "o.pdf"), StripParts{Scripts: true})
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: %v, want ok %v", name, err, tc.ok)
+		}
+	}
+}
+
+func TestCheckBookmarksLimitsAreInclusive(t *testing.T) {
+	// checkBookmarks also reads the empty child list of the deepest entry,
+	// one level below it: MaxBookmarkDepth-1 levels of entries is the most.
+	deep := []Bookmark{{Title: "x", Page: 1}}
+	for range MaxBookmarkDepth - 2 {
+		deep = []Bookmark{{Title: "x", Page: 1, Children: deep}}
+	}
+	many := make([]Bookmark, MaxBookmarks)
+	for i := range many {
+		many[i] = Bookmark{Title: "x", Page: 1}
+	}
+	for name, bms := range map[string][]Bookmark{
+		"depth at the limit": deep,
+		"count at the limit": many,
+		"title at the limit": {{Title: strings.Repeat("x", MaxTitleBytes), Page: 1}},
+	} {
+		count := 0
+		if err := checkBookmarks(bms, 1, 1, 1, &count); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, bms := range map[string][]Bookmark{
+		"depth over": {{Title: "x", Page: 1, Children: deep}},
+		"count over": append(slices.Clone(many), Bookmark{Title: "x", Page: 1}),
+	} {
+		count := 0
+		if err := checkBookmarks(bms, 1, 1, 1, &count); !errors.Is(err, ErrPageArg) {
+			t.Errorf("%s: %v, want an argument error", name, err)
+		}
+	}
+}
+
+// listFormPDF is a PDF of one page with a list field "pick" of the options
+// a and b, flags ff.
+func listFormPDF(t *testing.T, ff int) string {
+	return writePDF(t, "list.pdf", pdftest.Assemble([]string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >> >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R] >>",
+		fmt.Sprintf("<< /Type /Annot /Subtype /Widget /FT /Ch /Ff %d /T (pick) /Opt [(a) (b)] /Rect [72 500 272 560] /P 3 0 R /DA (/Helv 12 Tf 0 g) >>", ff),
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+	}, ""))
+}
+
+// A list that takes one option takes one value and refuses two; a list of
+// several takes two.
+func TestFillFormListValues(t *testing.T) {
+	ctx := context.Background()
+	d := t.TempDir()
+	single, multi := listFormPDF(t, 0), listFormPDF(t, 1<<21)
+	if _, err := FillForm(ctx, single, filepath.Join(d, "one.pdf"), map[string]any{"pick": "a"}); err != nil {
+		t.Errorf("one value: %v", err)
+	}
+	if _, err := FillForm(ctx, single, filepath.Join(d, "two.pdf"), map[string]any{"pick": []any{"a", "b"}}); !errors.Is(err, ErrPageArg) {
+		t.Errorf("two values in a single list: %v, want an argument error", err)
+	}
+	if _, err := FillForm(ctx, multi, filepath.Join(d, "multi.pdf"), map[string]any{"pick": []any{"a", "b"}}); err != nil {
+		t.Errorf("two values in a multiple list: %v", err)
+	}
+}
+
+// attachPDF is a PDF of one page whose attachments are n file
+// specifications (keys f00000, f00001 and so on, file name file) that all
+// point to one stream.
+func attachPDF(t *testing.T, n int, file, stream string) string {
+	var names strings.Builder
+	for i := range n {
+		fmt.Fprintf(&names, "(f%05d) << /Type /Filespec /F (%s) /EF << /F 4 0 R >> >> ", i, file)
+	}
+	return writePDF(t, "att.pdf", pdftest.Assemble([]string{
+		"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [" + names.String() + "] >> >> >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+		stream,
+	}, ""))
+}
+
+func TestAttachmentCountLimitIsInclusive(t *testing.T) {
+	ctx := context.Background()
+	body := pdftest.Stream("/Type /EmbeddedFile", "x")
+	if got, err := Attachments(ctx, attachPDF(t, MaxAttachments, "a.txt", body)); err != nil || len(got) != MaxAttachments {
+		t.Errorf("%d attachments: %d %v", MaxAttachments, len(got), err)
+	}
+	if _, err := Attachments(ctx, attachPDF(t, MaxAttachments+1, "a.txt", body)); !IsTooLarge(err) {
+		t.Errorf("%d attachments: %v, want too large", MaxAttachments+1, err)
+	}
+}
+
+// A file of exactly Limits.DecodeBytes is whole; one byte more is refused.
+func TestAttachmentAtTheStreamLimit(t *testing.T) {
+	old := Limits
+	defer func() { Limits = old }()
+	Limits.DecodeBytes = 19 // escape.txt holds 19 bytes, note.txt 13
+	got, err := Attachments(context.Background(), samplePDF(t))
+	if err != nil || len(got) != 2 || got[0].Bytes != 19 {
+		t.Errorf("%+v %v, want both files whole", got, err)
+	}
+	Limits.DecodeBytes = 18
+	if _, err := Attachments(context.Background(), samplePDF(t)); !IsTooLarge(err) {
+		t.Errorf("one byte over: %v, want too large", err)
+	}
+}
+
+// An attachment packed with a filter other than Flate is decoded whole.
+func TestAttachmentWithAnotherFilter(t *testing.T) {
+	in := attachPDF(t, 1, "hex.txt", pdftest.Stream("/Type /EmbeddedFile /Filter /ASCIIHexDecode", "68656c6c6f>"))
+	dir := filepath.Join(t.TempDir(), "out")
+	if _, err := ExtractAttachments(context.Background(), in, dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "hex.txt")); err != nil || string(b) != "hello" {
+		t.Errorf("hex.txt: %q %v, want hello", b, err)
+	}
+}
+
+// An attachment is written under its file name, not the key of its entry.
+func TestExtractAttachmentsUsesTheFileName(t *testing.T) {
+	in := attachPDF(t, 1, "real.txt", pdftest.Stream("/Type /EmbeddedFile", "x"))
+	dir := filepath.Join(t.TempDir(), "out")
+	if got, err := ExtractAttachments(context.Background(), in, dir, nil); err != nil || !slices.Equal(got, []string{"real.txt"}) {
+		t.Errorf("written %v %v, want real.txt", got, err)
+	}
+}
+
+// All attachments together are held to MaxAttachmentBytes: two Flate
+// files of just over half of it each are refused.
+func TestAttachmentsTotalLimit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("decodes over 1 GiB")
+	}
+	old := Limits
+	defer func() { Limits = old }()
+	Limits.DecodeBytes = MaxAttachmentBytes
+	half := int64(MaxAttachmentBytes/2 + 1)
+	var z bytes.Buffer
+	zw := zlib.NewWriter(&z)
+	if _, err := io.CopyN(zw, zeros{}, half); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stream := fmt.Sprintf("<< /Type /EmbeddedFile /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream", z.Len(), z.String())
+	if _, err := Attachments(context.Background(), attachPDF(t, 2, "z.bin", stream)); !IsTooLarge(err) {
+		t.Errorf("two files of %d bytes: %v, want too large", half, err)
+	}
+}
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }

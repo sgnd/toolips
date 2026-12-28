@@ -2,10 +2,13 @@ package cli
 
 import (
 	"archive/zip"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sgnd/toolips/internal/markupx"
 )
 
 // The document text commands on the fixtures of internal/markupx.
@@ -232,4 +235,101 @@ func runWithStdin(t *testing.T, in string, args []string) (int, map[string]any) 
 	os.Stdin = f
 	defer func() { os.Stdin = old }()
 	return runFailure(t, args)
+}
+
+// --indent takes both ends of its range.
+func TestHTMLFormatIndentEdges(t *testing.T) {
+	page := writeText(t, "p.html", "<p>a</p>")
+	for _, n := range []string{"0", "8"} {
+		if code, text := runText(t, []string{"document", "html", "format", page, "--indent", n}); code != 0 {
+			t.Errorf("--indent %s: exit %d: %s", n, code, text)
+		}
+	}
+}
+
+// mailOfSize writes a plain message of exactly size bytes.
+func mailOfSize(t *testing.T, size int) string {
+	t.Helper()
+	head := "From: a@a.example\r\nSubject: s\r\n\r\n"
+	line := strings.Repeat("a", 78) + "\r\n"
+	var b strings.Builder
+	b.Grow(size)
+	b.WriteString(head)
+	for b.Len()+len(line) <= size {
+		b.WriteString(line)
+	}
+	b.WriteString(strings.Repeat("a", size-b.Len()))
+	p := filepath.Join(t.TempDir(), "big.eml")
+	if err := os.WriteFile(p, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// A message of exactly the size limit is read; one byte more is refused.
+func TestMailSizeLimitIsInclusive(t *testing.T) {
+	if testing.Short() {
+		t.Skip("writes two files of 64 MiB")
+	}
+	if code, env := runFailure(t, []string{"document", "mail", "read", mailOfSize(t, markupx.MaxMessage), "-o", "json"}); code != 0 {
+		t.Errorf("at the limit: exit %d, %v", code, errOf(env))
+	}
+	code, env := runFailure(t, []string{"document", "mail", "read", mailOfSize(t, markupx.MaxMessage+1), "-o", "json"})
+	if code == 0 || errOf(env)["code"] != "INPUT_TOO_LARGE" {
+		t.Errorf("over the limit: exit %d, %v", code, errOf(env))
+	}
+}
+
+// From a file, extract needs no --to-dir; from standard input it takes one.
+func TestMailExtractFolderRules(t *testing.T) {
+	src, err := os.ReadFile(markupFixtures + "message.eml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := filepath.Join(t.TempDir(), "m.eml")
+	if err := os.WriteFile(in, src, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, env := runFailure(t, []string{"document", "mail", "extract", in, "-o", "json"}); code != 0 {
+		t.Fatalf("file without --to-dir: exit %d, %v", code, errOf(env))
+	}
+	if _, err := os.Stat(filepath.Join(strings.TrimSuffix(in, ".eml")+"_attachments", "report.csv")); err != nil {
+		t.Errorf("file without --to-dir: %v", err)
+	}
+	dir := filepath.Join(t.TempDir(), "files")
+	if code, env := runWithStdin(t, string(src), []string{"document", "mail", "extract", "-", "--to-dir", dir, "-o", "json"}); code != 0 {
+		t.Errorf("standard input with --to-dir: exit %d, %v", code, errOf(env))
+	}
+}
+
+// A message with exactly the most attachments is saved whole.
+func TestMailExtractAttachmentLimitIsInclusive(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("From: a@a.example\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=XX\r\n\r\n")
+	for i := range markupx.MaxAttachments {
+		fmt.Fprintf(&b, "--XX\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"f%d.txt\"\r\n\r\nx\r\n", i)
+	}
+	b.WriteString("--XX--\r\n")
+	in := writeText(t, "many.eml", b.String())
+	dir := filepath.Join(t.TempDir(), "files")
+	code, env := runFailure(t, []string{"document", "mail", "extract", in, "--to-dir", dir, "-o", "json"})
+	if code != 0 {
+		t.Fatalf("exit %d, %v", code, errOf(env))
+	}
+	if got, _ := os.ReadDir(dir); len(got) != markupx.MaxAttachments {
+		t.Errorf("%d files saved, want %d", len(got), markupx.MaxAttachments)
+	}
+}
+
+// The chapter list numbers its rows from 1, missing chapters too.
+func TestEbookTextNumbersChapters(t *testing.T) {
+	got := ebookOut{&markupx.Book{Chapters: []markupx.Chapter{
+		{Path: "a.xhtml", Missing: true},
+		{Path: "b.xhtml", Heading: "Two", Words: 3},
+	}}}.Text()
+	for _, want := range []string{"  1. a.xhtml (missing from the book)\n", "  2. b.xhtml  Two (3 words)\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("text lacks %q:\n%s", want, got)
+		}
+	}
 }

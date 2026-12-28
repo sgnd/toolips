@@ -510,7 +510,7 @@ func TestMovePagesRefusesAPageListedTwice(t *testing.T) {
 		"<< /Type /Pages /Parent 2 0 R /Kids [3 0 R] /Count 1 /MediaBox [0 0 101 50] >>",
 		"<< /Type /Pages /Parent 2 0 R /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 202 50] >>",
 	}, "")
-	if _, err := PlanMove(context.Background(), src, "3", 0); err == nil || !strings.Contains(err.Error(), "more than once") {
+	if _, err := PlanMove(context.Background(), src, "3", 0); err == nil || !strings.Contains(err.Error(), "page object 3 more than once (pages 1 and 2)") {
 		t.Errorf("plan: got %v, want the refusal of a page listed twice", err)
 	}
 	dst := filepath.Join(t.TempDir(), "out.pdf")
