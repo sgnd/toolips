@@ -2,6 +2,7 @@ package netx
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -25,6 +26,8 @@ type mailServer struct {
 	greeting string // the first line; "220 mail.test ESMTP" unless set
 	starttls bool   // offer STARTTLS
 	relay    bool   // take a recipient of any domain
+	rcpt     string // the answer to a recipient it takes; "250 ok" unless set
+	ext      int    // extra extensions EHLO names, EXT1 to EXTn
 	cert     tls.Certificate
 
 	mu    sync.Mutex
@@ -79,6 +82,9 @@ func (s *mailServer) session(c net.Conn) {
 		switch {
 		case verb == "EHLO":
 			ext := []string{"250-mail.test hello", "250-SIZE 10240000", "250-8BITMIME"}
+			for i := range s.ext {
+				ext = append(ext, "250-EXT"+strconv.Itoa(i+1))
+			}
 			if s.starttls && !tlsOn {
 				ext = append(ext, "250-STARTTLS")
 			}
@@ -98,7 +104,7 @@ func (s *mailServer) session(c net.Conn) {
 			say("250 ok")
 		case verb == "RCPT":
 			if s.relay || strings.Contains(line, "@mail.test") || strings.Contains(line, "@ok.test") {
-				say("250 ok")
+				say(cmp.Or(s.rcpt, "250 ok"))
 			} else {
 				say("550 relay not permitted")
 			}
@@ -324,5 +330,60 @@ func TestSMTPReadsAtMostTheCap(t *testing.T) {
 	}()
 	if _, err := TestSMTP(context.Background(), opts(l.Addr().String())); !errors.Is(err, ErrSMTP) {
 		t.Errorf("an endless greeting: %v, want ErrSMTP", err)
+	}
+}
+
+// A recipient taken with 251 (the server forwards it) is taken: the
+// message is sent.
+func TestSMTPSendTakes251(t *testing.T) {
+	s := &mailServer{rcpt: "251 user not local; will forward"}
+	o := opts(serveMail(t, s))
+	o.Send, o.From, o.To = true, "me@ok.test", "you@mail.test"
+	if res, err := TestSMTP(context.Background(), o); err != nil || res.Sent != "250 ok queued as ABC123" {
+		t.Fatalf("sent %q %v", res.Sent, err)
+	}
+}
+
+// At most 64 extensions of EHLO are kept.
+func TestSMTPKeeps64Extensions(t *testing.T) {
+	res, err := TestSMTP(context.Background(), opts(serveMail(t, &mailServer{ext: 70})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Extensions) != 64 || res.Extensions[63] != "EXT62" {
+		t.Errorf("%d extensions, the last %q; want 64, the last EXT62", len(res.Extensions), res.Extensions[len(res.Extensions)-1])
+	}
+}
+
+// With TLS (a server on port 465) the handshake comes first; the test goes
+// on when it works and stops with ErrSMTP when it fails.
+func TestSMTPImplicitTLS(t *testing.T) {
+	cert, pool := testCert(t)
+	trust(t, pool)
+	l, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	s := &mailServer{}
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			s.session(c)
+		}
+	}()
+	o := opts(l.Addr().String())
+	o.TLS = true
+	res, err := TestSMTP(context.Background(), o)
+	if err != nil || res.Banner != "mail.test ESMTP ready" || res.TLS == nil || !res.TLS.Trusted || len(res.Problems) != 0 {
+		t.Fatalf("got %+v %v", res, err)
+	}
+	o = opts(serveMail(t, &mailServer{}))
+	o.TLS = true
+	if _, err := TestSMTP(context.Background(), o); !errors.Is(err, ErrSMTP) || !strings.Contains(err.Error(), "TLS handshake failed") {
+		t.Errorf("a server without TLS: %v, want ErrSMTP", err)
 	}
 }

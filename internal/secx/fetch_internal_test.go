@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func fetchServer(t *testing.T) *httptest.Server {
@@ -84,5 +86,50 @@ func TestFetcherLaterRequestChecked(t *testing.T) {
 	}
 	if hits.Load() != 0 {
 		t.Errorf("the server got %d requests, want none", hits.Load())
+	}
+}
+
+// A timeout of 0 is the default of 15 seconds; another is kept.
+func TestFetcherTimeout(t *testing.T) {
+	for in, want := range map[time.Duration]time.Duration{0: 15 * time.Second, -time.Second: 15 * time.Second, 3 * time.Second: 3 * time.Second} {
+		if got := NewFetcher("t", in).c.Timeout; got != want {
+			t.Errorf("NewFetcher(%v): timeout %v, want %v", in, got, want)
+		}
+	}
+}
+
+// Four redirects are followed; the fifth stops the request.
+func TestFetcherFollowsFourRedirects(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/r/{n}", func(w http.ResponseWriter, r *http.Request) {
+		n, _ := strconv.Atoi(r.PathValue("n"))
+		if n == 0 {
+			_, _ = w.Write([]byte("end"))
+			return
+		}
+		http.Redirect(w, r, "/r/"+strconv.Itoa(n-1), http.StatusFound)
+	})
+	s := httptest.NewServer(mux)
+	t.Cleanup(s.Close)
+	f := NewFetcher("t", 0)
+	defer f.Close()
+	if p, err := f.Get(context.Background(), s.URL+"/r/4"); err != nil || string(p.Body) != "end" || len(p.Redirects) != 4 {
+		t.Errorf("four redirects: %v, %d redirects", err, len(p.Redirects))
+	}
+	if _, err := f.Get(context.Background(), s.URL+"/r/5"); err == nil || !strings.Contains(err.Error(), "stopped after 4 redirects") {
+		t.Errorf("five redirects: %v", err)
+	}
+}
+
+// A body of exactly MaxFetchBody bytes is whole, not cut.
+func TestFetcherBodyAtTheCap(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat("a", MaxFetchBody)))
+	}))
+	t.Cleanup(s.Close)
+	f := NewFetcher("t", 0)
+	defer f.Close()
+	if p, err := f.Get(context.Background(), s.URL+"/"); err != nil || p.Cut || len(p.Body) != MaxFetchBody {
+		t.Errorf("%d bytes, cut %t, %v; want %d bytes, not cut", len(p.Body), p.Cut, err, MaxFetchBody)
 	}
 }

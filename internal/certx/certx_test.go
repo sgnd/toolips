@@ -181,3 +181,63 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// One input holds at most MaxCerts certificates: as DER, and as PKCS#12
+// (the leaf and its chain together).
+func TestParseHoldsAtMostMaxCerts(t *testing.T) {
+	s := certtest.New()
+	der := bytes.Repeat(s.Leaf.Raw, MaxCerts)
+	if b, err := Parse(der, ""); err != nil || len(b.Certs) != MaxCerts {
+		t.Errorf("DER of %d certificates: %v", MaxCerts, err)
+	}
+	if _, err := Parse(append(der, s.Leaf.Raw...), ""); err == nil || !strings.Contains(err.Error(), "over 1000") {
+		t.Errorf("DER of %d certificates: %v, want over 1000", MaxCerts+1, err)
+	}
+	pfx := func(n int) []byte {
+		certs := []*x509.Certificate{s.Leaf}
+		for range n - 1 {
+			certs = append(certs, s.CA)
+		}
+		b, err := Write(&Bundle{Certs: certs, Keys: []crypto.PrivateKey{s.LeafKey}}, PFX, "pw", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	if b, err := Parse(pfx(MaxCerts), "pw"); err != nil || len(b.Certs) != MaxCerts {
+		t.Errorf("PKCS#12 of %d certificates: %v", MaxCerts, err)
+	}
+	if _, err := Parse(pfx(MaxCerts+1), "pw"); err == nil || !strings.Contains(err.Error(), "over 1000") {
+		t.Errorf("PKCS#12 of %d certificates: %v, want over 1000", MaxCerts+1, err)
+	}
+}
+
+// A DER file that holds a PKCS#8 key is read as that key.
+func TestParseDERKey(t *testing.T) {
+	der, err := x509.MarshalPKCS8PrivateKey(certtest.Key(3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Parse(der, "")
+	if err != nil || b.Format != DER || len(b.Certs) != 0 || len(b.Keys) != 1 || !certtest.Key(3).Equal(b.Keys[0]) {
+		t.Errorf("a DER key: %v %+v", err, b)
+	}
+}
+
+// A block that cannot be read is named by its place among the blocks of its
+// kind, counting from 1.
+func TestParseNamesTheBadBlock(t *testing.T) {
+	s := certtest.New()
+	badCert := []byte("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")
+	badKey := []byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n")
+	for in, want := range map[string]string{
+		string(badCert): "certificate 1: ",
+		string(append(certtest.CertPEM(s.Leaf), badCert...)): "certificate 2: ",
+		string(badKey): "private key 1: ",
+		string(append(certtest.KeyPEM(s.LeafKey), badKey...)): "private key 2: ",
+	} {
+		if _, err := Parse([]byte(in), ""); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("got %v, want it to start with %q", err, want)
+		}
+	}
+}
