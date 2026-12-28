@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Known weak passwords: common ones, common ones with letter swaps and a
@@ -272,6 +274,18 @@ func TestArgonHashFieldEdges(t *testing.T) {
 		}
 		if !c.ok && !errors.Is(err, ErrHashInvalid) {
 			t.Errorf("%s: %v, want ErrHashInvalid", c.name, err)
+		}
+	}
+}
+
+// No entry of the common list that is four characters ending in a letter
+// (the shortest word left once digits and symbols at the end are taken off)
+// holds a character that the letter swaps change (0, 1, 3, 4, @, 5, $, 7).
+func TestCommonShortEntriesHaveNoSwaps(t *testing.T) {
+	for w := range common {
+		r, _ := utf8.DecodeLastRuneInString(w)
+		if len(w) == minPlain && unicode.IsLetter(r) && unswap.Replace(w) != w {
+			t.Errorf("%q changes under the letter swaps", w)
 		}
 	}
 }

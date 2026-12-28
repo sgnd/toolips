@@ -477,3 +477,23 @@ func TestSnippetExecText(t *testing.T) {
 		t.Errorf("with a note: got %q, want %q", got, want)
 	}
 }
+
+// Each command path in the table is listed once, and none is the start of
+// another, so a step matches at most one command.
+func TestCommandPathsAreDistinct(t *testing.T) {
+	seen := map[string]bool{}
+	for _, c := range caps {
+		p := c.path()
+		if seen[p] {
+			t.Errorf("%q is listed twice", p)
+		}
+		seen[p] = true
+	}
+	for _, a := range caps {
+		for _, b := range caps {
+			if a.path() != b.path() && strings.HasPrefix(b.path()+" ", a.path()+" ") {
+				t.Errorf("%q starts %q", a.path(), b.path())
+			}
+		}
+	}
+}
