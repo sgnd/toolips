@@ -810,3 +810,14 @@ func TestUpperFirst(t *testing.T) {
 		}
 	}
 }
+
+// A move adds its note line only when there is a note.
+func TestPageMoveTextNote(t *testing.T) {
+	with := pageMoveOut{filesOut: filesOut{Note: "a note"}, Moved: []int{2}}.Text()
+	if !strings.HasSuffix(with, "to the front\na note\n") {
+		t.Errorf("with a note: %q", with)
+	}
+	if without := (pageMoveOut{Moved: []int{2}}).Text(); !strings.HasSuffix(without, "to the front\n") || strings.HasSuffix(without, "\n\n") {
+		t.Errorf("without a note: %q", without)
+	}
+}

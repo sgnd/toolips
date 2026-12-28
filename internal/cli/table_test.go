@@ -400,3 +400,21 @@ func TestBuildTreeLevels(t *testing.T) {
 		}
 	}
 }
+
+// A top level takes its help group from its row; the rows sort by path.
+func TestBuildTreeTopGroupsAndOrder(t *testing.T) {
+	root := newRoot()
+	c, _, err := root.Find([]string{"document"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := nodes["document"].group; want == "" || c.GroupID != want {
+		t.Errorf("document: group %q, want %q", c.GroupID, want)
+	}
+	s := sortedCaps()
+	for i := 1; i < len(s); i++ {
+		if s[i-1].path() > s[i].path() {
+			t.Fatalf("%q before %q", s[i-1].path(), s[i].path())
+		}
+	}
+}

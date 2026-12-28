@@ -394,3 +394,12 @@ func TestPasswordHashHelpGivesMemoryInMiB(t *testing.T) {
 		t.Errorf("help: %q", long)
 	}
 }
+
+// --cost takes the top of its range: the next step is reading the password.
+func TestPasswordHashCostTopIsTaken(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "none.txt")
+	code, env := runFailure(t, []string{"security", "password", "hash", "--password-file", missing, "--algorithm", "bcrypt", "--cost", "16", "-o", "json"})
+	if code == 0 || code == 2 {
+		t.Errorf("exit %d, %v; want the missing file, not a usage error", code, errOf(env))
+	}
+}
