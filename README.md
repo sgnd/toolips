@@ -15,8 +15,11 @@ Cursor, Gemini CLI, your own bot) can both use:
   `data`, `security`, `text`, `time` and `number` commands never use the network. `network` commands connect to
   the host you name: `network http show` follows redirects to other hosts,
   `network dns show` and `network email check` ask your DNS resolver (or
-  `--server`), and `network domain list` asks crt.sh, a public certificate
-  log service. `network http show` and `network domain list` use
+  `--server`), `network dns check` also asks the domain's own name servers,
+  `network domain check` asks only your DNS resolver, and `network domain
+  list` asks crt.sh, a public certificate log service. `network ip list`
+  knocks on the addresses of a local range, and `network email read` reads
+  a file only. `network http show` and `network domain list` use
   `HTTP_PROXY` or `HTTPS_PROXY` when set. `network http show` does not
   follow a redirect to an internal address (loopback, private, link-local,
   unique local, CGNAT or 0.0.0.0/8, also carried inside an IPv6 address), or
@@ -136,6 +139,13 @@ use [AGENTS.md](AGENTS.md).
 | `network domain list` | Certificate transparency (crt.sh) |
 | `network dns show` | A, AAAA, MX, SPF and DMARC records |
 | `network email check` | MX, SPF and DMARC records, and which are missing, more than one SPF record, or a DMARC policy of p=none |
+| `network dns check` | The health of a domain's DNS: each name server asked directly (answers with authority for the zone, SOA serial, open zone transfer) and DNSSEC (DNSKEY, DS, checked by the resolver); `data.problems` states what is wrong; on Windows give `--server` (experimental) |
+| `network domain check` | Whether a domain name is still free, from DNS only: `no` (it has name servers), `likely` (it does not exist in DNS) or `unknown`; the registry is not asked (experimental) |
+| `network ip list` | The devices on a local network: each address of an IPv4 range of at most 1024 that answers on a few common TCP ports; only private, shared, loopback and link-local ranges; an agent needs `--yes` (experimental) |
+| `network port list` | The open TCP ports of one host (`--ports`, else 27 common ones); a host other than this computer needs `--yes` from an agent (experimental) |
+| `network route show` | The route to a host, hop by hop, with times and loss (ICMP echo, IPv4); on Linux it needs `net.ipv4.ping_group_range` or root (experimental) |
+| `network email read` | The header of a message (senders, the servers it passed with delays, SPF, DKIM and DMARC results) or a DMARC aggregate report (XML, gzip or zip); reads the file only (experimental) |
+| `network email test` | Test a mail server: greeting, EHLO extensions, STARTTLS and its certificate, `--relay` for an open relay; sends a message only with `--send`, `--sender` and `--recipient`, and an agent then needs `--yes`; a refused step is `SMTP_FAILED` (experimental) |
 | `security jwt show` | A token's header and claims, with readable times; the token is read from a file or stdin |
 | `security password check` | Score a password 0 to 4 on this machine (length, kinds of characters, repeats and sequences, a built-in list of 1000 common passwords; the method is in `--help`), or check it against a bcrypt or Argon2id hash with `--hash-file`: no match is `PASSWORD_WRONG`. The password comes from `--password-file` or stdin and is never printed; nothing is looked up online (experimental) |
 | `security password hash` | Hash a password with Argon2id (64 MiB, 3 passes, 4 lanes; the default) or bcrypt (`--cost` 10 to 16, 12 unless given) (experimental) |
@@ -211,7 +221,7 @@ code has one exit code:
 | 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID`, `PDF_SIGNATURE_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
-| 5 | denied or failed on the far side | `HTTP_DENIED` |
+| 5 | denied or failed on the far side | `HTTP_DENIED`, `SMTP_FAILED` |
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | timeout | `HOST_TIMEOUT` (a host or DNS server did not answer in time), `QUERY_TIMEOUT` (a query ran past its `--timeout`) |
 | 8 | output exists | `OUTPUT_EXISTS` |
@@ -274,7 +284,9 @@ convert` and `edit`, `time show`, `convert`, `compare` and `cron show`,
 `split`, `compare` and `create`, `security password check` and `hash`, and
 `security certificate show`, `check` and `convert`, and `document pdf
 check`, `resize`, `crop`, `strip`, `image list`, `bookmark list` and
-`edit`, `attachment list` and `extract`, `form show` and `edit`.
+`edit`, `attachment list` and `extract`, `form show` and `edit`, and
+`network dns check`, `domain check`, `ip list`, `port list`, `route show`,
+`email read` and `email test`.
 
 ## Size and memory
 

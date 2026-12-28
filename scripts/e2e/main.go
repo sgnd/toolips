@@ -6,6 +6,7 @@
 //	e2e silent SECONDS                   # listen on TCP and UDP on 127.0.0.1 and never answer, for SECONDS; print "TCP_ADDR UDP_ADDR" first
 //	e2e certs DIR                        # write the fixed test certificates and keys into DIR: leaf.pem, chain.pem, leaf.key, other.key
 //	e2e pdfs DIR                         # write the test PDF of pdftest.Sample into DIR as sample.pdf
+//	e2e servers SECONDS                  # a DNS server of the test zone and a mail server on 127.0.0.1, for SECONDS; print "DNS_ADDR SMTP_ADDR" first
 package main
 
 import (
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"github.com/sgnd/toolips/internal/certx/certtest"
+	"github.com/sgnd/toolips/internal/netx/netxtest"
 	"github.com/sgnd/toolips/internal/pdfx/pdftest"
 )
 
@@ -53,8 +55,14 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		return certs(args[1])
 	case len(args) == 2 && args[0] == "pdfs":
 		return os.WriteFile(filepath.Join(args[1], "sample.pdf"), pdftest.Sample(), 0o644)
+	case len(args) == 2 && args[0] == "servers":
+		secs, err := strconv.Atoi(args[1])
+		if err != nil || secs < 1 {
+			return fmt.Errorf("SECONDS must be a whole number above 0, not %q", args[1])
+		}
+		return servers(time.Duration(secs)*time.Second, stdout)
 	}
-	return errors.New("usage: e2e result OK CODE SEEN | e2e missing SCHEMA SEEN | e2e silent SECONDS | e2e certs DIR | e2e pdfs DIR")
+	return errors.New("usage: e2e result OK CODE SEEN | e2e missing SCHEMA SEEN | e2e silent SECONDS | e2e certs DIR | e2e pdfs DIR | e2e servers SECONDS")
 }
 
 // certs writes the fixed certificate set of the tests: made at each run,
@@ -71,6 +79,27 @@ func certs(dir string) error {
 			return err
 		}
 	}
+	return nil
+}
+
+// servers runs the test zone of netxtest (example.test with two name
+// servers, missing.test that does not exist) and its small mail server on
+// this computer for d, and prints both addresses on one line first.
+func servers(d time.Duration, stdout io.Writer) error {
+	dnsAddr, stopDNS, err := netxtest.Start(netxtest.Zone{NSCount: 2, Serial: 1})
+	if err != nil {
+		return err
+	}
+	defer stopDNS()
+	smtpAddr, stopSMTP, err := netxtest.StartSMTP()
+	if err != nil {
+		return err
+	}
+	defer stopSMTP()
+	if _, err := fmt.Fprintln(stdout, dnsAddr, smtpAddr); err != nil {
+		return err
+	}
+	time.Sleep(d)
 	return nil
 }
 
