@@ -497,3 +497,34 @@ func TestCommandPathsAreDistinct(t *testing.T) {
 		}
 	}
 }
+
+// config show notes a missing settings file, and only then.
+func TestConfigShowNotesAMissingFile(t *testing.T) {
+	tempConfig(t)
+	note := func() any {
+		t.Helper()
+		code, env := runFailure(t, []string{"config", "show", "-o", "json"})
+		data, _ := env["data"].(map[string]any)
+		if code != 0 {
+			t.Fatalf("show: exit %d %v", code, env)
+		}
+		return data["note"]
+	}
+	if n := note(); n != "no settings file: every setting takes its default" {
+		t.Errorf("without a file: note %v", n)
+	}
+	if code := runCaptured(t, []string{"config", "set", "pretty", "true", "-o", "json"}); code != 0 {
+		t.Fatalf("set exit %d", code)
+	}
+	if n := note(); n != nil {
+		t.Errorf("with a file: note %v, want none", n)
+	}
+	s := settingsOut{File: "f"}
+	if got := s.Text(); got != "file: f\n" {
+		t.Errorf("text without a note: %q", got)
+	}
+	s.Note = "n"
+	if got := s.Text(); got != "file: f\nn\n" {
+		t.Errorf("text with a note: %q", got)
+	}
+}
