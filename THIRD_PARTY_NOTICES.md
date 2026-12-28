@@ -10,6 +10,7 @@ the module's LICENSE (and NOTICE) file at the version go.mod pins.
 | Go standard library | go1.27.5 | BSD-3-Clause |
 | github.com/antchfx/xmlquery | v1.5.2 | MIT |
 | github.com/antchfx/xpath | v1.3.9 | MIT |
+| github.com/boombuler/barcode | v1.1.1 | MIT |
 | github.com/clipperhouse/uax29/v2 | v2.7.0 | MIT |
 | github.com/golang/groupcache | v0.0.0-20210331224755-41bb18bfe9da | Apache-2.0 |
 | github.com/hhrutter/tiff | v1.0.7 | BSD-3-Clause |
@@ -105,6 +106,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.```
+
+## github.com/boombuler/barcode v1.1.1
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2014 Florian Sundermann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## github.com/clipperhouse/uax29/v2 v2.7.0
 

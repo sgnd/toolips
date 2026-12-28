@@ -106,6 +106,19 @@ run 0 true - image resize photo.png --width 48 --to resized.png
 run 0 true - image rotate photo.png --degrees 90 --to rotated.png
 run 0 true - image strip photo.jpg --to clean.jpg
 run 0 true - image qr create "toolips e2e" --to qr.png
+# The image extras of batch 2: qr read reads the code qr create wrote.
+run 0 true - image qr read qr.png
+run 0 true - image compare photo.png photo.png
+run 0 true - image compare photo.png gray.png --threshold 4 --to diff.png
+run 0 true - image barcode create "TL-2026-0042" --to label.png
+run 0 true - image barcode create 590123412345 --kind ean13 --to product.png
+run 0 true - image icon create photo.png --sizes 16,32 --to favicon.ico
+printf 'month,sales\nJan,10\nFeb,25\nMar,15\n' >sales.csv
+run 0 true - image chart create sales.csv --to sales.svg
+run 0 true - image chart create sales.csv --kind pie --to sales.png
+run 0 true - image color convert "hsl(32, 100%, 50%)"
+run 0 true - image color extract photo.png --colors 3
+exists diff.png label.png product.png favicon.ico sales.svg sales.png
 exists four.pdf photo.jpg small.jpg cropped.png gray.png resized.png rotated.png clean.jpg qr.png
 
 # PDFs.
@@ -415,6 +428,10 @@ run 2 false USAGE document pdf page extract four.pdf --pages 9 --to beyond.pdf
 run 2 false USAGE document pdf page delete four.pdf --pages 1-4 --to none.pdf
 run 2 false USAGE document pdf rotate four.pdf --degrees 45 --to tilted.pdf
 run 2 false USAGE image rotate photo.png --degrees 45 --to tilted.png
+run 2 false IMAGE_INVALID image qr read photo.png
+run 2 false USAGE image barcode create 4006381333932 --kind ean13
+run 2 false USAGE image color convert "#12345"
+run 2 false CSV_INVALID image chart create photo.png --to bad.svg
 run 2 false USAGE network tls check ""
 run 2 false USAGE network dns show ""
 run 3 false INPUT_NOT_FOUND document pdf show missing.pdf
