@@ -345,3 +345,19 @@ func TestCertificateAndPasswordHelpNotes(t *testing.T) {
 		}
 	}
 }
+
+// A hint that repeats the command shows the value of a secret-file flag as
+// FILE, whatever step stopped the run.
+func TestHintShowsSecretFileFlagsAsFILE(t *testing.T) {
+	dir := t.TempDir()
+	typed := "typed-in-the-wrong-place"
+	for _, args := range [][]string{
+		{"security", "certificate", "show", filepath.Join(dir, "missing.pem"), "--password-file", typed, "-o", "json"},
+		{"document", "pdf", "decrypt", filepath.Join(dir, "missing.pdf"), "--password-file=" + typed, "--to", filepath.Join(dir, "o.pdf"), "-o", "json"},
+	} {
+		_, stdout, stderr := runTextErr(t, args)
+		if strings.Contains(stdout+stderr, typed) {
+			t.Errorf("%v: the answer repeats the secret-file value:\n%s%s", args[:3], stdout, stderr)
+		}
+	}
+}

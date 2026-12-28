@@ -169,6 +169,11 @@ func rerun(extra ...string) string {
 	end, values := endOfFlags(invokedFlags, args)
 	parts := []string{"toolips"}
 	for i, a := range args[:end] {
+		if values[i] && i > 0 && secretFileFlags[args[i-1]] && a != "-" {
+			a = "FILE"
+		} else if name, _, ok := strings.Cut(a, "="); ok && secretFileFlags[name] {
+			a = name + "=FILE"
+		}
 		if values[i] || (a != "--dry-run" && !strings.HasPrefix(a, "--dry-run=")) {
 			parts = append(parts, shellQuote(a))
 		}
@@ -178,6 +183,10 @@ func rerun(extra ...string) string {
 	}
 	return "`" + strings.Join(parts, " ") + "`"
 }
+
+// secretFileFlags name a file that holds a secret; a hint shows their value as
+// FILE, so a path typed in the wrong place is never repeated back.
+var secretFileFlags = map[string]bool{"--password-file": true, "--hash-file": true, "--key-file": true}
 
 // invokedFlags is the flag set that parsed invoked; setHintCommands sets it.
 var invokedFlags *pflag.FlagSet
