@@ -21,7 +21,8 @@ Windows), mode 0600 in a folder of mode 0700; on Windows the file takes the
 access rules of its folder. A flag on the command line always wins over a
 setting, and a setting applies at a terminal only: piped output never
 changes. A settings file that cannot be read is ignored by every other
-command, which says so once on stderr. These are the only settings; any other key is refused:
+command, which says so once on stderr. These are the only settings; any
+other key is refused:
 
 `)
 	for _, k := range confx.Keys {
