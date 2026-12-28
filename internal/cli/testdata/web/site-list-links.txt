@@ -1,0 +1,7 @@
+http://site.test: 4 pages from the links, 6 requests
+  http://site.test/  200  Home
+  http://site.test/about  200  About
+  http://site.test/dir/page  200  Field notes
+  http://site.test/a%20b  200  Home
+  1 pages not asked: robots.txt disallows them
+no problems found

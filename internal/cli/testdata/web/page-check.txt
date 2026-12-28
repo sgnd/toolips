@@ -1,0 +1,6 @@
+http://site.test/dir/page  200 OK, 1200 bytes in N ms
+  redirect 301 http://site.test/dir/page
+  title        Field notes
+  description  Notes from the field, made up for a test.
+  lang en, h1 1, links 5, images 3 (1 without alt)
+  problem: 1 images without an alt attribute

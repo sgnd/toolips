@@ -1,0 +1,420 @@
+package webx
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+)
+
+func mustURL(t testing.TB, s string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func parseFile(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// The fixture page against Markdown written by hand.
+func TestMarkdownOfThePage(t *testing.T) {
+	doc, err := Parse(parseFile(t, "page.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Markdown(doc, mustURL(t, "https://site.test/dir/page"))
+	want := string(parseFile(t, "page.md"))
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestMarkdownMainContent(t *testing.T) {
+	base := mustURL(t, "https://site.test/")
+	for name, tc := range map[string]struct{ in, want string }{
+		"article":        {`<body><nav>Menu</nav><article><p>Story</p></article><p>Other</p></body>`, "Story\n"},
+		"role main":      {`<body><div role="main"><p>Here</p></div><p>Other</p></body>`, "Here\n"},
+		"body fallback":  {`<body><header>Top</header><nav>Menu</nav><p>Text</p><aside>Side</aside><footer>End</footer></body>`, "Text\n"},
+		"hidden":         {`<main><p hidden>Gone</p><p>Shown</p></main>`, "Shown\n"},
+		"script in body": {`<main><script>alert(1)</script><p>Only</p></main>`, "Only\n"},
+		"text marks":     {`<main><p># not a heading &lt;b&gt; [x](y) _u_</p></main>`, `\# not a heading \<b\> \[x\](y) \_u\_` + "\n"},
+		"fence in code":  {"<main><pre>a ``` b</pre></main>", "````\na ``` b\n````\n"},
+		"empty link":     {`<main><a href="/x"></a></main>`, "<https://site.test/x>\n"},
+		"bad scheme img": {`<main><img src="data:image/png;base64,AA" alt="x">t</main>`, "t\n"},
+		"bold no space":  {`<main><p>foo<b>bar</b>baz</p></main>`, "foo**bar**baz\n"},
+		"nothing":        {``, "\n"},
+	} {
+		doc, err := Parse([]byte(tc.in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := Markdown(doc, base); got != tc.want {
+			t.Errorf("%s: got %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+func TestMarkdownStopsAtDepth(t *testing.T) {
+	// x/net/html refuses more than 512 open elements; the walk stops at
+	// maxDepth before that.
+	in := "<main>" + strings.Repeat("<div>", 400) + "deep" + strings.Repeat("</div>", 400) + "<p>top</p></main>"
+	doc, err := Parse([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Markdown(doc, nil)
+	if strings.Contains(got, "deep") || !strings.Contains(got, "top") {
+		t.Errorf("got %q; want the text past the depth left out and the rest kept", got)
+	}
+}
+
+func TestResolve(t *testing.T) {
+	base := mustURL(t, "https://site.test/a/b")
+	for in, want := range map[string]string{
+		"c":                     "https://site.test/a/c",
+		"/x y":                  "https://site.test/x%20y",
+		"//other.test/p":        "https://other.test/p",
+		"http://h.test/(x)":     "http://h.test/%28x%29",
+		"mailto:a@example.com":  "mailto:a@example.com",
+		"javascript:alert(1)":   "",
+		"ftp://h.test/f":        "",
+		"data:text/html,hi":     "",
+		"  ":                    "",
+		"http:///nohost":        "",
+		"https://h.test/a|b":    "https://h.test/a%7Cb",
+		"https://h.test/\nline": "",
+	} {
+		if got := Resolve(base, in); got != want {
+			t.Errorf("Resolve(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestExtract(t *testing.T) {
+	doc, err := Parse(parseFile(t, "page.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Extract(doc, mustURL(t, "https://site.test/dir/page"))
+	m := p.Meta
+	if m.Title != "Field notes" || m.Description != "Notes from the field, made up for a test." || m.Lang != "en" ||
+		m.Canonical != "https://site.test/notes" || m.Viewport != "width=device-width" || m.OpenGraph["og:title"] != "Field notes" {
+		t.Errorf("meta %+v", m)
+	}
+	wantHeadings := []Heading{{1, "Field notes"}, {2, "Lists"}}
+	if !slices.Equal(p.Headings, wantHeadings) {
+		t.Errorf("headings %+v, want %+v", p.Headings, wantHeadings)
+	}
+	wantLinks := []Link{
+		{URL: "https://site.test/", Text: "Home", Site: true},
+		{URL: "https://site.test/about", Text: "About", Site: true},
+		{URL: "https://site.test/a%20b", Text: "relative link", Site: true},
+		{URL: "https://other.example/x", Text: "far link"},
+		{URL: "mailto:a@example.com", Text: "mail"},
+	}
+	if !slices.Equal(p.Links, wantLinks) {
+		t.Errorf("links %+v, want %+v", p.Links, wantLinks)
+	}
+	wantImages := []Image{
+		{Src: "https://site.test/dir/pic.png", Alt: "A picture"},
+		{Src: "https://site.test/dir/deco.png"},
+		{Src: "http://cdn.example/x.png", NoAlt: true},
+	}
+	if !slices.Equal(p.Images, wantImages) {
+		t.Errorf("images %+v, want %+v", p.Images, wantImages)
+	}
+	if p.Insecure != 1 {
+		t.Errorf("insecure %d, want 1", p.Insecure)
+	}
+}
+
+func TestExtractCaps(t *testing.T) {
+	var b strings.Builder
+	for i := range MaxLinks + 5 {
+		b.WriteString(`<a href="/p/` + strconv.Itoa(i) + `">l</a><a href="/p/0">again</a>`)
+	}
+	b.WriteString(`<title>` + strings.Repeat("é", 2000) + `</title>`)
+	doc, _ := Parse([]byte(b.String()))
+	p := Extract(doc, mustURL(t, "https://site.test/"))
+	if len(p.Links) != MaxLinks || p.LinksNotShown != 5 {
+		t.Errorf("%d links, %d not shown; want %d and 5 (a repeated link counts once)", len(p.Links), p.LinksNotShown, MaxLinks)
+	}
+	if len(p.Meta.Title) > maxText || !utf8.ValidString(p.Meta.Title) {
+		t.Errorf("title of %d bytes, valid %t; want at most %d, cut on a character", len(p.Meta.Title), utf8.ValidString(p.Meta.Title), maxText)
+	}
+}
+
+func TestCheckPage(t *testing.T) {
+	doc, _ := Parse(parseFile(t, "page.html"))
+	c := CheckPage(doc, mustURL(t, "https://site.test/dir/page"), 200, http.Header{"Strict-Transport-Security": {"max-age=1"}})
+	want := []string{
+		"1 images without an alt attribute",
+		"1 resources load over http on an https page",
+		"no Content-Security-Policy header",
+		"no X-Content-Type-Options header",
+	}
+	if !slices.Equal(c.Problems, want) {
+		t.Errorf("problems %q, want %q", c.Problems, want)
+	}
+	if c.H1 != 1 || c.Links != 5 || c.Images != 3 || c.ImagesWithoutAlt != 1 {
+		t.Errorf("check %+v", c)
+	}
+
+	doc, _ = Parse([]byte(`<html><head><title>` + strings.Repeat("t", 61) + `</title><meta name="robots" content="NOINDEX, follow"></head><body><h1>a</h1><h1>b</h1></body></html>`))
+	c = CheckPage(doc, mustURL(t, "http://site.test/"), 404, http.Header{})
+	want = []string{
+		"the page answered 404 Not Found",
+		"the title has 61 characters; search results show about 60",
+		"no meta description",
+		"2 h1 headings; a page usually has one",
+		"no lang attribute on the html element",
+		"no viewport meta: phones show the page zoomed out",
+		"noindex: search engines are asked not to list the page",
+	}
+	if !slices.Equal(c.Problems, want) {
+		t.Errorf("problems %q, want %q", c.Problems, want)
+	}
+}
+
+func TestIsHTML(t *testing.T) {
+	for _, tc := range []struct {
+		ct   string
+		body string
+		want bool
+	}{
+		{"text/html; charset=utf-8", "", true},
+		{"application/xhtml+xml", "", true},
+		{"TEXT/HTML", "", true},
+		{"application/json", "<html>", false},
+		{"", "<!doctype html><p>x", true},
+		{"", "{\"a\":1}", false},
+	} {
+		if got := IsHTML(tc.ct, []byte(tc.body)); got != tc.want {
+			t.Errorf("IsHTML(%q, %q) = %t", tc.ct, tc.body, got)
+		}
+	}
+}
+
+func TestParseNotUTF8(t *testing.T) {
+	doc, err := Parse([]byte("<main><p>caf\xe9</p></main>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Markdown(doc, nil); got != "caf\uFFFD\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestRobots(t *testing.T) {
+	body := []byte(`# comment
+User-agent: other
+Disallow: /
+
+User-agent: *
+Disallow: /private
+Allow: /private/open
+Disallow: /*.pdf$
+Disallow: /tmp*x
+Crawl-delay: 2.5
+Sitemap: https://site.test/sitemap.xml
+
+User-agent: Toolips
+User-agent: also
+Disallow: /only-us
+`)
+	r := ParseRobots(body, "toolips")
+	for path, want := range map[string]bool{"/": true, "/private": true, "/only-us/a": false} {
+		if got := r.Allowed(path); got != want {
+			t.Errorf("toolips %s: %t, want %t", path, got, want)
+		}
+	}
+	r = ParseRobots(body, "someone")
+	for path, want := range map[string]bool{
+		"/":              true,
+		"/private":       false,
+		"/private/a":     false,
+		"/private/open":  true,
+		"/file.pdf":      false,
+		"/file.pdf?x=1":  true,
+		"/tmp/yx":        false,
+		"/tmp/y":         true,
+		"/robots.txt":    true,
+		"":               true,
+		"/only-us":       true,
+		"/privateer?q=1": false,
+	} {
+		if got := r.Allowed(path); got != want {
+			t.Errorf("* %q: %t, want %t", path, got, want)
+		}
+	}
+	if r.Delay != 2500*time.Millisecond || !slices.Equal(r.Sitemaps, []string{"https://site.test/sitemap.xml"}) {
+		t.Errorf("delay %s, sitemaps %q", r.Delay, r.Sitemaps)
+	}
+	if r := ParseRobots(nil, "toolips"); !r.Allowed("/anything") {
+		t.Error("an empty robots.txt disallows")
+	}
+}
+
+func TestParseSitemap(t *testing.T) {
+	s, err := ParseSitemap([]byte(`<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc> https://site.test/a </loc></url><url><loc>https://site.test/b?x=1&amp;y=2</loc><lastmod>2026-12-01</lastmod></url></urlset>`))
+	if err != nil || !slices.Equal(s.Pages, []string{"https://site.test/a", "https://site.test/b?x=1&y=2"}) || len(s.Sitemaps) != 0 {
+		t.Errorf("%+v, %v", s, err)
+	}
+	s, err = ParseSitemap([]byte(`<sitemapindex><sitemap><loc>https://site.test/s1.xml</loc></sitemap></sitemapindex>`))
+	if err != nil || !slices.Equal(s.Sitemaps, []string{"https://site.test/s1.xml"}) || len(s.Pages) != 0 {
+		t.Errorf("%+v, %v", s, err)
+	}
+	for _, bad := range []string{``, `<html><body>no</body></html>`, `<urlset><url><loc>x`, `not xml`,
+		`<!DOCTYPE urlset [<!ENTITY e "x">]><urlset><url><loc>&e;</loc></url></urlset>`} {
+		if _, err := ParseSitemap([]byte(bad)); !errors.Is(err, ErrSitemap) {
+			t.Errorf("%q: %v, want ErrSitemap", bad, err)
+		}
+	}
+}
+
+// fakeSite answers from a map of URL to response; it records each request.
+type fakeSite struct {
+	pages map[string]Response
+	asked []string
+}
+
+func (f *fakeSite) get(_ context.Context, u string) (Response, error) {
+	f.asked = append(f.asked, u)
+	r, ok := f.pages[u]
+	if !ok {
+		r = Response{Status: 404}
+	}
+	if r.URL == nil {
+		r.URL, _ = url.Parse(u)
+	}
+	return r, nil
+}
+
+func htmlPage(body string) Response {
+	return Response{Status: 200, ContentType: "text/html", Body: []byte(body)}
+}
+
+func TestCrawlFromSitemap(t *testing.T) {
+	f := &fakeSite{pages: map[string]Response{
+		"https://site.test/robots.txt": {Status: 200, Body: []byte("User-agent: *\nDisallow: /private\nSitemap: https://site.test/index.xml\nSitemap: https://other.test/s.xml\n")},
+		"https://site.test/index.xml":  {Status: 200, Body: []byte(`<sitemapindex><sitemap><loc>https://site.test/s1.xml</loc></sitemap><sitemap><loc>https://other.test/s2.xml</loc></sitemap></sitemapindex>`)},
+		"https://site.test/s1.xml":     {Status: 200, Body: []byte(`<urlset><url><loc>https://site.test/</loc></url><url><loc>https://site.test/a</loc></url><url><loc>https://site.test/private/x</loc></url><url><loc>https://other.test/p</loc></url><url><loc>https://site.test/b</loc></url><url><loc>https://site.test/a</loc></url></urlset>`)},
+	}}
+	var waits []time.Duration
+	c := Crawl{Get: f.get, Agent: "toolips", Limit: 2, Wait: time.Second, Sleep: func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return nil
+	}}
+	s, err := c.List(context.Background(), mustURL(t, "https://site.test/start"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPages := []SitePage{{URL: "https://site.test/"}, {URL: "https://site.test/a"}}
+	if s.Source != "sitemap" || !s.Robots || !slices.Equal(s.Pages, wantPages) || s.NotListed != 1 || s.Disallowed != 1 || s.Requests != 3 {
+		t.Errorf("site %+v", s)
+	}
+	wantAsked := []string{"https://site.test/robots.txt", "https://site.test/index.xml", "https://site.test/s1.xml"}
+	if !slices.Equal(f.asked, wantAsked) {
+		t.Errorf("asked %q, want %q (never another host)", f.asked, wantAsked)
+	}
+	if !slices.Equal(waits, []time.Duration{time.Second, time.Second}) {
+		t.Errorf("waits %v, want one second before each request after the first", waits)
+	}
+}
+
+func TestCrawlFromLinks(t *testing.T) {
+	f := &fakeSite{pages: map[string]Response{
+		"https://site.test/robots.txt": {Status: 200, Body: []byte("User-agent: *\nDisallow: /no\nCrawl-delay: 30\n")},
+		"https://site.test/":           htmlPage(`<title>Home</title><a href="/a#top">A</a><a href="/no/x">No</a><a href="https://other.test/">Other</a><a href="/b">B</a><a href="/a">A again</a>`),
+		"https://site.test/a":          htmlPage(`<title>A</title><a href="/c">C</a>`),
+		"https://site.test/b":          {Status: 200, ContentType: "application/pdf", Body: []byte("%PDF")},
+	}}
+	var waits []time.Duration
+	c := Crawl{Get: f.get, Agent: "toolips", Limit: 3, Wait: time.Second, Sleep: func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return nil
+	}}
+	s, err := c.List(context.Background(), mustURL(t, "https://site.test/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []SitePage{
+		{URL: "https://site.test/", Status: 200, Title: "Home"},
+		{URL: "https://site.test/a", Status: 200, Title: "A"},
+		{URL: "https://site.test/b", Status: 200},
+	}
+	if s.Source != "links" || !slices.Equal(s.Pages, want) || s.Disallowed != 1 || s.NotListed != 1 {
+		t.Errorf("site %+v", s)
+	}
+	for _, u := range f.asked {
+		if !strings.HasPrefix(u, "https://site.test/") || strings.HasPrefix(u, "https://site.test/no") {
+			t.Errorf("asked %s", u)
+		}
+	}
+	if len(waits) == 0 || waits[0] != maxDelay || len(s.Problems) != 1 {
+		t.Errorf("waits %v, problems %q; want the crawl delay capped at %s and said", waits, s.Problems, maxDelay)
+	}
+}
+
+func TestCrawlStartDisallowed(t *testing.T) {
+	f := &fakeSite{pages: map[string]Response{
+		"https://site.test/robots.txt": {Status: 200, Body: []byte("User-agent: *\nDisallow: /\n")},
+	}}
+	c := Crawl{Get: f.get, Agent: "toolips", Limit: 5, Sleep: func(context.Context, time.Duration) error { return nil }}
+	if _, err := c.List(context.Background(), mustURL(t, "https://site.test/x")); !errors.Is(err, ErrDisallowed) {
+		t.Errorf("err %v, want ErrDisallowed", err)
+	}
+	if len(f.asked) != 1 {
+		t.Errorf("asked %q; want robots.txt only", f.asked)
+	}
+}
+
+func TestCrawlStopsOnCancel(t *testing.T) {
+	f := &fakeSite{pages: map[string]Response{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	c := Crawl{Get: f.get, Agent: "toolips", Limit: 5, Sleep: func(ctx context.Context, _ time.Duration) error {
+		cancel()
+		return ctx.Err()
+	}}
+	if _, err := c.List(ctx, mustURL(t, "https://site.test/")); !errors.Is(err, context.Canceled) {
+		t.Errorf("err %v, want context.Canceled", err)
+	}
+}
+
+func FuzzMarkdown(f *testing.F) {
+	f.Add([]byte("<main><h1>x</h1><ul><li>a<ul><li>b</li></ul></li></ul><table><tr><td>1</td></tr></table></main>"))
+	f.Add([]byte("<pre>```</pre><a href='//h/(x)'>[y]</a><blockquote><blockquote>q</blockquote></blockquote>"))
+	f.Add([]byte("<html><body><nav>n</nav><p>t<br>u</p><img src=x alt=']('>"))
+	base, _ := url.Parse("https://site.test/dir/")
+	f.Fuzz(func(t *testing.T, in []byte) {
+		doc, err := Parse(in)
+		if err != nil {
+			return
+		}
+		md := Markdown(doc, base)
+		if !utf8.ValidString(md) {
+			t.Fatalf("invalid UTF-8 from %q", in)
+		}
+		if strings.Contains(strings.ToLower(md), "<script") {
+			t.Fatalf("a script tag in %q from %q", md, in)
+		}
+		_ = Extract(doc, base)
+	})
+}

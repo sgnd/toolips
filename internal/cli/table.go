@@ -100,6 +100,10 @@ func init() {
 		{Type: "network", Kind: "port", Verb: "list", Use: "HOST", Short: "List the open TCP ports of one host", Batch: 2, Make: portList},
 		{Type: "network", Kind: "route", Verb: "show", Use: "HOST", Short: "Show the route to a host, hop by hop", Batch: 2, Make: routeShow},
 		{Type: "network", Kind: "email", Verb: "read", Use: "FILE", Short: "Read the header of a message or a DMARC report", Batch: 2, Make: emailRead},
+		{Type: "web", Kind: "page", Verb: "read", Use: "URL", Short: "Read a web page as Markdown", Batch: 2, Make: webPageRead},
+		{Type: "web", Kind: "page", Verb: "extract", Use: "URL", Short: "List the links, images, headings and meta data of a web page", Batch: 2, Make: webPageExtract},
+		{Type: "web", Kind: "page", Verb: "check", Use: "URL", Short: "Check the title, headings, images and headers of a web page", Batch: 2, Make: webPageCheck},
+		{Type: "web", Kind: "site", Verb: "list", Use: "URL", Short: "List the pages of a site from its sitemap or links", Batch: 2, Make: webSiteList},
 		{Type: "network", Kind: "email", Verb: "test", Use: "HOST", Short: "Test a mail server: greeting, STARTTLS, certificate, relay", Batch: 2, Make: emailTest},
 
 		{Type: "security", Kind: "jwt", Verb: "show", Use: "[FILE]", Short: "Show the header and claims of a JWT", Batch: 1, Make: jwtShow},
@@ -213,6 +217,9 @@ var nodes = map[string]node{
 	"network ip":              {"Devices on a local network", "toolips network ip list 192.168.1.0/24", ""},
 	"network port":            {"Open ports of a host", "toolips network port list localhost", ""},
 	"network route":           {"The route to a host", "toolips network route show example.com", ""},
+	"web":                     {"Read and check web pages and sites (connects over the network)", "toolips web page read https://example.com", "types"},
+	"web page":                {"One web page", "toolips web page read https://example.com", ""},
+	"web site":                {"The pages of one site", "toolips web site list https://example.com", ""},
 	"agent":                   {"Set up AI agents to use toolips", "toolips agent skill install --project", "about"},
 	"agent skill":             {"The toolips skill for AI agents", "toolips agent skill install --project", ""},
 }
@@ -290,6 +297,7 @@ var tiers = map[string]tier{
 	"network check": tierRead, "network show": tierRead, "network list": tierRead,
 	"network read": tierRead, "network test": tierRead,
 	"network ip list": tierConfirm, "network port list": tierConfirm,
+	"web read": tierRead, "web extract": tierRead, "web check": tierRead, "web list": tierRead,
 	"security show": tierRead, "security create": tierRead,
 	"security check": tierRead, "security hash": tierRead, "security convert": tierChange,
 	"text encode": tierChange, "text decode": tierChange, "text hash": tierRead,

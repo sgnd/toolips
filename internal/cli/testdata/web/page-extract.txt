@@ -1,0 +1,20 @@
+http://site.test/dir/page
+  title        Field notes
+  description  Notes from the field, made up for a test.
+  lang         en
+  canonical    http://site.test/notes
+  viewport     width=device-width
+  og:title     Field notes
+headings: 2
+  Field notes
+    Lists
+links: 5
+  http://site.test/  (this host)  Home
+  http://site.test/about  (this host)  About
+  http://site.test/a%20b  (this host)  relative link
+  https://other.example/x  (other host)  far link
+  mailto:a@example.com  (mail)  mail
+images: 3
+  http://site.test/dir/pic.png  (alt A picture)
+  http://site.test/dir/deco.png  (empty alt: decoration)
+  http://cdn.example/x.png  (no alt)
