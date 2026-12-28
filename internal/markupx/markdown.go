@@ -1,0 +1,141 @@
+// Package markupx reads and writes the text document formats: Markdown,
+// HTML, mail messages and EPUB books. It turns HTML into Markdown with the
+// converter of internal/webx, and never runs or fetches anything a
+// document names.
+package markupx
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"html"
+	"strings"
+
+	"github.com/yuin/goldmark/v2/extension"
+	"github.com/yuin/goldmark/v2/parser"
+	ghtml "github.com/yuin/goldmark/v2/renderer/html"
+	xhtml "golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+
+	"github.com/sgnd/toolips/internal/webx"
+)
+
+// ErrUnsafe is HTML written from Markdown that holds a script, an event
+// handler or a javascript: URL. The renderer never writes one; this is the
+// check that it did not.
+var ErrUnsafe = errors.New("the HTML written holds a script, an event handler or a javascript: URL")
+
+// newParser is a CommonMark parser with GitHub's tables and strikethrough.
+func newParser() parser.Parser {
+	return parser.New(parser.WithExtensions(extension.NewTableParser(), extension.NewStrikethroughParser()))
+}
+
+// render writes the HTML of the Markdown src. safe leaves out raw HTML in the Markdown
+// and links whose scheme may run code (javascript:, vbscript:, file:, and
+// data: other than pictures).
+func render(src []byte, safe bool) ([]byte, error) {
+	opts := []ghtml.Option{ghtml.WithExtensions(extension.NewTableHTMLRenderer(), extension.NewStrikethroughHTMLRenderer())}
+	if !safe {
+		opts = append(opts, ghtml.WithUnsafe())
+	}
+	var b bytes.Buffer
+	if err := ghtml.New(opts...).Render(&b, src, newParser().Parse(src)); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}
+
+// MarkdownToHTML writes src (CommonMark with GitHub's tables and
+// strikethrough) as HTML. Raw HTML in the Markdown is left out, and so is
+// the address of a link or picture whose scheme may run code. With
+// standalone, the result is a whole HTML5 document whose title is the
+// first heading (or title when given); else the body's content only.
+func MarkdownToHTML(src []byte, standalone bool, title string) ([]byte, error) {
+	body, err := render(src, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckSafe(body); err != nil {
+		return nil, err
+	}
+	if !standalone {
+		return body, nil
+	}
+	if title == "" {
+		title = firstHeading(body)
+	}
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>%s</title>\n</head>\n<body>\n", html.EscapeString(title))
+	b.Write(body)
+	b.WriteString("</body>\n</html>\n")
+	return b.Bytes(), nil
+}
+
+// firstHeading is the text of the first heading of the HTML body, or "".
+func firstHeading(body []byte) string {
+	node, err := webx.Parse(body)
+	if err != nil {
+		return ""
+	}
+	for _, h := range webx.Extract(node, nil).Headings {
+		return h.Text
+	}
+	return ""
+}
+
+// FormatMarkdown writes src again in one style: ATX headings (#), - for
+// list items, ``` fences, * and ** for emphasis, pipe tables, and link
+// reference definitions written in place. Raw HTML in the Markdown keeps
+// its text only, and the marks in text are escaped.
+func FormatMarkdown(src []byte) (string, error) {
+	body, err := render(src, false)
+	if err != nil {
+		return "", err
+	}
+	node, err := webx.Parse(body)
+	if err != nil {
+		return "", err
+	}
+	md := webx.MarkdownDocument(node)
+	if md == "\n" {
+		return "", nil
+	}
+	return md, nil
+}
+
+// CheckSafe returns ErrUnsafe when b, read as HTML, holds a script, style,
+// frame, object or embed element, an on... attribute, or an address with
+// the javascript:, vbscript: or data:text scheme.
+func CheckSafe(b []byte) error {
+	z := xhtml.NewTokenizer(bytes.NewReader(b))
+	for {
+		tt := z.Next()
+		switch tt {
+		case xhtml.ErrorToken:
+			return nil
+		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
+			t := z.Token()
+			switch t.DataAtom {
+			case atom.Script, atom.Style, atom.Iframe, atom.Frame, atom.Object, atom.Embed, atom.Base, atom.Form:
+				return ErrUnsafe
+			}
+			for _, a := range t.Attr {
+				if strings.HasPrefix(strings.ToLower(a.Key), "on") || badURL(a.Val) {
+					return ErrUnsafe
+				}
+			}
+		}
+	}
+}
+
+// badURL says whether v, as a browser reads an address, has a scheme that
+// runs code.
+func badURL(v string) bool {
+	s := strings.Map(func(r rune) rune {
+		if r <= ' ' || r == 0x7f {
+			return -1
+		}
+		return r
+	}, strings.ToLower(v))
+	return strings.HasPrefix(s, "javascript:") || strings.HasPrefix(s, "vbscript:") || strings.HasPrefix(s, "data:text")
+}

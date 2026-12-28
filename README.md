@@ -134,6 +134,14 @@ use [AGENTS.md](AGENTS.md).
 | `document pdf attachment extract` | Save the embedded files into a folder (`--to-dir`, `--name` to choose); each is written under the last part of its name, never outside the folder; up to 10,000 files, 1 GiB in all; a file stored as is or packed with Flate is copied a piece at a time, one packed another way may be up to 64 MiB (experimental) |
 | `document pdf form show` | The fields of a PDF form: name, type, value, default, options, locked, pages (experimental) |
 | `document pdf form edit` | Fill a PDF form from a JSON object of field names and values (`--from`); an unknown field or a value of the wrong kind writes nothing (experimental) |
+| `document markdown convert` | Markdown (CommonMark, GitHub tables and strikethrough) to a whole HTML5 document, or the body only with `--fragment`; raw HTML in the Markdown and links whose scheme may run code are left out, and a check refuses HTML with a script, event handler or `javascript:` address. PDF and Word need an engine: `ENGINE_MISSING` (experimental) |
+| `document markdown format` | Markdown written again in one style: `#` headings, `-` lists, fenced code, pipe tables, links in place; raw HTML keeps its text only (experimental) |
+| `document html read` | The title, meta data, headings, links (relative ones as written), images and number of words of an HTML file; nothing is fetched (experimental) |
+| `document html convert` | All of an HTML file's body as Markdown; scripts, styles, frames and form fields left out (experimental) |
+| `document html format` | HTML pretty-printed (`--indent`, 2 unless given) or with `--minify`; pre, textarea, script and style stay as they are (experimental) |
+| `document mail read` | A mail message (.eml, up to 64 MiB): its header as `network email read` shows it, its text (text/plain, else the HTML as Markdown) and its attachments (experimental) |
+| `document mail extract` | Save the attachments of a message into a folder (`--to-dir`, `--name` to choose); each is written under the last part of its name, never outside the folder; up to 500 files (experimental) |
+| `document ebook read` | An EPUB book: title, authors, language, publisher, date, identifier, the chapters in reading order with their words, and with `--text` the text as Markdown; read in memory, nothing written; other ebook formats are `FORMAT_UNSUPPORTED` (experimental) |
 | `image compress / resize / convert / crop / rotate / edit` | Read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF (many files, a folder, or a glob; pictures of up to 100 megapixels, and `resize` makes none larger). `compress` writes a picture with transparent pixels as PNG and any other as JPEG; a result that is not smaller never takes the original's place (without `--to` nothing is written for it, with `--to` the file named gets the smaller of the two in its format), and the result says so. A JPEG of a transparent picture is on white. `edit` adds `--watermark` and `--grayscale` |
 | `image strip` | Remove EXIF, GPS and other metadata from JPG and PNG, without re-encoding; a JPG keeps only its first picture (a second one stored after it, such as the video of a motion photo, is left out) |
 | `image merge` | Put images into one PDF |
@@ -244,7 +252,7 @@ code has one exit code:
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED`, `COMMAND_FAILED` |
 | 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID`, `PDF_SIGNATURE_INVALID` |
-| 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
+| 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND`, `ENGINE_MISSING` (a target only an engine writes, such as a PDF from Markdown) |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED`, `SMTP_FAILED` |
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
@@ -313,7 +321,10 @@ check`, `resize`, `crop`, `strip`, `image list`, `bookmark list` and
 `network dns check`, `domain check`, `ip list`, `port list`, `route show`,
 `email read` and `email test`, and `web page read`, `extract` and `check`
 and `web site list`, and `image compare`, `qr read`, `barcode create`,
-`icon create`, `chart create`, `color convert` and `color extract`.
+`icon create`, `chart create`, `color convert` and `color extract`, and
+`document markdown convert` and `format`, `document html read`, `convert`
+and `format`, `document mail read` and `extract`, and `document ebook
+read`.
 
 ## Size and memory
 

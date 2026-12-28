@@ -42,6 +42,20 @@ func Markdown(doc *html.Node, base *url.URL) string {
 	return strings.TrimSpace(m.b.String()) + "\n"
 }
 
+// MarkdownDocument writes all of doc's body as Markdown, as for a file on
+// disk: navigation, header, footer, side parts and forms are kept (their
+// buttons and fields are not), and a relative link or image keeps its
+// relative address; an absolute one must be http, https or mailto.
+func MarkdownDocument(doc *html.Node) string {
+	root := doc
+	if b := first(doc, func(n *html.Node) bool { return n.DataAtom == atom.Body }); b != nil {
+		root = b
+	}
+	m := &mdWriter{}
+	m.block(root, 0)
+	return strings.TrimSpace(m.b.String()) + "\n"
+}
+
 // MainContent is the node Markdown converts, and whether it is the whole
 // body (or the document when there is no body).
 func MainContent(doc *html.Node) (*html.Node, bool) {
@@ -410,7 +424,8 @@ func (m *mdWriter) link(ref string) string {
 }
 
 // Resolve is ref resolved against base, as link writes it: http, https and
-// mailto only, else "".
+// mailto only, else "". With base nil (a file on disk), a relative ref (a
+// path, a query or a fragment, without a scheme or host) stays relative.
 func Resolve(base *url.URL, ref string) string {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
@@ -424,6 +439,10 @@ func Resolve(base *url.URL, ref string) string {
 		u = base.ResolveReference(u)
 	}
 	switch u.Scheme {
+	case "":
+		if base != nil || u.Host != "" {
+			return ""
+		}
 	case "http", "https":
 		if u.Host == "" {
 			return ""
@@ -432,8 +451,11 @@ func Resolve(base *url.URL, ref string) string {
 	default:
 		return ""
 	}
-	return strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E", "|", "%7C", "\n", "", "\r", "", "\t", "").Replace(u.String())
+	return linkMarks.Replace(u.String())
 }
+
+// linkMarks are encoded in a URL so it cannot end the Markdown link.
+var linkMarks = strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E", "|", "%7C", "\n", "", "\r", "", "\t", "")
 
 // textOf is all the text under n, skipped elements left out.
 func textOf(n *html.Node) string {

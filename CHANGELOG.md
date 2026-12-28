@@ -56,6 +56,11 @@ These commands are experimental in their first minor release (see the README sec
 - `image chart create`: a bar, line or pie chart from a CSV of label,value rows, as SVG (our own code) or PNG (drawn with `golang.org/x/image/vector`, from the `golang.org/x/image` module already in go.mod).
 - `image color convert` (hex, `rgb()`, `hsl()`, `cmyk()`, each written in all four forms) and `image color extract` (the main colours of a picture, `--colors`).
 - `github.com/boombuler/barcode` v1.1.1 (MIT) for `image barcode create`, in the third-party notices.
+- `document markdown convert`: Markdown to HTML (a whole document, or `--fragment`), with `github.com/yuin/goldmark/v2` v2.1.17 (MIT). Raw HTML in the Markdown and links whose scheme may run code are left out; a check refuses HTML that holds a script, an event handler or a `javascript:` address. `document markdown format`: Markdown written again in one style.
+- `document html read` (title, meta data, headings, links, images, words), `document html convert` (to Markdown, with the converter of `web page read`) and `document html format` (`--indent`, `--minify`; our own code, no minifier module).
+- `document mail read`: the header, text and attachments of a mail message; `document mail extract`: its attachments into a folder, through `os.Root`, never outside it. Up to 64 MiB, 1000 parts and 500 attachments.
+- `document ebook read`: the details and chapters of an EPUB book, and its text as Markdown with `--text`; read in memory with caps on files, chapters and unpacked bytes.
+- Error code `ENGINE_MISSING` (exit 3) is now in use: `document markdown convert` and `html convert` give it for a PDF or Word target, with the `toolips engine install` hint.
 - Error code `SMTP_FAILED` (exit 5): a mail server that refused a step of `network email test`, or does not speak SMTP.
 - `github.com/miekg/dns` v1.1.74 (BSD-3-Clause) for `network dns check` and `domain check`, in the third-party notices; it moves `golang.org/x/net` to v0.63.0 and `golang.org/x/crypto` to v0.59.0.
 - Two error codes: `SUBTITLE_INVALID` (exit 2), a subtitle file that is not valid SubRip or WebVTT, with the line; `QUERY_TIMEOUT` (exit 7), a query that ran past its `--timeout`.

@@ -29,7 +29,10 @@ USERPROFILE=$work/home
 export HOME USERPROFILE
 unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy
 cp "$root/scripts/e2e/testdata/photo.png" "$root/scripts/e2e/testdata/token.jwt" \
-	"$root/scripts/e2e/testdata/message.eml" "$root/scripts/e2e/testdata/dmarc.xml" "$work/run/"
+	"$root/scripts/e2e/testdata/message.eml" "$root/scripts/e2e/testdata/dmarc.xml" \
+	"$root/scripts/e2e/testdata/book.epub" "$work/run/"
+cp "$root/internal/markupx/testdata/doc.md" "$work/run/doc.md"
+cp "$root/internal/markupx/testdata/message.eml" "$work/run/mail.eml"
 cd "$work/run"
 
 seen=$work/seen.txt
@@ -119,6 +122,16 @@ run 0 true - image chart create sales.csv --kind pie --to sales.png
 run 0 true - image color convert "hsl(32, 100%, 50%)"
 run 0 true - image color extract photo.png --colors 3
 exists diff.png label.png product.png favicon.ico sales.svg sales.png
+# The document text commands of batch 2.
+run 0 true - document markdown convert doc.md --to doc.html
+run 0 true - document markdown format doc.md
+run 0 true - document html read doc.html
+run 0 true - document html convert doc.html --to back.md
+run 0 true - document html format doc.html --minify --to doc.min.html
+run 0 true - document mail read mail.eml
+run 0 true - document mail extract mail.eml --to-dir mailfiles
+run 0 true - document ebook read book.epub --text
+exists doc.html back.md doc.min.html mailfiles/report.csv mailfiles/escape.sh
 exists four.pdf photo.jpg small.jpg cropped.png gray.png resized.png rotated.png clean.jpg qr.png
 
 # PDFs.
@@ -431,6 +444,10 @@ run 2 false USAGE image rotate photo.png --degrees 45 --to tilted.png
 run 2 false IMAGE_INVALID image qr read photo.png
 run 2 false USAGE image barcode create 4006381333932 --kind ean13
 run 2 false USAGE image color convert "#12345"
+run 3 false ENGINE_MISSING document markdown convert doc.md --to doc.pdf
+run 3 false ENGINE_MISSING document html convert doc.html --format docx
+run 2 false DATA_UNSUPPORTED document mail read doc.md
+run 2 false FORMAT_UNSUPPORTED document ebook read doc.md
 run 2 false CSV_INVALID image chart create photo.png --to bad.svg
 run 2 false USAGE network tls check ""
 run 2 false USAGE network dns show ""

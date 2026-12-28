@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -709,27 +708,8 @@ func (f flateReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// AttachmentName is the name a file embedded as name is written under: its
-// last part, after a / or a \, with the characters that a file name cannot
-// hold on Windows, and control characters, as _. A name that is left empty,
-// or is . or .., is "attachment". So no name can reach outside the folder.
-func AttachmentName(name string) string {
-	name = path.Base(strings.ReplaceAll(name, `\`, "/"))
-	name = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f || strings.ContainsRune(`<>:"/\|?*`, r) {
-			return '_'
-		}
-		return r
-	}, name)
-	name = strings.TrimRight(name, " .")
-	if name == "" || name == "." || name == ".." || name == "/" {
-		return "attachment"
-	}
-	return name
-}
-
 // ExtractAttachments writes the files embedded in inFile into outDir, each
-// under AttachmentName of its name; a second file of the same name gets
+// under filex.SafeName of its name; a second file of the same name gets
 // " (2)" before its extension, and so on. With names, only the files of
 // those names (as the PDF gives them) are written, and a name that matches
 // none is an argument error. The files reach outDir only when every one is
@@ -772,7 +752,7 @@ func ExtractAttachments(ctx context.Context, inFile, outDir string, names []stri
 			if given == "" {
 				given = a.ID
 			}
-			name := unique(AttachmentName(given), taken)
+			name := filex.UniqueName(filex.SafeName(given), taken)
 			f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, filex.Mode)
 			if err != nil {
 				return err
@@ -789,21 +769,4 @@ func ExtractAttachments(ctx context.Context, inFile, outDir string, names []stri
 		return nil, err
 	}
 	return written, nil
-}
-
-// unique is name, or name with " (2)", " (3)" and so on before its
-// extension, whichever taken does not hold yet (case folded, as on macOS
-// and Windows); it adds the name to taken.
-func unique(name string, taken map[string]bool) string {
-	ext := path.Ext(name)
-	if ext == name {
-		ext = ""
-	}
-	stem := strings.TrimSuffix(name, ext)
-	cand := name
-	for i := 2; taken[strings.ToLower(cand)]; i++ {
-		cand = stem + " (" + strconv.Itoa(i) + ")" + ext
-	}
-	taken[strings.ToLower(cand)] = true
-	return cand
 }
