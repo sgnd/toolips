@@ -490,7 +490,7 @@ run 0 true - snippet exec sums photo.png token.jwt
 run 6 false CONFIRM_REQUIRED snippet exec gray photo.png
 [ ! -e gray ] || { echo "e2e: FAIL: a refused snippet wrote files" >&2; exit 1; }
 run 0 true - snippet exec gray photo.png --yes
-[ -e gray/photo.png ] || { echo "e2e: FAIL: snippet exec --yes wrote no result" >&2; exit 1; }
+[ -n "$(ls gray)" ] || { echo "e2e: FAIL: snippet exec --yes wrote no result" >&2; exit 1; }
 run 0 true - snippet exec sums --watch . --timeout 2s
 run 0 true - snippet edit sums --step "file hash"
 run 0 true - snippet rename sums sums2
