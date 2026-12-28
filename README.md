@@ -31,6 +31,13 @@ Cursor, Gemini CLI, your own bot) can both use:
   site list` that URL's host (its robots.txt, sitemap and links). They
   follow a redirect only on the same host, and refuse internal addresses
   after the first request as `network http show` does.
+- **What Toolips keeps on disk.** Only what you save: snippets
+  (`snippet create`) and settings (`config set`), as JSON files in the
+  folder `toolips` inside your config folder (`~/.config/toolips` on Linux,
+  `~/Library/Application Support/toolips` on macOS,
+  `%AppData%\toolips` on Windows). The files are mode 0600 in a folder of
+  mode 0700; on Windows they take the access rules of that folder, in your
+  profile. Nothing else is stored, and nothing is sent anywhere.
 - **Nothing is replaced by accident.** `--dry-run` shows what a command
   would write, and an existing file is kept unless you add `--overwrite`.
 - **Readable text for you, JSON for an agent**, with an exit code and a
@@ -219,6 +226,9 @@ use [AGENTS.md](AGENTS.md).
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files, or their HMAC with `--key-file` |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
 | `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips |
+| `snippet create / edit / show / list / rename / remove` | Save a chain of Toolips commands under a name (`--step "image compress --quality 70"` once per step), change, show, list, rename or remove it. A step is one Toolips command, read without a shell; a snippet command or a command for a person only cannot be a step (experimental) |
+| `snippet exec` | Run a saved snippet: each step as this same binary, with the INPUT files at the end, stopping at the first that fails; `--watch DIR` runs it on each new file of a folder until Ctrl-C or `--timeout`. Its tier is the highest of its steps; a step that writes or uses the network makes it need `--yes` from an agent, one yes for every step (experimental) |
+| `config get / set / show` | The settings: `output` (`auto`, `text`, `json`) and `pretty` (`true`, `false`), applied at a terminal only, so piped output never changes. A flag on the command line wins; any other key is refused. A settings file that cannot be read is ignored by every other command (experimental) |
 | `version` / `list` / `schema` / `completion` | About Toolips, the command list, the full command table as JSON, shell completion |
 
 A signed PDF: every command that writes a changed copy of a PDF (`merge`,
@@ -293,7 +303,7 @@ comes only in v2.0.0. Scripts and agents can rely on it.
 | Errors | Each error code in the table of [Commands](#commands) keeps its meaning and its exit code, and the exit codes 0 to 8 keep their meaning |
 | Files | An output file that exists is replaced only with `--overwrite`, and an input never; `agent skill install` alone updates its skill file and keeps the old one as `.bak`. `file check` reads `checksums.txt` files as it does now |
 | Agent skill | `agent skill install` writes to the places it names now (see [Connect your AI agent](#connect-your-ai-agent)) |
-| Settings | Toolips reads no configuration file |
+| Settings | Toolips reads one settings file, `toolips/config.json` in the user's config folder, with only the keys `toolips config` lists. A setting applies at a terminal only and never changes piped output; a flag on the command line wins over it. A settings file that cannot be read never stops a command: the command runs on its defaults and says so once on stderr, and only `config get`, `set` and `show` fail on it |
 
 What a minor release (1.1.0, 1.2.0) may add: a command, a flag, a field of
 `data` or `meta`, an error code at one of the exit codes 0 to 8. What any
@@ -324,7 +334,8 @@ and `web site list`, and `image compare`, `qr read`, `barcode create`,
 `icon create`, `chart create`, `color convert` and `color extract`, and
 `document markdown convert` and `format`, `document html read`, `convert`
 and `format`, `document mail read` and `extract`, and `document ebook
-read`.
+read`, and `snippet create`, `edit`, `exec`, `list`, `show`, `rename` and
+`remove`, and `config get`, `set` and `show`.
 
 ## Size and memory
 
@@ -367,7 +378,14 @@ script, and fails when one is over.
 
    For an install with `--project`, run the same line without `~/` in that
    project folder. On Windows the folders are in `%USERPROFILE%`.
-3. Toolips keeps no settings, cache or log. A run that was stopped can leave
+3. Remove the snippets and settings you saved, if any:
+
+   ```sh
+   rm -rf ~/.config/toolips "$HOME/Library/Application Support/toolips"
+   ```
+
+   On Windows the folder is `%AppData%\toolips`.
+4. Toolips keeps no cache or log. A run that was stopped can leave
    a staging folder named `.toolips-stage-*` beside the file it was
    writing; remove it by hand.
 

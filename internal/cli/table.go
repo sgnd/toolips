@@ -180,6 +180,18 @@ func init() {
 
 		{Type: "agent", Kind: "skill", Verb: "install", Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips", Batch: 1, Make: skillInstall},
 
+		{Type: "snippet", Verb: "create", Use: "NAME --step STEP [--step STEP...]", Short: "Save a chain of Toolips commands under a name", Batch: 2, Make: snippetCreate},
+		{Type: "snippet", Verb: "edit", Use: "NAME", Short: "Change the steps or description of a saved snippet", Batch: 2, Make: snippetEdit},
+		{Type: "snippet", Verb: "exec", Use: "NAME [INPUT...]", Short: "Run a saved snippet on files, or on each new file of a folder", Batch: 2, Make: snippetExec},
+		{Type: "snippet", Verb: "list", Short: "List the saved snippets", Batch: 2, Make: snippetList},
+		{Type: "snippet", Verb: "show", Use: "NAME", Short: "Show the steps, tier and file of a saved snippet", Batch: 2, Make: snippetShow},
+		{Type: "snippet", Verb: "rename", Use: "NAME NEW-NAME", Short: "Give a saved snippet a new name", Batch: 2, Make: snippetRename},
+		{Type: "snippet", Verb: "remove", Use: "NAME", Short: "Remove a saved snippet", Batch: 2, Make: snippetRemove},
+
+		{Type: "config", Verb: "get", Use: "KEY", Short: "Print one setting", Batch: 2, Make: configGet},
+		{Type: "config", Verb: "set", Use: "KEY VALUE", Short: "Set one setting", Batch: 2, Make: configSet},
+		{Type: "config", Verb: "show", Short: "Show every setting and the file they are kept in", Batch: 2, Make: configShow},
+
 		{Verb: "list", Short: "List the commands", Batch: 1, Make: cmdList},
 		{Verb: "version", Short: "Print the toolips version", Batch: 1, Make: cmdVersion},
 		{Verb: "schema", Use: "[TYPE [KIND [VERB]]]", Short: "Print every command with its flags and tier, as JSON", Batch: 1, Make: cmdSchema},
@@ -243,6 +255,8 @@ var nodes = map[string]node{
 	"web":                     {"Read and check web pages and sites (connects over the network)", "toolips web page read https://example.com", "types"},
 	"web page":                {"One web page", "toolips web page read https://example.com", ""},
 	"web site":                {"The pages of one site", "toolips web site list https://example.com", ""},
+	"snippet":                 {"Save chains of Toolips commands and run them", "toolips snippet exec shrink photo.jpg", "own"},
+	"config":                  {"Read and change the settings of Toolips", "toolips config set pretty true", "builtins"},
 	"agent":                   {"Set up AI agents to use toolips", "toolips agent skill install --project", "about"},
 	"agent skill":             {"The toolips skill for AI agents", "toolips agent skill install --project", ""},
 }
@@ -338,6 +352,12 @@ var tiers = map[string]tier{
 
 	// The home-wide install is for a person; --project lowers it to change.
 	"agent install": tierPerson,
+
+	// A snippet run takes the highest tier of its steps, and needs --yes from
+	// an agent when a step writes or uses the network (snippetPlan).
+	"snippet create": tierChange, "snippet edit": tierChange, "snippet exec": tierConfirm,
+	"snippet list": tierRead, "snippet show": tierRead, "snippet rename": tierChange, "snippet remove": tierChange,
+	"config get": tierRead, "config set": tierChange, "config show": tierRead,
 
 	"list": tierRead, "version": tierRead, "schema": tierRead,
 }

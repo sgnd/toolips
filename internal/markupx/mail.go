@@ -68,7 +68,10 @@ type Attachment struct {
 func (a Attachment) Data() []byte { return a.data }
 
 // ReadMessage reads b as one mail message (RFC 5322, with MIME parts).
-func ReadMessage(b []byte) (*Message, error) {
+// Each part is read as a stream. Only withData keeps the decoded content of
+// the attachments (see Attachment.Data); without it an attachment is only
+// counted, so a large message needs little more memory than its own bytes.
+func ReadMessage(b []byte, withData bool) (*Message, error) {
 	if len(b) > MaxMessage {
 		return nil, messageError{fmt.Sprintf("the message is over %d MiB", MaxMessage>>20)}
 	}
@@ -81,7 +84,7 @@ func ReadMessage(b []byte) (*Message, error) {
 		return nil, messageError{"the message cannot be read: " + err.Error()}
 	}
 	m := &Message{Headers: h, Attachments: []Attachment{}}
-	w := &walker{m: m}
+	w := &walker{m: m, keep: withData}
 	if err := w.part(textproto.MIMEHeader(msg.Header), msg.Body, 0); err != nil {
 		return nil, err
 	}
@@ -109,6 +112,7 @@ func ReadMessage(b []byte) (*Message, error) {
 type walker struct {
 	m           *Message
 	plain, html []byte
+	keep        bool // keep the content of attachments
 }
 
 func (w *walker) part(hdr textproto.MIMEHeader, body io.Reader, depth int) error {
@@ -142,10 +146,6 @@ func (w *walker) part(hdr textproto.MIMEHeader, body io.Reader, depth int) error
 			}
 		}
 	}
-	data, err := decodeBody(hdr.Get("Content-Transfer-Encoding"), body)
-	if err != nil {
-		return err
-	}
 	disp, dparams, _ := mime.ParseMediaType(hdr.Get("Content-Disposition"))
 	name := dparams["filename"]
 	if name == "" {
@@ -153,6 +153,7 @@ func (w *walker) part(hdr textproto.MIMEHeader, body io.Reader, depth int) error
 	}
 	name = decodeName(name)
 	isText := media == "text/plain" || media == "text/html"
+	dec := decoder(hdr.Get("Content-Transfer-Encoding"), body)
 	if disp == "attachment" || name != "" || !isText {
 		if media == "message/rfc822" && name == "" {
 			name = "message.eml"
@@ -160,31 +161,66 @@ func (w *walker) part(hdr textproto.MIMEHeader, body io.Reader, depth int) error
 		if name == "" {
 			name = "attachment"
 		}
-		w.m.Attachments = append(w.m.Attachments, Attachment{Name: name, Type: media, Size: len(data), Inline: disp == "inline", data: data})
+		a := Attachment{Name: name, Type: media, Inline: disp == "inline"}
+		var err error
+		if w.keep {
+			a.data, err = readPart(dec)
+			a.Size = len(a.data)
+		} else {
+			a.Size, err = countPart(dec)
+		}
+		if err != nil {
+			return err
+		}
+		w.m.Attachments = append(w.m.Attachments, a)
 		return nil
 	}
+	// Only the first body of each kind is shown; a later one is passed over.
+	if (media == "text/plain" && w.plain != nil) || (media == "text/html" && w.html != nil) {
+		_, err := countPart(dec)
+		return err
+	}
+	data, err := readPart(dec)
+	if err != nil {
+		return err
+	}
 	text := toUTF8(data, params["charset"])
-	if media == "text/plain" && w.plain == nil {
+	if media == "text/plain" {
 		w.plain = text
-	} else if media == "text/html" && w.html == nil {
+	} else {
 		w.html = text
 	}
 	return nil
 }
 
-// decodeBody reads a part's body in its transfer encoding.
-func decodeBody(enc string, r io.Reader) ([]byte, error) {
+// decoder reads a part's body in its transfer encoding.
+func decoder(enc string, r io.Reader) io.Reader {
 	switch strings.ToLower(strings.TrimSpace(enc)) {
 	case "base64":
-		r = base64.NewDecoder(base64.StdEncoding, &spaceless{r: bufio.NewReader(r)})
+		return base64.NewDecoder(base64.StdEncoding, &spaceless{r: bufio.NewReader(r)})
 	case "quoted-printable":
-		r = quotedprintable.NewReader(r)
+		return quotedprintable.NewReader(r)
 	}
+	return r
+}
+
+// readPart reads a decoded part whole, at most MaxMessage bytes.
+func readPart(r io.Reader) ([]byte, error) {
 	b, err := io.ReadAll(io.LimitReader(r, MaxMessage+1))
 	if err != nil {
 		return nil, messageError{"a part of the message cannot be decoded: " + err.Error()}
 	}
 	return b, nil
+}
+
+// countPart reads a decoded part through and returns its size, keeping
+// none of it.
+func countPart(r io.Reader) (int, error) {
+	n, err := io.Copy(io.Discard, io.LimitReader(r, MaxMessage+1))
+	if err != nil {
+		return 0, messageError{"a part of the message cannot be decoded: " + err.Error()}
+	}
+	return int(n), nil
 }
 
 // spaceless drops the white space base64 mail bodies carry between lines

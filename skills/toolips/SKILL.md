@@ -96,8 +96,11 @@ command line.
    and `--dry-run` are fine for an agent. Replacing more than three files
    with `--overwrite` needs `--yes`, and so does every command that writes a
    changed copy of a signed PDF (no signature holds in the copy; the README
-   names them). You add `--yes` only after the
-   human agreed (`CONFIRM_REQUIRED`, exit 6).
+   names them), and so does `toolips snippet exec` of a snippet with a step
+   that writes files or uses the network (show the human
+   `toolips snippet show NAME` first). You add `--yes` only after the
+   human agreed (`CONFIRM_REQUIRED`, exit 6). Save, change or remove a
+   snippet or a setting (`toolips config set`) only when the human asks.
 9. **Toolips shows, it does not judge.** It looks up and converts the one
    thing you name and shows what it found. To find secrets in files, or to
    judge whether code, dependencies, configuration or a running service is
@@ -106,6 +109,9 @@ command line.
 ## Commands
 
 - `toolips agent skill install`: Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips
+- `toolips config get`: Print one setting
+- `toolips config set`: Set one setting
+- `toolips config show`: Show every setting and the file they are kept in
 - `toolips data csv check`: Check that a file is valid CSV, listing every bad row
 - `toolips data csv compare`: List the differences between two CSV files
 - `toolips data csv convert`: Convert CSV to JSON or YAML
@@ -203,6 +209,13 @@ command line.
 - `toolips security password hash`: Hash a password with Argon2id or bcrypt
 - `toolips security secret create`: Make random secrets for API keys and tokens
 - `toolips security uuid create`: Make random UUIDs (version 4 or 7)
+- `toolips snippet create`: Save a chain of Toolips commands under a name
+- `toolips snippet edit`: Change the steps or description of a saved snippet
+- `toolips snippet exec`: Run a saved snippet on files, or on each new file of a folder
+- `toolips snippet list`: List the saved snippets
+- `toolips snippet remove`: Remove a saved snippet
+- `toolips snippet rename`: Give a saved snippet a new name
+- `toolips snippet show`: Show the steps, tier and file of a saved snippet
 - `toolips text create`: Make lorem ipsum text or ULIDs
 - `toolips text decode`: Decode base64, base32, hex, URL or HTML text
 - `toolips text edit`: Replace, tidy, sort or deduplicate the lines of a text

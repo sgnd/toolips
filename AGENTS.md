@@ -66,10 +66,17 @@ instead.
    `network port list`, to send a test message with
    `network email test --send`, or to list more than 20 pages with
    `web site list --max-pages`).
+   `toolips snippet exec` of a snippet with a step that writes files or uses
+   the network needs `--yes` too: show the human the steps
+   (`toolips snippet show NAME`) first. Snippets and settings are saved in
+   the user's config folder; change them only when the human asks.
 
 ## Commands
 
 - `toolips agent skill install`: Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips
+- `toolips config get`: Print one setting
+- `toolips config set`: Set one setting
+- `toolips config show`: Show every setting and the file they are kept in
 - `toolips data csv check`: Check that a file is valid CSV, listing every bad row
 - `toolips data csv compare`: List the differences between two CSV files
 - `toolips data csv convert`: Convert CSV to JSON or YAML
@@ -167,6 +174,13 @@ instead.
 - `toolips security password hash`: Hash a password with Argon2id or bcrypt
 - `toolips security secret create`: Make random secrets for API keys and tokens
 - `toolips security uuid create`: Make random UUIDs (version 4 or 7)
+- `toolips snippet create`: Save a chain of Toolips commands under a name
+- `toolips snippet edit`: Change the steps or description of a saved snippet
+- `toolips snippet exec`: Run a saved snippet on files, or on each new file of a folder
+- `toolips snippet list`: List the saved snippets
+- `toolips snippet remove`: Remove a saved snippet
+- `toolips snippet rename`: Give a saved snippet a new name
+- `toolips snippet show`: Show the steps, tier and file of a saved snippet
 - `toolips text create`: Make lorem ipsum text or ULIDs
 - `toolips text decode`: Decode base64, base32, hex, URL or HTML text
 - `toolips text edit`: Replace, tidy, sort or deduplicate the lines of a text

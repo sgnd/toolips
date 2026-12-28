@@ -55,6 +55,9 @@ var flagDict = map[string]flagDef{
 	"rows":          {"int", "the data rows in each file"},
 	"key":           {"string", "the CSV column that names each row, to match rows by it"},
 	"private-key":   {"string", "file holding the private key (PEM or DER) to match with the first certificate"},
+	"step":          {"stringArray", "one command of the snippet, as typed after toolips; give it once per step, in order"},
+	"description":   {"string", "a line that says what the snippet is for"},
+	"watch":         {"string", "run on each new file of this folder until Ctrl-C or --timeout"},
 	"from":          {"string", "a JSON file of what to write into the input, or - for standard input"},
 }
 

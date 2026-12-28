@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sgnd/toolips/internal/webx"
 )
@@ -24,6 +25,7 @@ const (
 	MaxChapters     = 2000
 	MaxBookText     = 64 << 20
 	maxBookUnpacked = 256 << 20
+	maxDescription  = 4096
 )
 
 // ErrEPUB is a file that cannot be read as an EPUB book; its text says
@@ -139,9 +141,7 @@ func bookOf(pkg *opfPackage) *Book {
 			b.Authors = append(b.Authors, c)
 		}
 	}
-	if len(b.Description) > 4096 {
-		b.Description = b.Description[:4096] + "..."
-	}
+	b.Description = cutText(b.Description, maxDescription)
 	return b
 }
 
@@ -155,12 +155,18 @@ func readChapters(b *Book, pkg *opfPackage, files map[string]*zip.File, dir stri
 	}
 	var all strings.Builder
 	unpacked := 0
+	// A spine may name one document many times; it is read and listed once.
+	seen := map[string]bool{}
 	for _, ref := range pkg.Spine {
 		href, ok := hrefs[ref.IDRef]
 		if !ok {
 			continue
 		}
 		name := entryName(dir, href)
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
 		c := Chapter{Path: name}
 		raw, err := readEntry(files, name, MaxChapterBytes)
 		if errors.Is(err, errMissing) {
@@ -198,6 +204,19 @@ func readChapters(b *Book, pkg *opfPackage, files map[string]*zip.File, dir stri
 	}
 	b.Text = all.String()
 	return nil
+}
+
+// cutText is s cut to at most limit bytes on a UTF-8 boundary, with "..."
+// after it when it was cut.
+func cutText(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
 }
 
 // entryName is the archive name of href, relative to the package file's

@@ -69,6 +69,7 @@ func stopOnSignal() func() {
 	signal.Notify(sig, catch...)
 	go func() {
 		s := <-sig
+		stopChild(s)
 		name, _ := running.Load().(string)
 		if name == "" {
 			name = "toolips"
@@ -170,6 +171,7 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 			out.P.Reset()
 			out.P.Version = Version
 			out.P.DryRun = g.dryRun
+			applySettings(cmd)
 			f, ok := outputFormat(g.output)
 			if !ok {
 				if g.output == "" || g.output == "auto" {

@@ -30,7 +30,7 @@ func FuzzReadMessage(f *testing.F) {
 	f.Add([]byte("From: a@example.com\nContent-Type: text/html; charset=latin1\nContent-Transfer-Encoding: quoted-printable\n\n<p>=E9</p>"))
 	f.Add([]byte("From: a\n\n"))
 	f.Fuzz(func(t *testing.T, b []byte) {
-		m, err := ReadMessage(b)
+		m, err := ReadMessage(b, true)
 		if err != nil {
 			return
 		}
