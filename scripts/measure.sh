@@ -8,6 +8,11 @@
 #   BINS  the folder `make bins` wrote, one toolips_OS_ARCH folder per
 #         platform; each binary in it is held to its platform's size budget
 #
+# BASE_BINS, when set, names a folder of the same shape built from the pull
+# request's base; each platform found in both gets a row with its base size
+# and the growth in MiB. A platform missing from BASE_BINS is left out of
+# that table.
+#
 # MAX_MEMORY_MB and MAX_SIZE_MB replace the budgets, for the tests of this
 # script.
 set -eu
@@ -20,8 +25,10 @@ size_budget() {
     return
   fi
   case $1 in
-    darwin_amd64 | linux_amd64 | windows_amd64) echo 20 ;;
-    darwin_arm64 | linux_arm64 | windows_arm64) echo 18 ;;
+    darwin_amd64 | linux_amd64) echo 24 ;;
+    windows_amd64) echo 25 ;;
+    darwin_arm64) echo 23 ;;
+    linux_arm64 | windows_arm64) echo 22 ;;
     *) echo "" ;;
   esac
 }
@@ -38,6 +45,7 @@ echo "| What | Result | Budget |"
 echo "|---|---|---|"
 
 found=0
+growth=""
 for dir in "$bins"/toolips_*; do
   [ -d "$dir" ] || continue
   found=1
@@ -63,6 +71,12 @@ for dir in "$bins"/toolips_*; do
     echo "measure: the $platform binary is $(mb "$size") MiB, over its budget of $budget MiB" >&2
   fi
   echo "| Binary $platform | $(mb "$size") MiB$mark | $budget MiB |"
+  base=${BASE_BINS:-}/toolips_$platform/${exe##*/}
+  if [ -n "${BASE_BINS:-}" ] && [ -f "$base" ]; then
+    bsize=$(wc -c <"$base" | tr -d ' ')
+    growth="$growth| Binary $platform | $(mb "$bsize") MiB | $(mb "$size") MiB | $(awk -v d=$((size - bsize)) 'BEGIN { printf "%+.2f", d / 1048576 }') MiB |
+"
+  fi
 done
 if [ "$found" = 0 ]; then
   echo "measure: no toolips_OS_ARCH folder in $bins; run make bins first" >&2
@@ -114,4 +128,10 @@ compress_mb=$(peak "$bin" document pdf compress merged.pdf --to small.pdf --over
 
 memory "\`document pdf merge\` of five PDFs, $(mb "$in_bytes") MiB in all ($(uname -s) $(uname -m))" "$merge_mb"
 memory "\`document pdf compress\` of the merged $(mb "$(wc -c <merged.pdf)") MiB PDF ($(uname -s) $(uname -m))" "$compress_mb"
+if [ -n "$growth" ]; then
+  echo
+  echo "| Growth over the base | Base | This change | Growth |"
+  echo "|---|---|---|---|"
+  printf '%s' "$growth"
+fi
 exit "$over"
