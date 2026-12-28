@@ -186,3 +186,103 @@ func TestEachKeepsItsLimit(t *testing.T) {
 		t.Errorf("%d ran at once; want at most 5 (and more than one)", most)
 	}
 }
+
+// A /31 has no network or broadcast address: both of its addresses are
+// asked.
+func TestSweepAsksBothAddressesOfA31(t *testing.T) {
+	open, _ := listen(t)
+	old := SweepPorts
+	SweepPorts = []int{open}
+	defer func() { SweepPorts = old }()
+	devs := Sweep(context.Background(), netip.MustParsePrefix("127.0.0.0/31"), 300*time.Millisecond)
+	if !slices.ContainsFunc(devs, func(d Device) bool { return d.Address == "127.0.0.1" }) {
+		t.Errorf("devices %+v; want 127.0.0.1", devs)
+	}
+	devs = Sweep(context.Background(), netip.MustParsePrefix("127.0.0.1/32"), 300*time.Millisecond)
+	if len(devs) != 1 || devs[0].Address != "127.0.0.1" {
+		t.Errorf("a /32: devices %+v; want 127.0.0.1", devs)
+	}
+}
+
+// A range of one port, such as 80-80, is that port.
+func TestParsePortsRangeOfOne(t *testing.T) {
+	if got, err := ParsePorts("80-80,443"); err != nil || !slices.Equal(got, []int{80, 443}) {
+		t.Errorf("got %v %v, want [80 443]", got, err)
+	}
+}
+
+// Open ports are listed in port order, whatever order they were asked in.
+func TestListPortsOpenInOrder(t *testing.T) {
+	a, _ := listen(t)
+	b, _ := listen(t)
+	lo, hi := min(a, b), max(a, b)
+	l := ListPorts(context.Background(), "localhost", netip.MustParseAddr("127.0.0.1"), []int{hi, lo}, time.Second)
+	if len(l.Open) != 2 || l.Open[0].Port != lo || l.Open[1].Port != hi {
+		t.Errorf("open %+v; want %d then %d", l.Open, lo, hi)
+	}
+}
+
+// A list stopped before it starts asks nothing: every port counts as
+// silent.
+func TestListPortsCancelledCountsSilent(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	l := ListPorts(ctx, "localhost", netip.MustParseAddr("127.0.0.1"), []int{1, 2, 3}, time.Second)
+	if l.Asked != 3 || l.Silent != 3 || l.Closed != 0 || len(l.Open) != 0 {
+		t.Errorf("got %+v; want 3 asked and 3 silent", l)
+	}
+}
+
+// An address of one of this computer's interfaces is this computer.
+func TestIsThisComputerKnowsItsInterfaces(t *testing.T) {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, a := range addrs {
+		ipn, ok := a.(*net.IPNet)
+		if !ok || ipn.IP.IsLoopback() {
+			continue
+		}
+		ip, _ := netip.AddrFromSlice(ipn.IP)
+		if !IsThisComputer(ip) {
+			t.Errorf("%s is an address of this computer", ip)
+		}
+		return
+	}
+	t.Skip("no interface address other than loopback")
+}
+
+// LocalRange answers a range that holds an IPv4 address of a non-loopback
+// interface that is up, when such an address is in a local range.
+func TestLocalRangeHoldsAnInterfaceAddress(t *testing.T) {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		t.Skip(err)
+	}
+	var mine []netip.Addr
+	for _, in := range ifs {
+		if in.Flags&net.FlagUp == 0 || in.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := in.Addrs()
+		for _, a := range addrs {
+			if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil {
+				ip, _ := netip.AddrFromSlice(ipn.IP.To4())
+				if _, err := SweepRange(ip.String() + "/32"); err == nil {
+					mine = append(mine, ip)
+				}
+			}
+		}
+	}
+	if len(mine) == 0 {
+		t.Skip("this computer is on no local IPv4 network")
+	}
+	p, err := LocalRange()
+	if err != nil || !p.IsValid() || !slices.ContainsFunc(mine, p.Contains) {
+		t.Errorf("got %s %v; want a range holding one of %v", p, err, mine)
+	}
+	if _, err := SweepRange(p.String()); err != nil {
+		t.Errorf("%s cannot be swept: %v", p, err)
+	}
+}
