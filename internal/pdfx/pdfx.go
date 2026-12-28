@@ -53,6 +53,9 @@ var Limits = struct {
 // writeContextFile writes a PDF document to a file; tests replace it.
 var writeContextFile = api.WriteContextFile
 
+// fillForm fills the form of a PDF from JSON; tests replace it.
+var fillForm = api.FillForm
+
 // splitFile and extractImagesFile write files into a folder; tests replace
 // them.
 var (

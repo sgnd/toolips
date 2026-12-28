@@ -97,23 +97,33 @@ func LocalRange() (netip.Prefix, error) {
 		if err != nil {
 			continue
 		}
-		for _, a := range addrs {
-			ipn, ok := a.(*net.IPNet)
-			if !ok || ipn.IP.To4() == nil {
-				continue
-			}
-			ip, _ := netip.AddrFromSlice(ipn.IP.To4())
-			ones, _ := ipn.Mask.Size()
-			if 32-ones > 10 {
-				ones = 24
-			}
-			p, err := SweepRange(netip.PrefixFrom(ip, ones).Masked().String())
-			if err == nil {
-				return p, nil
-			}
+		if p, ok := rangeOf(addrs); ok {
+			return p, nil
 		}
 	}
 	return netip.Prefix{}, errors.New("this computer is on no local IPv4 network")
+}
+
+// rangeOf is the sweep range of the first local IPv4 address in addrs: its
+// own prefix, or the /24 around it when the prefix is larger than a sweep
+// asks.
+func rangeOf(addrs []net.Addr) (netip.Prefix, bool) {
+	for _, a := range addrs {
+		ipn, ok := a.(*net.IPNet)
+		if !ok || ipn.IP.To4() == nil {
+			continue
+		}
+		ip, _ := netip.AddrFromSlice(ipn.IP.To4())
+		ones, _ := ipn.Mask.Size()
+		if 32-ones > 10 {
+			ones = 24
+		}
+		p, err := SweepRange(netip.PrefixFrom(ip, ones).Masked().String())
+		if err == nil {
+			return p, true
+		}
+	}
+	return netip.Prefix{}, false
 }
 
 // Device is one address that answered a sweep.

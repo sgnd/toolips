@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 	"github.com/sgnd/toolips/internal/pdfx/pdftest"
 )
@@ -1051,3 +1052,34 @@ func TestAttachmentsTotalLimit(t *testing.T) {
 type zeros struct{}
 
 func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+// A fill that fails in the library after our checks returns its error and
+// leaves no output.
+func TestFillFormFailureLeavesNoOutput(t *testing.T) {
+	old := fillForm
+	defer func() { fillForm = old }()
+	broke := errors.New("the fill broke")
+	fillForm = func(context.Context, io.ReadSeeker, io.Reader, io.Writer, *model.Configuration) error { return broke }
+	in, d := samplePDF(t), t.TempDir()
+	out := filepath.Join(d, "f.pdf")
+	if _, err := FillForm(context.Background(), in, out, map[string]any{"name": "Grace Hopper"}); !errors.Is(err, broke) {
+		t.Fatalf("got %v, want the fill's error", err)
+	}
+	if ents, _ := os.ReadDir(d); len(ents) != 0 {
+		t.Errorf("left %v in the output folder", ents)
+	}
+}
+
+// A page whose annotation list is empty and that has no content draws
+// nothing.
+func TestEmptyPageWithAnEmptyAnnotationList(t *testing.T) {
+	c := &model.Context{XRefTable: &model.XRefTable{}}
+	empty, err := emptyPage(c, types.Dict{"Annots": types.Array{}}, 1)
+	if err != nil || !empty {
+		t.Errorf("emptyPage = %v %v, want true", empty, err)
+	}
+	empty, err = emptyPage(c, types.Dict{"Annots": types.Array{types.Dict{}}}, 1)
+	if err != nil || empty {
+		t.Errorf("with an annotation: emptyPage = %v %v, want false", empty, err)
+	}
+}

@@ -286,3 +286,27 @@ func TestLocalRangeHoldsAnInterfaceAddress(t *testing.T) {
 		t.Errorf("%s cannot be swept: %v", p, err)
 	}
 }
+
+// rangeOf keeps a prefix of up to 1024 addresses (a /22) and sweeps the /24
+// around an address of a larger one.
+func TestRangeOfKeepsASmallPrefixAndCutsALargeOne(t *testing.T) {
+	for in, want := range map[string]string{
+		"10.1.2.3/22":    "10.1.0.0/22",
+		"10.1.2.3/21":    "10.1.2.0/24",
+		"172.16.9.40/16": "172.16.9.0/24",
+		"192.168.1.7/26": "192.168.1.0/26",
+	} {
+		ip, ipn, err := net.ParseCIDR(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ipn.IP = ip
+		got, ok := rangeOf([]net.Addr{ipn})
+		if !ok || got.String() != want {
+			t.Errorf("rangeOf(%s) = %v %v, want %s", in, got, ok, want)
+		}
+	}
+	if _, ok := rangeOf([]net.Addr{&net.IPNet{IP: net.ParseIP("2001:db8::1"), Mask: net.CIDRMask(64, 128)}}); ok {
+		t.Error("rangeOf took an IPv6 address")
+	}
+}

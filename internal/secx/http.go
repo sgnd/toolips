@@ -440,12 +440,18 @@ func (g *redirectGuard) redirectTo(u *url.URL) error {
 	return nil
 }
 
+// proxyDialer is the dialer of httpTransport's connections to a proxy; the
+// ones to a server copy it and add the check.
+func proxyDialer() *net.Dialer {
+	return &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+}
+
 // httpTransport is the transport of ShowHTTP: g's proxy setting, and g's
 // check on every connection it dials to a server. A connection to a proxy
 // is not checked: the proxy is the person's setting. A connection counts as
 // one to a proxy only while the request it is for goes through a proxy.
 func httpTransport(g *redirectGuard) *http.Transport {
-	toProxy := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	toProxy := proxyDialer()
 	toServer := *toProxy
 	toServer.Control = g.control
 	return &http.Transport{
