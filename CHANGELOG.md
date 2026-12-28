@@ -12,7 +12,7 @@ Every command added in this release is experimental: the list is in the README s
 - Its flags, its output and its error codes may still change before it is called stable, in the next minor release at the latest. A script or agent that relies on one should pin the Toolips version.
 - A bug in it counts like a bug in any other command: report it and it gets fixed.
 
-The commands that were experimental in v1.1.1 (`text encode`, `decode` and `hash`, `security secret create` and `uuid create`, `file hash --key-file`, `data json format`, `check` and `convert`, `data yaml convert`, `data csv convert`) are now stable: the promise of the README section "Stability" covers them.
+The commands that were experimental in v1.1.1 (`text encode`, `decode` and `hash`, `security secret create` and `uuid create`, `file hash --key-file`, `data json format`, `check` and `convert`, `data yaml convert`, `data csv convert`) are now stable. Stable means: until v2.0.0 the command keeps its name, each of its flags keeps its name and meaning, and each field of its `-o json` answer keeps its name and type; its error codes keep their meaning and exit code. A later 1.x release may add a flag or a field, and may change the text output for people. This is the promise of the README section "Stability"; a test pins the JSON fields of each of these commands.
 
 ### Added
 
