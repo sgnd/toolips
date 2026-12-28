@@ -802,3 +802,11 @@ func TestConfirmQuestionNeverPrintsControlSequences(t *testing.T) {
 		t.Errorf("the question %q does not show the name as text", asked.String())
 	}
 }
+
+func TestUpperFirst(t *testing.T) {
+	for in, want := range map[string]string{"": "", "a": "A", "page 2": "Page 2"} {
+		if got := upperFirst(in); got != want {
+			t.Errorf("upperFirst(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
