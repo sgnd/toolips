@@ -90,8 +90,8 @@ A line ends at a line break; a line break at the end stays.
 
 ` + regexHelp + `
 
-` + textInputHelp + ` The result is printed, or written
-to --to.`,
+` + textInputHelp + `
+The result is printed, or written to --to.`,
 		Example: `  toolips text edit --file names.txt --trim --unique --sort
   toolips text edit "2026-12-28" --replace '(\d+)-(\d+)-(\d+)' --with '$3.$2.$1'
   cat log.txt | toolips text edit --replace 'token=\S+' --with 'token=***' --to clean.txt`,

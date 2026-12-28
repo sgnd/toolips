@@ -69,6 +69,14 @@ out=$work/notices.md
 		# shellcheck disable=SC2086 # one word per file, no spaces in module paths
 		section "$path $version" $files
 	done <"$work/mods"
+	echo
+	echo "## Data built in"
+	echo
+	echo "\`security password check\` holds a list of the 1000 most common passwords:"
+	echo "\`Passwords/Common-Credentials/Pwdb_top-1000.txt\` of SecLists"
+	echo "(github.com/danielmiessler/SecLists, commit"
+	echo "12274c98fdebe98c7a7284914436a472ed469aed), in \`internal/pwx/common.txt\`."
+	section "SecLists" internal/pwx/common-LICENSE.txt
 } >"$out"
 cp "$out" THIRD_PARTY_NOTICES.md
 echo "wrote THIRD_PARTY_NOTICES.md ($(wc -l <"$work/mods" | tr -d ' ') modules)"

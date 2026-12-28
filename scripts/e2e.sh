@@ -298,6 +298,33 @@ run 7 false HOST_TIMEOUT network dns show example.invalid --server "$silent_udp"
 run 7 false HOST_TIMEOUT network email check example.invalid --server "$silent_udp" --timeout 2s
 kill "$silent_pid" 2>/dev/null || true
 
+# Passwords and certificates: hash then check, a score from stdin, and
+# PEM to DER to PEM, PEM to PKCS#12 to PEM. The certificates are made here.
+"$check" certs "$work/run"
+printf 'correct horse battery staple\n' >pw.txt
+printf 'not the password\n' >wrong-pw.txt
+run 0 true - security password check --password-file pw.txt
+runin pw.txt 0 true - security password check
+"$bin" security password hash --password-file pw.txt -o text >hash.txt
+run 0 true - security password hash --password-file pw.txt --algorithm bcrypt --cost 10
+run 0 true - security password check --password-file pw.txt --hash-file hash.txt
+run 4 false PASSWORD_WRONG security password check --password-file wrong-pw.txt --hash-file hash.txt
+run 2 false PASSWORD_HASH_INVALID security password check --password-file pw.txt --hash-file data.csv
+! grep -q 'correct horse' hash.txt || { echo "e2e: FAIL: password hash printed the password" >&2; exit 1; }
+run 0 true - security certificate show chain.pem
+run 0 true - security certificate check chain.pem --private-key leaf.key --host example.test
+run 2 false CERTIFICATE_KEY_MISMATCH security certificate check leaf.pem --private-key other.key
+run 2 false CERTIFICATE_CHECK_FAILED security certificate check leaf.pem --host other.test
+run 0 true - security certificate convert leaf.pem --to leaf.der
+run 0 true - security certificate convert leaf.der --to leaf-again.pem
+cmp leaf.pem leaf-again.pem || { echo "e2e: FAIL: certificate PEM to DER to PEM changed it" >&2; exit 1; }
+cat chain.pem leaf.key >bundle.pem
+run 0 true - security certificate convert bundle.pem --to bundle.pfx --password-file pw.txt
+run 4 false PASSWORD_WRONG security certificate show bundle.pfx --password-file wrong-pw.txt
+run 0 true - security certificate convert bundle.pfx --password-file pw.txt --to bundle-again.pem --include-key
+cmp bundle.pem bundle-again.pem || { echo "e2e: FAIL: certificate PEM to PKCS#12 to PEM changed it" >&2; exit 1; }
+run 2 false CERTIFICATE_INVALID security certificate show data.csv
+
 # Refusals: a bad argument, a missing file, an approval not given, and the
 # other stops.
 run 2 false USAGE image resize photo.png

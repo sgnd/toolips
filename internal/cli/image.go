@@ -101,7 +101,8 @@ func compressFormat(in string) (imgx.Format, error) {
 func imageResize() *cobra.Command {
 	var width, height int
 	cmd := &cobra.Command{
-		Long: `Change the size of images. The picture keeps its shape when one side is left out.
+		Long: `Change the size of images. The picture keeps its shape when one side is
+left out.
 The result is at most 100 megapixels (10000x10000); a larger size is USAGE.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

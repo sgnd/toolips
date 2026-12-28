@@ -17,8 +17,9 @@ instead.
    HTTP and DNS lookups, checksums and HMACs, JWTs, QR codes, certificate
    logs, base64 and other text encodings, UUIDs, ULIDs and random secrets,
    regex search and replace, splitting long texts, subtitle files, time
-   zones, cron schedules, number bases and units. Do not shell out to
-   ad-hoc scripts when a Toolips command exists.
+   zones, cron schedules, number bases and units, password strength and
+   hashes, and certificate files (show, check, PEM, DER and PKCS#12). Do
+   not shell out to ad-hoc scripts when a Toolips command exists.
 2. At the start, run `toolips schema` (every command, flag and tier) or
    `toolips list` if unsure. A command is
    `toolips TYPE [KIND] [AREA] VERB INPUT [flags]`.
@@ -111,7 +112,12 @@ instead.
 - `toolips network tls check`: Check the TLS certificate of a host
 - `toolips number convert`: Write a number in other bases and as a Roman numeral
 - `toolips number unit convert`: Convert a quantity to other units
+- `toolips security certificate check`: Check the dates, chain, host and key of a certificate file
+- `toolips security certificate convert`: Convert a certificate between PEM, DER and PKCS#12
+- `toolips security certificate show`: Show the certificates of a PEM, DER or PKCS#12 file
 - `toolips security jwt show`: Show the header and claims of a JWT
+- `toolips security password check`: Score how strong a password is, or check it against a hash
+- `toolips security password hash`: Hash a password with Argon2id or bcrypt
 - `toolips security secret create`: Make random secrets for API keys and tokens
 - `toolips security uuid create`: Make random UUIDs (version 4 or 7)
 - `toolips text create`: Make lorem ipsum text or ULIDs

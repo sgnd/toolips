@@ -54,6 +54,7 @@ var flagDict = map[string]flagDef{
 	"rename":        {"stringArray", "rename a CSV column: OLD=NEW"},
 	"rows":          {"int", "the data rows in each file"},
 	"key":           {"string", "the CSV column that names each row, to match rows by it"},
+	"private-key":   {"string", "file holding the private key (PEM or DER) to match with the first certificate"},
 }
 
 func addTo(cmd *cobra.Command)    { cmd.Flags().String("to", "", flagDict["to"].usage) }

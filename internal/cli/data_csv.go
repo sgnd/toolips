@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -190,9 +191,9 @@ func dataCSVFormat() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Write CSV again in one layout: a field is quoted only where it must be
 (it holds the separator, a quote or a line break), a quote inside one is
-doubled, and lines end in \n (--crlf writes \r\n, also inside a quoted field). --to-delimiter writes
-another separator, such as a semicolon file to commas. Cells are kept as
-they are, spaces included.
+doubled, and lines end in \n (--crlf writes \r\n, also inside a quoted
+field). --to-delimiter writes another separator, such as a semicolon file
+to commas. Cells are kept as they are, spaces included.
 
 ` + csvStreamHelp + `
 
@@ -360,8 +361,10 @@ func dataCSVEdit() *cobra.Command {
   --rename old=new   rename a column of the header (more than once)
 
 They apply in that order: --columns, then --drop, then --rename. A column
-that is not there is USAGE (exit 2). ` + csvColumnsHelp + ` --to-delimiter and
---crlf change the separator and line ends as ` + "`data csv format`" + ` does.
+that is not there is USAGE (exit 2).
+` + csvColumnsHelp + `
+--to-delimiter and --crlf change the separator and line ends as
+` + "`data csv format`" + ` does.
 
 ` + csvStreamHelp + `
 
@@ -505,9 +508,12 @@ part-001.csv for stdin. One split makes at most 10000 files.
 The input is read twice, one row at a time: once to check it and count
 the files, then to write them, so a file of any size is split in little
 memory (stdin is held, at most 16 MiB). A bad row is CSV_INVALID (exit 2)
-and nothing is written. A file that exists stops the run with OUTPUT_EXISTS
-(exit 8) before anything is written, unless --overwrite; replacing more than
-three files needs --yes from an agent.`,
+and nothing is written. The files are written to a staging folder first and
+moved into --to-dir only when every row was written: an input that changes
+between the two passes is READ_FAILED (exit 1), and nothing is written. A
+file that exists stops the run with OUTPUT_EXISTS (exit 8) before anything
+is written, unless --overwrite; replacing more than three files needs --yes
+from an agent.`,
 		Example: `  toolips data csv split users.csv --rows 1000 --to-dir parts
   cat big.csv | toolips data csv split --rows 50000 --to-dir chunks`,
 		Args: cobra.MaximumNArgs(1),
@@ -533,6 +539,7 @@ three files needs --yes from an agent.`,
 				open = func() (io.Reader, func(), error) { return bytes.NewReader(b), func() {}, nil }
 			}
 			// The first pass checks every row and counts them.
+			before := statOf(file)
 			src, closeIn, err := open()
 			if err != nil {
 				return err
@@ -558,6 +565,7 @@ three files needs --yes from an agent.`,
 				total++
 			}
 			closeIn()
+			csvSplitBetween()
 			parts := (total + rows - 1) / rows
 			if parts > maxSplitParts {
 				return out.Usage("the split would make more than %d files: choose a larger --rows", maxSplitParts)
@@ -569,7 +577,9 @@ three files needs --yes from an agent.`,
 				}
 				return done(cmd, csvSplitOut{Rows: total, PartCount: parts, Files: []string{}, Note: note})
 			}
-			// The second pass writes them.
+			// The second pass writes them into a staging folder; they reach
+			// --to-dir only when every row of the first pass was written
+			// again and the input did not change in between.
 			src, closeIn, err = open()
 			if err != nil {
 				return err
@@ -584,21 +594,37 @@ three files needs --yes from an agent.`,
 				}
 				header = append([]string(nil), rec...)
 			}
-			for _, name := range names {
-				var copyErr error
-				err := filex.Write(name, filex.Mode, func(w io.Writer) error {
-					copyErr = csvWritePart(r, datax.CSVWriter(w, in, false), header, rows)
-					return copyErr
-				})
-				if copyErr != nil {
-					return csvError(copyErr)
-				}
-				if err != nil {
-					if e, ok := classify(err); ok {
-						return e
+			var copyErr error
+			err = filex.StageDir(dir, func(stage string) error {
+				written := 0
+				for _, name := range names {
+					err := filex.Write(filepath.Join(stage, filepath.Base(name)), filex.Mode, func(w io.Writer) error {
+						n, err := csvWritePart(r, datax.CSVWriter(w, in, false), header, rows)
+						written += n
+						copyErr = err
+						return err
+					})
+					if err != nil {
+						return err
 					}
-					return writeFailed(name, err)
 				}
+				if _, err := r.Read(); !errors.Is(err, io.EOF) || written != total || !before.same(file) {
+					copyErr = errInputChanged
+					return copyErr
+				}
+				return nil
+			})
+			switch {
+			case errors.Is(copyErr, errInputChanged):
+				return out.E(out.CodeReadFailed, "run the split again once nothing writes to the input",
+					"%s changed while it was split; nothing was written", file)
+			case copyErr != nil:
+				return csvError(copyErr)
+			case err != nil:
+				if e, ok := classify(err); ok {
+					return e
+				}
+				return writeFailed(dir, err)
 			}
 			return done(cmd, csvSplitOut{Rows: total, PartCount: parts, Files: names})
 		},
@@ -609,31 +635,72 @@ three files needs --yes from an agent.`,
 	return cmd
 }
 
-func csvWritePart(r *datax.CSVReader, w *csv.Writer, header []string, rows int) error {
+// csvWritePart writes the header and up to rows rows of r, and says how
+// many rows it wrote.
+func csvWritePart(r *datax.CSVReader, w *csv.Writer, header []string, rows int) (int, error) {
 	if header != nil {
 		if err := w.Write(header); err != nil {
-			return err
+			return 0, err
 		}
 	}
+	n := 0
 	for range rows {
 		rec, err := r.Read()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return err
+			return n, err
 		}
 		if err := w.Write(rec); err != nil {
-			return err
+			return n, err
 		}
+		n++
 	}
 	w.Flush()
-	return w.Error()
+	return n, w.Error()
+}
+
+// csvSplitBetween runs between the two passes of `data csv split`; a test
+// changes the input there.
+var csvSplitBetween = func() {}
+
+// errInputChanged is an input of `data csv split` that changed between its
+// two passes.
+var errInputChanged = errors.New("the input changed between the two passes")
+
+// fileStat is the size and the time of change of an input file; the zero
+// value stands for stdin, which is held in memory and cannot change.
+type fileStat struct {
+	ok   bool
+	size int64
+	mod  time.Time
+}
+
+func statOf(file string) fileStat {
+	if file == "" || file == "-" {
+		return fileStat{}
+	}
+	fi, err := os.Stat(file)
+	if err != nil {
+		return fileStat{}
+	}
+	return fileStat{ok: true, size: fi.Size(), mod: fi.ModTime()}
+}
+
+// same says whether file still has the size and time of change of s.
+func (s fileStat) same(file string) bool {
+	if !s.ok {
+		return true
+	}
+	now := statOf(file)
+	return now.ok && now.size == s.size && now.mod.Equal(s.mod)
 }
 
 // csvPartNames names the files of a split and refuses, before any is
 // written, a file that exists without --overwrite. With --dry-run it gives
-// the note instead.
+// the note instead. It makes no folder: the split makes --to-dir when it
+// moves the files in.
 func csvPartNames(cmd *cobra.Command, dir, input string, parts int) ([]string, string, error) {
 	base := "part"
 	if input != "" && input != "-" {
@@ -656,9 +723,6 @@ func csvPartNames(cmd *cobra.Command, dir, input string, parts int) ([]string, s
 	}
 	if g.dryRun {
 		return nil, fmt.Sprintf("would write %d files in %s", parts, dir), nil
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, "", writeFailed(dir, err)
 	}
 	return names, "", nil
 }

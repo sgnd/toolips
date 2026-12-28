@@ -25,6 +25,11 @@ These commands are experimental in their first minor release (see the README sec
 - `time show`, `time convert` and `time compare`: times in any zone of the built-in IANA database, Unix times, calendar and elapsed differences; `time cron show`: a cron schedule in words and its next runs.
 - `number convert` (bases 2 to 36 and Roman numerals) and `number unit convert` (eleven kinds of units).
 - `data csv format`, `check`, `edit`, `split`, `compare` and `create`, with the standard library's `encoding/csv`. `format`, `check`, `edit` and `split` read one row at a time: `check` lists every bad row with its row, line and column; `split` writes files of `--rows` N rows, each with the header, and refuses to replace a file before it writes any. A row may be at most 1 MiB.
+- `security password check`: a strength score of 0 to 4 worked out on this machine (length, kinds of characters, repeats and sequences, and a built-in list of the 1000 most common passwords from SecLists, MIT licence); the method is in the help. With `--hash-file` it checks the password against a bcrypt or Argon2id hash. No breach service is asked.
+- `security password hash`: Argon2id (the default) or bcrypt (`--cost`). A password comes from `--password-file` or stdin only and is never printed.
+- `security certificate show`, `check` and `convert`: PEM, DER and PKCS#12 certificate files, read locally. `check` lists the dates, chain, host and key checks; `convert` writes PKCS#12 with AES-256-CBC and a key only to a file of mode 0600. P7B is not supported.
+- Five error codes: `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH` and `PASSWORD_HASH_INVALID` (exit 2); `PASSWORD_WRONG` (exit 4), a password that does not match its hash or does not open a PKCS#12 file.
+- `software.sslmate.com/src/go-pkcs12` v0.8.0 (BSD-3-Clause) for PKCS#12, in the third-party notices with the SecLists list.
 - `data json query --timeout` and `data xml query --timeout`: stop a query that runs longer; no limit unless given.
 - Two error codes: `SUBTITLE_INVALID` (exit 2), a subtitle file that is not valid SubRip or WebVTT, with the line; `QUERY_TIMEOUT` (exit 7), a query that ran past its `--timeout`.
 
@@ -36,6 +41,8 @@ These commands are experimental in their first minor release (see the README sec
 
 - `time convert` says when a local time falls in a change of the clock, in a `note:` line and in `data.note`: a time the clock skips is read with the offset before the change (02:30 becomes 03:30 on the day New York skips an hour), a time it shows twice is the earlier one. `time show` and `time compare` read such times the same way. The help says so.
 - `time cron show`: an hour out of range says "is not an hour" (it said "is not a hour").
+- `data csv split` writes its files to a staging folder and moves them into `--to-dir` only when every row was written: an input that changes between its two passes stops the run with `READ_FAILED`, and no file is written.
+- Help lines are at most 80 columns, also in `data csv format`, `data csv edit` and the text commands; a test keeps them so.
 
 ## v1.2.0 - 2026-12-27
 
