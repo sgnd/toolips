@@ -1,11 +1,15 @@
 package pdfx
 
 import (
+	"bytes"
+	"compress/zlib"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -656,5 +660,121 @@ func FuzzExtractAttachments(f *testing.F) {
 				t.Fatalf("%s was written beside the folder", e.Name())
 			}
 		}
+	})
+}
+
+// attachmentPDF is a PDF of one page with one attachment, big.bin: size
+// zero bytes packed with Flate, so a small file holds a large one.
+func attachmentPDF(t testing.TB, size int) string {
+	t.Helper()
+	var z bytes.Buffer
+	w, _ := zlib.NewWriterLevel(&z, zlib.BestCompression)
+	_, _ = w.Write(make([]byte, size))
+	_ = w.Close()
+	return writePDF(t, "big.pdf", pdftest.Assemble([]string{
+		"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(big.bin) 4 0 R] >> >> >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+		"<< /Type /Filespec /F (big.bin) /UF (big.bin) /EF << /F 5 0 R >> >>",
+		fmt.Sprintf("<< /Type /EmbeddedFile /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream", z.Len(), z.Bytes()),
+	}, ""))
+}
+
+// allocated is the memory fn takes from the heap, in all: a file read a
+// piece at a time takes little, one held whole takes at least its size.
+func allocated(fn func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	fn()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
+}
+
+// A large attachment is written, and one over the limit refused, without
+// holding it in memory: under 8 MiB of the heap for a 48 MiB file and a
+// 96 MiB one. Holding either whole would take 48 MiB or more.
+func TestExtractAttachmentMemory(t *testing.T) {
+	old := Limits
+	defer func() { Limits = old }()
+	Limits.DecodeBytes = 64 << 20
+	ctx := context.Background()
+	const most = 8 << 20
+
+	in := attachmentPDF(t, 48<<20)
+	dir := filepath.Join(t.TempDir(), "out")
+	var err error
+	if n := allocated(func() { _, err = ExtractAttachments(ctx, in, dir, nil) }); err != nil || n > most {
+		t.Fatalf("48 MiB file: %d bytes of the heap, %v; want under %d and no error", n, err, most)
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "big.bin")); err != nil || fi.Size() != 48<<20 {
+		t.Fatalf("big.bin: %v %v, want 48 MiB", fi, err)
+	}
+	if n := allocated(func() { _, err = Attachments(ctx, in) }); err != nil || n > most {
+		t.Errorf("list: %d bytes of the heap, %v", n, err)
+	}
+
+	bomb := attachmentPDF(t, 96<<20)
+	refused := filepath.Join(t.TempDir(), "out")
+	if n := allocated(func() { _, err = ExtractAttachments(ctx, bomb, refused, nil) }); !IsTooLarge(err) || n > most {
+		t.Errorf("96 MiB file over a 64 MiB limit: %d bytes of the heap, %v; want too large under %d", n, err, most)
+	}
+	if _, err := os.Stat(refused); err == nil {
+		t.Error("a refused extract made the folder")
+	}
+}
+
+// signatureSeeds are the starts of the PKCS#7 data a signature holds: a
+// SignedData sequence, one cut short, one with a length longer than the
+// data, and nothing.
+var signatureSeeds = [][]byte{
+	{0x30, 0x80, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02, 0xa0, 0x80, 0x30, 0x80, 0x02, 0x01, 0x01, 0x00, 0x00},
+	{0x30, 0x0b, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02},
+	{0x30, 0x84, 0x7f, 0xff, 0xff, 0xff, 0x06, 0x09},
+	{},
+}
+
+// brokenSignaturePDF is a PDF of one page whose form holds one signature,
+// with the given PKCS#7 data, byte range and sub-filter.
+func brokenSignaturePDF(contents []byte, byteRange [4]uint32, subFilter string) []byte {
+	return pdftest.Assemble([]string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /SigFlags 3 >> >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R] >>",
+		"<< /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /V 5 0 R /P 3 0 R >>",
+		fmt.Sprintf("<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /%s /ByteRange [%d %d %d %d] /Contents <%x> /M (D:20260101000000Z) >>",
+			subFilter, byteRange[0], byteRange[1], byteRange[2], byteRange[3], contents),
+	}, "")
+}
+
+// Broken signatures: check returns within the time limit, without a panic
+// reaching the caller, and never calls such a signature valid.
+func FuzzCheckSignature(f *testing.F) {
+	for _, s := range signatureSeeds {
+		for _, sub := range []string{"adbe.pkcs7.detached", "adbe.pkcs7.sha1", "ETSI.CAdES.detached", "adbe.x509.rsa_sha1"} {
+			f.Add(s, uint32(0), uint32(100), uint32(200), uint32(100), sub)
+		}
+	}
+	f.Add([]byte{0x30}, uint32(0), uint32(0), uint32(0), uint32(0), "adbe.pkcs7.detached")
+	f.Add([]byte{0x30}, uint32(1<<31), uint32(1<<31), uint32(1<<32-1), uint32(1<<32-1), "adbe.pkcs7.detached")
+	f.Fuzz(func(t *testing.T, contents []byte, a, b, c, d uint32, subFilter string) {
+		if len(contents) > 1<<16 || strings.ContainsAny(subFilter, " /<>[]()%\r\n\t\x00") || subFilter == "" {
+			t.Skip()
+		}
+		p := filepath.Join(t.TempDir(), "f.pdf")
+		if err := os.WriteFile(p, brokenSignaturePDF(contents, [4]uint32{a, b, c, d}, subFilter), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		withinTime(t, func() {
+			res, err := CheckFile(context.Background(), p, false)
+			if err != nil {
+				return
+			}
+			for _, s := range res.Signatures {
+				if s.Status == "valid" {
+					t.Fatalf("a broken signature reads as valid: %+v", s)
+				}
+			}
+		})
 	})
 }

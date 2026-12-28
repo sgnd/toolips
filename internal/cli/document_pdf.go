@@ -23,6 +23,7 @@ import (
 
 func pdfMerge() *cobra.Command {
 	cmd := &cobra.Command{
+		Long: "Write one PDF with the pages of every input, in the order given.\n\n" + signedHelp,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -35,13 +36,17 @@ func pdfMerge() *cobra.Command {
 			if err := refuseOverwrite(cmd, outPath); err != nil {
 				return err
 			}
+			signed, err := stopIfSigned(cmd, "merging it", args...)
+			if err != nil {
+				return err
+			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, "would merge "+strconv.Itoa(len(args))+" files"))
+				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would merge "+strconv.Itoa(len(args))+" files", signedNote(signed))))
 			}
 			if err := pdfx.Merge(context.Background(), args, outPath); err != nil {
 				return pdfErr("check the input PDFs", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, ""))
+			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
 		},
 	}
 	addWriteFlags(cmd)
@@ -51,6 +56,7 @@ func pdfMerge() *cobra.Command {
 func pdfSplit() *cobra.Command {
 	var span int
 	cmd := &cobra.Command{
+		Long: "Write a PDF of every --span pages of the input into a folder.\n\n" + signedHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if span < 1 {
@@ -66,14 +72,18 @@ func pdfSplit() *cobra.Command {
 			if err := refuseFilledDir(cmd, outDir); err != nil {
 				return err
 			}
+			signed, err := stopIfSigned(cmd, "splitting it", args[0])
+			if err != nil {
+				return err
+			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outDir}, "would split into "+outDir))
+				return done(cmd, newFilesOut([]string{outDir}, joinNotes("would split into "+outDir, signedNote(signed))))
 			}
 			if err := pdfx.Split(context.Background(), args[0], outDir, span); err != nil {
 				return pdfErr("check the input PDF", err, args...)
 			}
 			files, _ := pdfx.ListDirFiles(outDir)
-			return done(cmd, newFilesOut(files, ""))
+			return done(cmd, newFilesOut(files, signedNote(signed)))
 		},
 	}
 	cmd.Flags().IntVar(&span, "span", 1, "pages per output file")
@@ -83,6 +93,7 @@ func pdfSplit() *cobra.Command {
 
 func pdfCompress() *cobra.Command {
 	cmd := &cobra.Command{
+		Long: "Write a smaller copy of a PDF.\n\n" + signedHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -95,13 +106,17 @@ func pdfCompress() *cobra.Command {
 			if err := refuseOverwrite(cmd, outPath); err != nil {
 				return err
 			}
+			signed, err := stopIfSigned(cmd, "compressing it", args[0])
+			if err != nil {
+				return err
+			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, ""))
+				return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
 			}
 			if err := pdfx.Compress(context.Background(), args[0], outPath); err != nil {
 				return pdfErr("check the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, ""))
+			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
 		},
 	}
 	addWriteFlags(cmd)
@@ -112,6 +127,7 @@ func pdfRotate() *cobra.Command {
 	var degrees int
 	var pages string
 	cmd := &cobra.Command{
+		Long: "Write a copy of a PDF with its pages turned by --degrees.\n\n" + signedHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -124,13 +140,17 @@ func pdfRotate() *cobra.Command {
 			if err := refuseOverwrite(cmd, outPath); err != nil {
 				return err
 			}
+			signed, err := stopIfSigned(cmd, "rotating its pages", args[0])
+			if err != nil {
+				return err
+			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, ""))
+				return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
 			}
 			if err := pdfx.Rotate(context.Background(), args[0], outPath, degrees, pageSel(pages)); err != nil {
 				return pdfErr("check the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, ""))
+			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
 		},
 	}
 	addDegrees(cmd, &degrees)
@@ -291,22 +311,28 @@ func (r infoOut) Text() string {
 }
 
 func pdfEncrypt() *cobra.Command {
-	return pdfPasswordCmd(".protected", pdfx.Protect)
+	return pdfPasswordCmd(".protected", "locking it", pdfx.Protect)
 }
 
 func pdfDecrypt() *cobra.Command {
-	return pdfPasswordCmd(".unlocked", pdfx.Unlock)
+	return pdfPasswordCmd(".unlocked", "", pdfx.Unlock)
 }
 
 // pdfPasswordCmd builds encrypt and decrypt. The password comes from a file
 // or stdin, never a flag value, so it does not show in the process list or
-// shell history.
-func pdfPasswordCmd(suffix string, fn func(context.Context, string, string, string) error) *cobra.Command {
+// shell history. doing names the change for the rule of a signed input;
+// decrypt has none, as it cannot see the signatures of a PDF whose password
+// hides them before it opens it.
+func pdfPasswordCmd(suffix, doing string, fn func(context.Context, string, string, string) error) *cobra.Command {
 	var pwFile string
-	cmd := &cobra.Command{
-		Long: `The password is read from --password-file (the first line), or from stdin
+	long := `The password is read from --password-file (the first line), or from stdin
 with --password-file -. It is never taken as a flag value, so it does not
-appear in the process list or shell history.`,
+appear in the process list or shell history.`
+	if doing != "" {
+		long += "\n\n" + signedHelp
+	}
+	cmd := &cobra.Command{
+		Long: long,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -322,8 +348,15 @@ appear in the process list or shell history.`,
 			if err := refuseOverwrite(cmd, outPath); err != nil {
 				return err
 			}
+			signed := false
+			if doing != "" {
+				var err error
+				if signed, err = stopIfSigned(cmd, doing, args[0]); err != nil {
+					return err
+				}
+			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, "would write "+outPath))
+				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
 			}
 			pw, err := readSecretLine(cmd, pwFile, "password", "check --password-file", 4096)
 			if err != nil {
@@ -335,7 +368,7 @@ appear in the process list or shell history.`,
 				}
 				return pdfErr("check the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, ""))
+			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
 		},
 	}
 	cmd.Flags().StringVar(&pwFile, "password-file", "", flagDict["password-file"].usage)
@@ -344,21 +377,21 @@ appear in the process list or shell history.`,
 }
 
 func pdfPageExtract() *cobra.Command {
-	return pdfPageCmd(".extracted", fmt.Sprintf(`Write a new PDF with only the pages in --pages, in the order given: "3,1-2"
+	return pdfPageCmd(".extracted", "taking pages out of it", fmt.Sprintf(`Write a new PDF with only the pages in --pages, in the order given: "3,1-2"
 puts page 3 first. Pages use the pdfcpu syntax: "1-3,5", "even", "odd",
 "l" for the last page. Reads PDFs of up to %d pages.`, pdfx.Limits.Pages), pdfx.KeepPages)
 }
 
 func pdfPageDelete() *cobra.Command {
-	return pdfPageCmd(".deleted", fmt.Sprintf(`Write a new PDF with every page except the ones in --pages. Pages use the
+	return pdfPageCmd(".deleted", "deleting its pages", fmt.Sprintf(`Write a new PDF with every page except the ones in --pages. Pages use the
 pdfcpu syntax: "1-3,5", "even", "odd", "l" for the last page. Reads PDFs of up
 to %d pages.`, pdfx.Limits.Pages), pdfx.RemovePages)
 }
 
-func pdfPageCmd(suffix, long string, fn func(context.Context, string, string, string) error) *cobra.Command {
+func pdfPageCmd(suffix, doing, long string, fn func(context.Context, string, string, string) error) *cobra.Command {
 	var pages string
 	cmd := &cobra.Command{
-		Long: long,
+		Long: long + "\n\n" + signedHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -374,13 +407,17 @@ func pdfPageCmd(suffix, long string, fn func(context.Context, string, string, st
 			if err := refuseOverwrite(cmd, outPath); err != nil {
 				return err
 			}
+			signed, err := stopIfSigned(cmd, doing, args[0])
+			if err != nil {
+				return err
+			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, "would write "+outPath))
+				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
 			}
 			if err := fn(context.Background(), args[0], outPath, pages); err != nil {
 				return pageErr(err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, ""))
+			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
 		},
 	}
 	addPages(cmd, &pages, "required")
@@ -408,7 +445,9 @@ flags below: --watermark, --number, then --nup or --booklet. --nup and
 
 In --number-text, %p is the page number and %P the page count: "%p of %P"
 prints "3 of 10". --number-position is bl, bc, br (bottom) or tl, tc, tr (top).
---nup N puts N pages on each sheet; --booklet N arranges pages for folding.`,
+--nup N puts N pages on each sheet; --booklet N arranges pages for folding.
+
+` + signedHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -425,13 +464,17 @@ prints "3 of 10". --number-position is bl, bc, br (bottom) or tl, tc, tr (top).
 			if err := refuseOverwrite(cmd, outPath); err != nil {
 				return err
 			}
+			signed, err := stopIfSigned(cmd, "changing its pages", args[0])
+			if err != nil {
+				return err
+			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, "would write "+outPath))
+				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
 			}
 			if err := runPDFSteps(args[0], outPath, steps); err != nil {
 				return pdfErr("check the flags and the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, ""))
+			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
 		},
 	}
 	cmd.Flags().SortFlags = false
