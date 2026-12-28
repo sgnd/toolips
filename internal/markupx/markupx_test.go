@@ -3,12 +3,15 @@ package markupx
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/sgnd/toolips/internal/webx"
 )
@@ -180,7 +183,7 @@ func TestFormatHTMLKeepsPre(t *testing.T) {
 }
 
 func TestReadMessage(t *testing.T) {
-	m, err := ReadMessage(read(t, "message.eml"))
+	m, err := ReadMessage(read(t, "message.eml"), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +207,7 @@ func TestReadMessage(t *testing.T) {
 
 func TestReadMessageHTMLOnly(t *testing.T) {
 	msg := "From: a@example.com\r\nContent-Type: text/html; charset=iso-8859-1\r\n\r\n<p>Caf\xe9 <a href=\"javascript:x\">here</a></p>\r\n"
-	m, err := ReadMessage([]byte(msg))
+	m, err := ReadMessage([]byte(msg), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +227,7 @@ func TestReadMessageErrors(t *testing.T) {
 		"nested":    nest,
 		"many":      many,
 	} {
-		if _, err := ReadMessage([]byte(in)); !errors.Is(err, ErrMessage) {
+		if _, err := ReadMessage([]byte(in), false); !errors.Is(err, ErrMessage) {
 			t.Errorf("%s: %v, want ErrMessage", name, err)
 		}
 	}
@@ -377,5 +380,83 @@ func TestMarkdownToHTMLDropsUnsafeSchemes(t *testing.T) {
 	// through as a picture, which runs no code.
 	if b, _ := MarkdownToHTML([]byte("![a](data:image/png;base64,AA==)"), false, ""); !strings.Contains(string(b), `src="data:image/png`) {
 		t.Errorf("data:image picture dropped: %s", b)
+	}
+}
+
+// A spine that names one document many times reads and lists it once, and
+// its text is in the book once.
+func TestReadEPUBReadsEachSpineItemOnce(t *testing.T) {
+	spine := `<spine><itemref idref="c1"/><itemref idref="c1"/><itemref idref="c2"/><itemref idref="c1"/></spine>`
+	repeated := strings.Replace(opf, opf[strings.Index(opf, "<spine>"):strings.Index(opf, "</spine>")+len("</spine>")], spine, 1)
+	raw := epub(t, "META-INF/container.xml", container, "OEBPS/content.opf", repeated,
+		"OEBPS/text/one.xhtml", `<html><body><h1>One</h1><p>First chapter text.</p></body></html>`,
+		"OEBPS/text/two b.xhtml", `<html><body><h2>Two</h2><p>Second.</p></body></html>`)
+	b, err := ReadEPUB(bytes.NewReader(raw), int64(len(raw)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Chapters) != 2 || b.Chapters[0].Heading != "One" || b.Chapters[1].Heading != "Two" {
+		t.Errorf("chapters: %+v", b.Chapters)
+	}
+	if n := strings.Count(b.Text, "First chapter text."); n != 1 {
+		t.Errorf("the chapter text is in the book %d times:\n%s", n, b.Text)
+	}
+}
+
+// A long description is cut on a character boundary, never inside one.
+func TestReadEPUBCutsTheDescriptionOnACharacter(t *testing.T) {
+	desc := strings.Repeat("a", maxDescription-1) + "é and more"
+	withDesc := strings.Replace(opf, "</metadata>", "<dc:description>"+desc+"</dc:description></metadata>", 1)
+	raw := epub(t, "META-INF/container.xml", container, "OEBPS/content.opf", withDesc)
+	b, err := ReadEPUB(bytes.NewReader(raw), int64(len(raw)), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !utf8.ValidString(b.Description) || b.Description != strings.Repeat("a", maxDescription-1)+"..." {
+		t.Errorf("description cut to %q (valid UTF-8: %v)", b.Description[len(b.Description)-8:], utf8.ValidString(b.Description))
+	}
+	if got := cutText("héllo", 2); got != "h..." {
+		t.Errorf("cutText = %q", got)
+	}
+}
+
+// Reading a message for its text keeps no attachment in memory: the parts
+// are read as streams, and an attachment is only counted.
+func TestReadMessageStreamsTheAttachments(t *testing.T) {
+	const size = 8 << 20
+	blob := bytes.Repeat([]byte{0xa5}, size)
+	enc := base64.StdEncoding.EncodeToString(blob)
+	var b strings.Builder
+	b.WriteString("From: a@example.com\r\nTo: b@example.com\r\nSubject: big\r\nMIME-Version: 1.0\r\n" +
+		"Content-Type: multipart/mixed; boundary=XX\r\n\r\n--XX\r\nContent-Type: text/plain\r\n\r\nhello\r\n" +
+		"--XX\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=big.bin\r\n" +
+		"Content-Transfer-Encoding: base64\r\n\r\n")
+	for i := 0; i < len(enc); i += 76 {
+		b.WriteString(enc[i:min(i+76, len(enc))] + "\r\n")
+	}
+	b.WriteString("--XX--\r\n")
+	raw := []byte(b.String())
+
+	allocated := func(withData bool) (uint64, *Message) {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		m, err := ReadMessage(raw, withData)
+		runtime.ReadMemStats(&after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return after.TotalAlloc - before.TotalAlloc, m
+	}
+	streamed, m := allocated(false)
+	if len(m.Attachments) != 1 || m.Attachments[0].Size != size || m.Attachments[0].Data() != nil || strings.TrimSpace(m.Text) != "hello" {
+		t.Fatalf("message without data: %+v", m.Attachments)
+	}
+	kept, m := allocated(true)
+	if len(m.Attachments[0].Data()) != size {
+		t.Fatalf("message with data keeps %d bytes", len(m.Attachments[0].Data()))
+	}
+	if streamed > size/4 || kept < size {
+		t.Errorf("allocated %d bytes without data and %d with; want under %d without", streamed, kept, size/4)
 	}
 }

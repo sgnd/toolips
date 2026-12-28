@@ -43,8 +43,9 @@ func TestMarkdownConvertFragmentFromStdin(t *testing.T) {
 	}
 }
 
-// A target only an engine writes is ENGINE_MISSING (exit 3), with the hint
-// that names `toolips engine install`, before any input is read.
+// A target only an engine writes is ENGINE_MISSING (exit 3), before any
+// input is read. Its hint says engines come in a later release and names
+// the command's help, not an engine command the binary does not have.
 func TestDocumentConvertNeedsEngine(t *testing.T) {
 	for _, args := range [][]string{
 		{"document", "markdown", "convert", markupFixtures + "doc.md", "--to", "out.pdf"},
@@ -54,7 +55,8 @@ func TestDocumentConvertNeedsEngine(t *testing.T) {
 	} {
 		code, env := runFailure(t, append(args, "-o", "json"))
 		e := errOf(env)
-		if code != 3 || e["code"] != "ENGINE_MISSING" || !strings.Contains(e["hint"].(string), "toolips engine install") {
+		if code != 3 || e["code"] != "ENGINE_MISSING" || !strings.Contains(e["hint"].(string), "later release") ||
+			strings.Contains(e["hint"].(string), "engine install") || !strings.Contains(e["hint"].(string), "`toolips document "+args[1]+" convert --help`") {
 			t.Errorf("%v: exit %d, error %v", args, code, e)
 		}
 	}

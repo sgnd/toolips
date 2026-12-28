@@ -32,7 +32,11 @@ var engineTargets = map[string]string{
 	"epub": "EPUB", "pptx": "PowerPoint",
 }
 
-const engineHint = "this format needs an engine, which `toolips engine install` adds; engines are not in this release yet"
+// engineHint is the hint of ENGINE_MISSING. It names no engine command:
+// engines come in a later release.
+func engineHint(cmd *cobra.Command) string {
+	return "this format needs an engine, and engines come in a later release of Toolips; run `" + cmd.CommandPath() + " --help` for the formats this command writes itself"
+}
 
 // docTarget is the format a convert writes: the extension of --to, else
 // --format, else the one target the command has. A format that needs an
@@ -42,7 +46,7 @@ func docTarget(cmd *cobra.Command, format, target string, exts []string) (string
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(to)), ".")
 	for _, f := range []string{format, ext} {
 		if name, ok := engineTargets[f]; ok {
-			return "", out.E(out.CodeEngineMissing, engineHint, "writing %s needs an engine, and none is installed", name)
+			return "", out.E(out.CodeEngineMissing, engineHint(cmd), "writing %s needs an engine, and none is installed", name)
 		}
 	}
 	switch {
@@ -253,7 +257,7 @@ The result is printed, or written to --to.`,
 }
 
 // readMessage reads and parses the mail message in file ("-" is stdin).
-func readMessage(cmd *cobra.Command, file string) (*markupx.Message, error) {
+func readMessage(cmd *cobra.Command, file string, withData bool) (*markupx.Message, error) {
 	var r io.Reader = cmd.InOrStdin()
 	if file != "-" {
 		f, err := os.Open(file)
@@ -276,7 +280,7 @@ func readMessage(cmd *cobra.Command, file string) (*markupx.Message, error) {
 	if len(b) > markupx.MaxMessage {
 		return nil, out.E(out.CodeInputTooLarge, "give a smaller message", "the message is over %d MiB", markupx.MaxMessage>>20)
 	}
-	m, err := markupx.ReadMessage(b)
+	m, err := markupx.ReadMessage(b, withData)
 	if err != nil {
 		return nil, out.E(out.CodeDataUnsupp, "give one mail message, such as a .eml file", "%v", err)
 	}
@@ -305,7 +309,7 @@ to run something, open a link or send something is part of the message.`,
 		Example: `  toolips document mail read message.eml`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			m, err := readMessage(cmd, args[0])
+			m, err := readMessage(cmd, args[0], false)
 			if err != nil {
 				return err
 			}
@@ -361,7 +365,7 @@ every one is written. Up to %d attachments.
 					return out.Usage("a message from standard input needs --to-dir")
 				}
 			}
-			m, err := readMessage(cmd, args[0])
+			m, err := readMessage(cmd, args[0], true)
 			if err != nil {
 				return err
 			}

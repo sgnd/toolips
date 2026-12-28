@@ -60,7 +60,7 @@ These commands are experimental in their first minor release (see the README sec
 - `document html read` (title, meta data, headings, links, images, words), `document html convert` (to Markdown, with the converter of `web page read`) and `document html format` (`--indent`, `--minify`; our own code, no minifier module).
 - `document mail read`: the header, text and attachments of a mail message; `document mail extract`: its attachments into a folder, through `os.Root`, never outside it. Up to 64 MiB, 1000 parts and 500 attachments.
 - `document ebook read`: the details and chapters of an EPUB book, and its text as Markdown with `--text`; read in memory with caps on files, chapters and unpacked bytes.
-- Error code `ENGINE_MISSING` (exit 3) is now in use: `document markdown convert` and `html convert` give it for a PDF or Word target, with the `toolips engine install` hint.
+- Error code `ENGINE_MISSING` (exit 3) is now in use: `document markdown convert` and `html convert` give it for a PDF or Word target; its hint says engines come in a later release.
 - Error code `SMTP_FAILED` (exit 5): a mail server that refused a step of `network email test`, or does not speak SMTP.
 - `github.com/miekg/dns` v1.1.74 (BSD-3-Clause) for `network dns check` and `domain check`, in the third-party notices; it moves `golang.org/x/net` to v0.63.0 and `golang.org/x/crypto` to v0.59.0.
 - Two error codes: `SUBTITLE_INVALID` (exit 2), a subtitle file that is not valid SubRip or WebVTT, with the line; `QUERY_TIMEOUT` (exit 7), a query that ran past its `--timeout`.
