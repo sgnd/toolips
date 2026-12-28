@@ -99,7 +99,7 @@ numbers were measured on 2026-12-22.
 
 The size budgets were first set on 2026-12-22, about 20% over the v1.0.0
 binaries. They were raised once, on 2026-12-28, for the 2026 command batch
-(about 120 new commands planned), to about 20% over the binaries of the
+(about 120 new commands on the way), to about 20% over the binaries of the
 security password and certificate commands. From v1.2.0 to then the binaries
 grew by 2.8 to 3.0 MiB, most of it from the data json, yaml, xml and toml
 commands (1.7 MiB) and the built-in time zone database (0.4 MiB).
