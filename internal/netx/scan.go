@@ -15,11 +15,12 @@ import (
 
 // Limits of the sweep and the port list: the most addresses one sweep
 // asks, the most ports one list asks, and how many connections are open
-// at once.
+// at once: parallel on a local network, ParallelRemote to any other host.
 const (
-	MaxSweepAddrs = 1024
-	MaxPorts      = 1024
-	parallel      = 64
+	MaxSweepAddrs  = 1024
+	MaxPorts       = 1024
+	parallel       = 64
+	ParallelRemote = 16
 )
 
 // SweepPorts are the TCP ports a sweep knocks on: an answer of any kind,
@@ -135,7 +136,7 @@ func Sweep(ctx context.Context, p netip.Prefix, timeout time.Duration) []Device 
 		addrs = addrs[1 : len(addrs)-1]
 	}
 	found := make([]*Device, len(addrs))
-	each(ctx, len(addrs), func(i int) {
+	each(ctx, len(addrs), parallel, func(i int) {
 		var open []int
 		seen := false
 		for _, port := range SweepPorts {
@@ -171,10 +172,10 @@ func knock(ctx context.Context, addr string, timeout time.Duration) (up, open bo
 	return refused(err), false
 }
 
-// each runs fn for 0..n-1, at most parallel at once, and waits for all.
+// each runs fn for 0..n-1, at most limit at once, and waits for all.
 // A cancelled ctx stops starting new ones.
-func each(ctx context.Context, n int, fn func(i int)) {
-	sem := make(chan struct{}, parallel)
+func each(ctx context.Context, n, limit int, fn func(i int)) {
+	sem := make(chan struct{}, limit)
 	var wg sync.WaitGroup
 	for i := range n {
 		if ctx.Err() != nil {
@@ -278,10 +279,10 @@ type PortList struct {
 }
 
 // ListPorts connects to each of ports on addr (an IP address), at most
-// parallel at once.
+// portParallel(addr) at once.
 func ListPorts(ctx context.Context, host string, addr netip.Addr, ports []int, timeout time.Duration) PortList {
 	res := make([]int, len(ports)) // 0 silent, 1 closed, 2 open
-	each(ctx, len(ports), func(i int) {
+	each(ctx, len(ports), portParallel(addr), func(i int) {
 		up, open := knock(ctx, netip.AddrPortFrom(addr, uint16(ports[i])).String(), timeout)
 		switch {
 		case open:
@@ -303,6 +304,21 @@ func ListPorts(ctx context.Context, host string, addr netip.Addr, ports []int, t
 	}
 	slices.SortFunc(l.Open, func(a, b Port) int { return a.Port - b.Port })
 	return l
+}
+
+// portParallel is how many connections port list keeps open at once to
+// addr: parallel on a local range, ParallelRemote to any other host.
+func portParallel(addr netip.Addr) int {
+	addr = addr.Unmap()
+	if addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast() {
+		return parallel
+	}
+	for _, r := range localRanges {
+		if r.Contains(addr) {
+			return parallel
+		}
+	}
+	return ParallelRemote
 }
 
 // IsThisComputer says whether addr is one of this computer's own: a
