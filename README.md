@@ -311,35 +311,32 @@ release may change: the text output for people, help text, and the words of
 `error.message` and `error.hint`. A script reads `-o json` and branches on
 `error.code` or the exit code, not on text.
 
-A command added after v1.0.0 is experimental in its first minor release:
-this section, the changelog and its own help say so, and that command may
-still change in the next minor release. Then it joins this promise, and is
-stable: until
-v2.0.0 it keeps its name, each of its flags keeps its name and meaning, and
-each field of its `-o json` answer keeps its name and type. No command is
-experimental in v1.0.0. Experimental in v1.1.1: `text
-encode`, `decode` and `hash`, `security secret create` and `uuid create`,
-`file hash --key-file`, and the `data` commands (`data json format`,
-`check` and `convert`, `data yaml convert`, `data csv convert`); they are
-stable from v1.3.0 on.
-Experimental in v1.3.0: `data json show`, `query`, `compare` and
-`create`, `data yaml format`, `check` and `compare`, `data xml format`,
-`check`, `convert` and `query`, `data toml format`, `check` and
-`convert`, `text edit`, `query`, `split` and `create`, `video subtitle
-convert` and `edit`, `time show`, `convert`, `compare` and `cron show`,
-`number convert` and `unit convert`, `data csv format`, `check`, `edit`,
-`split`, `compare` and `create`, `security password check` and `hash`, and
-`security certificate show`, `check` and `convert`, and `document pdf
-check`, `resize`, `crop`, `strip`, `image list`, `bookmark list` and
-`edit`, `attachment list` and `extract`, `form show` and `edit`, and
+A command added after v1.0.0 is experimental in its first minor release: this
+section, the changelog and its own help say so, and that command may still
+change in the next minor release. Then it joins this promise, and is stable:
+until v2.0.0 it keeps its name, each of its flags keeps its name and meaning,
+and each field of its `-o json` answer keeps its name and type. No command is
+experimental in v1.0.0. Experimental in v1.1.1: `text encode`, `decode` and
+`hash`, `security secret create` and `uuid create`, `file hash --key-file`,
+and the `data` commands (`data json format`, `check` and `convert`, `data yaml
+convert`, `data csv convert`); they are stable from v1.3.0 on. Experimental in
+v1.3.0: `data json show`, `query`, `compare` and `create`, `data yaml format`,
+`check` and `compare`, `data xml format`, `check`, `convert` and `query`,
+`data toml format`, `check` and `convert`, `text edit`, `query`, `split` and
+`create`, `video subtitle convert` and `edit`, `time show`, `convert`,
+`compare` and `cron show`, `number convert` and `unit convert`, `data csv
+format`, `check`, `edit`, `split`, `compare` and `create`, `security password
+check` and `hash`, and `security certificate show`, `check` and `convert`, and
+`document pdf check`, `resize`, `crop`, `strip`, `image list`, `bookmark list`
+and `edit`, `attachment list` and `extract`, `form show` and `edit`, and
 `network dns check`, `domain check`, `ip list`, `port list`, `route show`,
-`email read` and `email test`, and `web page read`, `extract` and `check`
-and `web site list`, and `image compare`, `qr read`, `barcode create`,
-`icon create`, `chart create`, `color convert` and `color extract`, and
-`document markdown convert` and `format`, `document html read`, `convert`
-and `format`, `document mail read` and `extract`, and `document ebook
-read`, and `snippet create`, `edit`, `exec`, `list`, `show`, `rename` and
-`remove`, and `config get`, `set` and `show`.
+`email read` and `email test`, and `web page read`, `extract` and `check` and
+`web site list`, and `image compare`, `qr read`, `barcode create`, `icon
+create`, `chart create`, `color convert` and `color extract`, and `document
+markdown convert` and `format`, `document html read`, `convert` and `format`,
+`document mail read` and `extract`, and `document ebook read`, and `snippet
+create`, `edit`, `exec`, `list`, `show`, `rename` and `remove`, and `config
+get`, `set` and `show`.
 
 ## Size and memory
 
