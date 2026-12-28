@@ -25,10 +25,9 @@ size_budget() {
     return
   fi
   case $1 in
-    darwin_amd64 | linux_amd64) echo 24 ;;
-    windows_amd64) echo 25 ;;
-    darwin_arm64) echo 23 ;;
-    linux_arm64 | windows_arm64) echo 22 ;;
+    darwin_amd64 | windows_amd64) echo 30 ;;
+    linux_amd64) echo 29 ;;
+    darwin_arm64 | linux_arm64 | windows_arm64) echo 27 ;;
     *) echo "" ;;
   esac
 }

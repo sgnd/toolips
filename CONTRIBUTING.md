@@ -83,12 +83,12 @@ and Go versions. The headroom column is the budget over the measured value.
 
 | What | Measured | Budget | Headroom |
 |---|---|---|---|
-| Binary, darwin/amd64 | 19.9 MiB | 24 MiB | 20% |
-| Binary, linux/amd64 | 19.5 MiB | 24 MiB | 23% |
-| Binary, windows/amd64 | 20.0 MiB | 25 MiB | 25% |
-| Binary, darwin/arm64 | 18.4 MiB | 23 MiB | 25% |
-| Binary, linux/arm64 | 17.9 MiB | 22 MiB | 23% |
-| Binary, windows/arm64 | 18.1 MiB | 22 MiB | 21% |
+| Binary, darwin/amd64 | 24.3 MiB | 30 MiB | 23% |
+| Binary, linux/amd64 | 23.8 MiB | 29 MiB | 22% |
+| Binary, windows/amd64 | 24.3 MiB | 30 MiB | 23% |
+| Binary, darwin/arm64 | 22.4 MiB | 27 MiB | 20% |
+| Binary, linux/arm64 | 21.8 MiB | 27 MiB | 24% |
+| Binary, windows/arm64 | 22.0 MiB | 27 MiB | 23% |
 | Peak memory, `document pdf merge` of five PDFs, 50 MiB in all | 66 to 67 MiB (Linux, CI), 70 MiB (macOS) | 100 MiB | 43% |
 | Peak memory, `document pdf compress` of that PDF | 66 MiB (Linux, CI), 69 MiB (macOS) | 100 MiB | 45% |
 
@@ -98,11 +98,17 @@ random image data, so the runs read and write the whole 50 MiB. The memory
 numbers were measured on 2026-12-22.
 
 The size budgets were first set on 2026-12-22, about 20% over the v1.0.0
-binaries. They were raised once, on 2026-12-28, for the 2026 command batch
+binaries. They were raised on 2026-12-28, for the 2026 command batch
 (about 120 new commands on the way), to about 20% over the binaries of the
 security password and certificate commands. From v1.2.0 to then the binaries
 grew by 2.8 to 3.0 MiB, most of it from the data json, yaml, xml and toml
 commands (1.7 MiB) and the built-in time zone database (0.4 MiB).
+
+They were raised again on 2026-12-28, to about 20% over the binaries of the
+document text commands, with about 40 commands of the batch still to come.
+Those commands convert Markdown with goldmark, a parser tested against the
+CommonMark spec, chosen over a converter of our own for safety. It is
+about 1.0 MiB of their 1.1 MiB growth on darwin/amd64.
 
 On a pull request the job also builds the base branch for linux/amd64 and
 adds a table of each binary's size on the base, on the change and the
