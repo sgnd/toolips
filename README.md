@@ -138,6 +138,13 @@ use [AGENTS.md](AGENTS.md).
 | `image strip` | Remove EXIF, GPS and other metadata from JPG and PNG, without re-encoding; a JPG keeps only its first picture (a second one stored after it, such as the video of a motion photo, is left out) |
 | `image merge` | Put images into one PDF |
 | `image qr create` | A QR code PNG from a text or URL (pure Go; `--level`, `--scale`; image at most 8192 pixels a side) |
+| `image qr read` | The text of a clean QR code picture, such as one from `image qr create`: upright, dark on light, undamaged; photos, turned or damaged codes are not read (experimental) |
+| `image barcode create` | A Code 128 (printable ASCII, up to 80 characters) or EAN-13 (`--kind ean13`, the check digit added or checked) barcode PNG; `--scale`, `--height` (experimental) |
+| `image compare` | Two pictures pixel by pixel: how many pixels differ and the largest channel difference; `--threshold`, `--to` writes a diff picture in red; pictures that differ exit 0 (experimental) |
+| `image icon create` | An ICO file (such as `favicon.ico`) with one PNG picture of each of `--sizes`, 16 to 256 pixels by default (experimental) |
+| `image chart create` | A bar, line or pie chart from a CSV of label,value rows (up to 1000), as SVG or PNG by the extension of `--to`; `--kind`, `--title`, `--width`, `--height` (experimental) |
+| `image color convert` | A colour in hex, `rgb()`, `hsl()` or `cmyk()` written in all four forms; CMYK by the plain formula, no printer profile (experimental) |
+| `image color extract` | The main colours of a picture with their share of the pixels; `--colors` (5 unless given, at most 32) (experimental) |
 | `network tls check` | Expiry, chain, protocol; the host may be `host:port` or an `https://` URL |
 | `network http show` | Status, redirects and response headers of a URL (follows up to 4 redirects, also to other hosts; reads at most 64 KiB of headers and shows at most 100 values of up to 2048 bytes each, with names of up to 256 bytes; a user name and password in the URL are not shown) |
 | `network domain list` | Certificate transparency (crt.sh) |
@@ -305,7 +312,8 @@ check`, `resize`, `crop`, `strip`, `image list`, `bookmark list` and
 `edit`, `attachment list` and `extract`, `form show` and `edit`, and
 `network dns check`, `domain check`, `ip list`, `port list`, `route show`,
 `email read` and `email test`, and `web page read`, `extract` and `check`
-and `web site list`.
+and `web site list`, and `image compare`, `qr read`, `barcode create`,
+`icon create`, `chart create`, `color convert` and `color extract`.
 
 ## Size and memory
 

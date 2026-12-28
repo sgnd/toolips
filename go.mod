@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/antchfx/xmlquery v1.5.2
 	github.com/antchfx/xpath v1.3.9
+	github.com/boombuler/barcode v1.1.1
 	github.com/miekg/dns v1.1.74
 	github.com/pdfcpu/pdfcpu v0.16.4
 	github.com/pelletier/go-toml/v2 v2.4.3
