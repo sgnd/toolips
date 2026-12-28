@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -145,5 +146,43 @@ func TestIsThisComputer(t *testing.T) {
 		if got := IsThisComputer(netip.MustParseAddr(in)); got != want {
 			t.Errorf("%s: %t, want %t", in, got, want)
 		}
+	}
+}
+
+func TestPortParallel(t *testing.T) {
+	for in, want := range map[string]int{
+		"127.0.0.1":       parallel,
+		"::1":             parallel,
+		"192.168.1.10":    parallel,
+		"10.0.0.5":        parallel,
+		"100.64.1.1":      parallel,
+		"169.254.0.9":     parallel,
+		"fd00::1":         parallel,
+		"::ffff:10.0.0.1": parallel,
+		"192.0.2.1":       ParallelRemote,
+		"8.8.8.8":         ParallelRemote,
+		"2001:db8::1":     ParallelRemote,
+	} {
+		if got := portParallel(netip.MustParseAddr(in)); got != want {
+			t.Errorf("%s: %d at once, want %d", in, got, want)
+		}
+	}
+}
+
+func TestEachKeepsItsLimit(t *testing.T) {
+	var mu sync.Mutex
+	now, most := 0, 0
+	each(context.Background(), 200, 5, func(int) {
+		mu.Lock()
+		now++
+		most = max(most, now)
+		mu.Unlock()
+		time.Sleep(time.Millisecond)
+		mu.Lock()
+		now--
+		mu.Unlock()
+	})
+	if most > 5 || most < 2 {
+		t.Errorf("%d ran at once; want at most 5 (and more than one)", most)
 	}
 }
