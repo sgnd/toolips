@@ -402,15 +402,16 @@ func TestEveryCommandWithSeveralInputsAnswersResults(t *testing.T) {
 	missing := filepath.Join(dir, "missing")
 	to := func(name string) []string { return []string{"--to-dir", filepath.Join(dir, name)} }
 	runs := map[string][]string{
-		"image compress":    append([]string{png, missing}, to("compress")...),
-		"image resize":      append([]string{png, missing, "--width", "4"}, to("resize")...),
-		"image convert":     append([]string{png, missing}, to("convert")...),
-		"image crop":        append([]string{png, missing, "--width", "2", "--height", "2"}, to("crop")...),
-		"image rotate":      append([]string{png, missing}, to("rotate")...),
-		"image edit":        append([]string{png, missing, "--grayscale"}, to("edit")...),
-		"image strip":       append([]string{png, missing}, to("strip")...),
-		"document pdf show": {pdf, missing},
-		"file hash":         {png, missing},
+		"image compress":     append([]string{png, missing}, to("compress")...),
+		"image resize":       append([]string{png, missing, "--width", "4"}, to("resize")...),
+		"image convert":      append([]string{png, missing}, to("convert")...),
+		"image crop":         append([]string{png, missing, "--width", "2", "--height", "2"}, to("crop")...),
+		"image rotate":       append([]string{png, missing}, to("rotate")...),
+		"image edit":         append([]string{png, missing, "--grayscale"}, to("edit")...),
+		"image strip":        append([]string{png, missing}, to("strip")...),
+		"document pdf show":  {pdf, missing},
+		"document pdf check": {pdf, missing},
+		"file hash":          {png, missing},
 	}
 	var want []string
 	for path, args := range runs {

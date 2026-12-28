@@ -325,6 +325,37 @@ run 0 true - security certificate convert bundle.pfx --password-file pw.txt --to
 cmp bundle.pem bundle-again.pem || { echo "e2e: FAIL: certificate PEM to PKCS#12 to PEM changed it" >&2; exit 1; }
 run 2 false CERTIFICATE_INVALID security certificate show data.csv
 
+# The parts of a PDF: check, resize, crop, strip, pictures, bookmarks,
+# attachments and the form, on a PDF made here that holds each of them.
+"$check" pdfs "$work/run"
+run 0 true - document pdf check sample.pdf four.pdf
+run 0 true - document pdf check --strict sample.pdf
+run 0 true - document pdf resize four.pdf --paper A5 --to a5.pdf
+run 0 true - document pdf crop four.pdf --margin '10 20' --to cropped.pdf
+run 0 true - document pdf strip sample.pdf --to stripped.pdf
+"$bin" document pdf check stripped.pdf -o json | grep -q '"warnings":\[\]' || { echo "e2e: FAIL: strip left a script in the PDF" >&2; exit 1; }
+run 0 true - document pdf image list sample.pdf
+run 0 true - document pdf bookmark list sample.pdf
+printf '{"bookmarks": [{"title": "Start", "page": 1}, {"title": "End", "page": 3}]}\n' >bookmarks.json
+run 0 true - document pdf bookmark edit sample.pdf --from bookmarks.json --to bookmarked.pdf
+"$bin" document pdf bookmark list bookmarked.pdf -o text | grep -q '^End  page 3$' || { echo "e2e: FAIL: bookmark edit did not write the bookmarks" >&2; exit 1; }
+run 0 true - document pdf attachment list sample.pdf
+mkdir outside
+run 0 true - document pdf attachment extract sample.pdf --to-dir outside/files
+[ -f outside/files/escape.txt ] && [ -f outside/files/note.txt ] && [ ! -e outside/escape.txt ] && [ ! -e escape.txt ] || { echo "e2e: FAIL: an attachment was written outside its folder" >&2; exit 1; }
+run 8 false OUTPUT_EXISTS document pdf attachment extract sample.pdf --to-dir outside/files
+run 0 true - document pdf form show sample.pdf
+printf '{"name": "Grace Hopper", "agree": true}\n' >form.json
+run 0 true - document pdf form edit sample.pdf --from form.json --to filled.pdf
+"$bin" document pdf form show filled.pdf -o text | grep -q '"Grace Hopper"' || { echo "e2e: FAIL: form edit did not fill the form" >&2; exit 1; }
+"$bin" document pdf form show filled.pdf -o text | grep -q 'agree  checkbox  true' || { echo "e2e: FAIL: form edit did not tick the box" >&2; exit 1; }
+printf '{"nobody": "x"}\n' >unknown.json
+run 2 false USAGE document pdf form edit sample.pdf --from unknown.json --to unfilled.pdf
+run 2 false USAGE document pdf resize four.pdf --to none.pdf
+run 2 false PDF_INVALID document pdf check data.csv
+run 4 false PDF_PASSWORD_WRONG document pdf strip locked.pdf --to unlocked-strip.pdf
+[ ! -e unfilled.pdf ] && [ ! -e none.pdf ] && [ ! -e unlocked-strip.pdf ] || { echo "e2e: FAIL: a refused PDF command wrote a file" >&2; exit 1; }
+
 # Refusals: a bad argument, a missing file, an approval not given, and the
 # other stops.
 run 2 false USAGE image resize photo.png

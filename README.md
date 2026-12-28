@@ -116,6 +116,17 @@ use [AGENTS.md](AGENTS.md).
 | `document pdf page move` | Move the chosen pages to just after another page, or to the front; bookmarks, links, form and title stay (`--pages`, `--after`; a signed PDF needs `--yes`; PDFs of up to 10,000 pages) |
 | `document pdf page extract / delete` | Write the chosen pages, in the order given, or everything else (`--pages`; PDFs of up to 10,000 pages) |
 | `document pdf image extract` | Save the **embedded** pictures (not page rasterization) |
+| `document pdf image list` | The pictures a PDF holds, page by page: object, size in pixels, colour space, filter and stored bytes (`--pages` to choose) (experimental) |
+| `document pdf check` | Check that PDFs follow the PDF specification (`--strict` for the letter of it) and each digital signature, on this machine with no network: a signature found invalid is `PDF_SIGNATURE_INVALID`; one that cannot be checked in full here is `unknown`, with its problems. Scripts and other notes are listed as warnings (experimental) |
+| `document pdf resize` | Set the pages to one paper size (`--paper A4`), content scaled to fit, or scale them (`--factor 0.5`); `--pages` to choose (experimental) |
+| `document pdf crop` | Cut a margin off the pages: `--margin` is 1 to 4 numbers in points or percentages, in CSS order (experimental) |
+| `document pdf strip` | Remove the metadata, annotations (form fields stay), JavaScript and launch actions, and empty pages; flags choose some, none removes all four (experimental) |
+| `document pdf bookmark list` | The bookmarks (outline) of a PDF with their pages, nested (experimental) |
+| `document pdf bookmark edit` | Replace the bookmarks, or `--add` to them, from a JSON file (`--from`) in the shape that `bookmark list -o json` writes; an empty list removes them (experimental) |
+| `document pdf attachment list` | The files embedded in a PDF: name, description, date and size (experimental) |
+| `document pdf attachment extract` | Save the embedded files into a folder (`--to-dir`, `--name` to choose); each is written under the last part of its name, never outside the folder; up to 10,000 files, 1 GiB in all (experimental) |
+| `document pdf form show` | The fields of a PDF form: name, type, value, default, options, locked, pages (experimental) |
+| `document pdf form edit` | Fill a PDF form from a JSON object of field names and values (`--from`); an unknown field or a value of the wrong kind writes nothing (experimental) |
 | `image compress / resize / convert / crop / rotate / edit` | Read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF (many files, a folder, or a glob; pictures of up to 100 megapixels, and `resize` makes none larger). `compress` writes a picture with transparent pixels as PNG and any other as JPEG; a result that is not smaller never takes the original's place (without `--to` nothing is written for it, with `--to` the file named gets the smaller of the two in its format), and the result says so. A JPEG of a transparent picture is on white. `edit` adds `--watermark` and `--grayscale` |
 | `image strip` | Remove EXIF, GPS and other metadata from JPG and PNG, without re-encoding; a JPG keeps only its first picture (a second one stored after it, such as the video of a motion photo, is left out) |
 | `image merge` | Put images into one PDF |
@@ -197,7 +208,7 @@ code has one exit code:
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED`, `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID`, `PDF_SIGNATURE_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |
@@ -261,7 +272,9 @@ Experimental in the next release: `data json show`, `query`, `compare` and
 convert` and `edit`, `time show`, `convert`, `compare` and `cron show`,
 `number convert` and `unit convert`, `data csv format`, `check`, `edit`,
 `split`, `compare` and `create`, `security password check` and `hash`, and
-`security certificate show`, `check` and `convert`.
+`security certificate show`, `check` and `convert`, and `document pdf
+check`, `resize`, `crop`, `strip`, `image list`, `bookmark list` and
+`edit`, `attachment list` and `extract`, `form show` and `edit`.
 
 ## Size and memory
 

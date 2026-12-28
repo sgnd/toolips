@@ -30,6 +30,12 @@ These commands are experimental in their first minor release (see the README sec
 - `security certificate show`, `check` and `convert`: PEM, DER and PKCS#12 certificate files, read locally. `check` lists the dates, chain, host and key checks; `convert` writes PKCS#12 with AES-256-CBC and a key only to a file of mode 0600. P7B is not supported.
 - Five error codes: `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH` and `PASSWORD_HASH_INVALID` (exit 2); `PASSWORD_WRONG` (exit 4), a password that does not match its hash or does not open a PKCS#12 file.
 - `software.sslmate.com/src/go-pkcs12` v0.8.0 (BSD-3-Clause) for PKCS#12, in the third-party notices with the SecLists list.
+- `document pdf check`: checks PDFs against the PDF specification (`--strict` for the letter of it) and each digital signature, on this machine with no network; active content such as scripts is listed as warnings.
+- `document pdf resize` (`--paper` or `--factor`) and `document pdf crop` (`--margin`, in points or percentages, CSS order).
+- `document pdf strip`: removes the metadata, annotations (form fields stay), JavaScript and launch actions, and empty pages; `--metadata`, `--annotations`, `--scripts`, `--empty-pages` choose.
+- `document pdf image list`, `bookmark list` and `edit` (from JSON, `--add`), `attachment list` and `extract` (each file under the last part of its name, inside `--to-dir`; up to 10,000 files and 1 GiB), `form show` and `edit` (fill from a JSON object of names and values).
+- Error code `PDF_SIGNATURE_INVALID` (exit 2): a PDF signature that does not match its bytes or certificate.
+- `--from FILE` in the flag dictionary: the JSON data of `bookmark edit` and `form edit`.
 - `data json query --timeout` and `data xml query --timeout`: stop a query that runs longer; no limit unless given.
 - Two error codes: `SUBTITLE_INVALID` (exit 2), a subtitle file that is not valid SubRip or WebVTT, with the line; `QUERY_TIMEOUT` (exit 7), a query that ran past its `--timeout`.
 

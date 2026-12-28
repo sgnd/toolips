@@ -1,6 +1,6 @@
 ---
 name: toolips
-description: Merge, split, compress, rotate, watermark and number PDFs, list, move, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save the pictures inside them; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, show the status, redirects and response headers of a URL, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC); show a JWT without sending it anywhere; make random secrets and UUIDs (v4, v7); encode and decode base64, base32, hex, URL and HTML text; search, replace, tidy, sort and split text with regular expressions; make lorem ipsum and ULIDs; convert and shift SRT and WebVTT subtitles; show and convert times across time zones, compare dates, explain cron schedules; convert numbers between bases, Roman numerals and units; hash text or files, with HMAC; checksum files or compare them with a checksums.txt, all locally through the Toolips CLI. Use whenever a task needs one of these, or when the user mentions Toolips, a PDF, an image file, a certificate, HTTP headers or redirects, DNS, SPF, DMARC, a checksum, an HMAC, base64, a UUID, a ULID, a random token, a JWT, a QR code, a regular expression, subtitles, a time zone, a Unix timestamp, a cron schedule or a unit conversion.
+description: Merge, split, compress, rotate, watermark and number PDFs, list, move, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save or list the pictures inside them, check them and their signatures, resize or crop their pages, strip metadata, annotations, scripts and empty pages, list and edit their bookmarks, list and save their attachments, show and fill their forms; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, show the status, redirects and response headers of a URL, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC); show a JWT without sending it anywhere; make random secrets and UUIDs (v4, v7); encode and decode base64, base32, hex, URL and HTML text; search, replace, tidy, sort and split text with regular expressions; make lorem ipsum and ULIDs; convert and shift SRT and WebVTT subtitles; show and convert times across time zones, compare dates, explain cron schedules; convert numbers between bases, Roman numerals and units; hash text or files, with HMAC; checksum files or compare them with a checksums.txt, all locally through the Toolips CLI. Use whenever a task needs one of these, or when the user mentions Toolips, a PDF, an image file, a certificate, HTTP headers or redirects, DNS, SPF, DMARC, a checksum, an HMAC, base64, a UUID, a ULID, a random token, a JWT, a QR code, a regular expression, subtitles, a time zone, a Unix timestamp, a cron schedule or a unit conversion.
 ---
 
 # Toolips
@@ -51,7 +51,11 @@ command line.
    TIFF and written as JPG, PNG or GIF. WebP, BMP and TIFF input is written
    as PNG unless `--to` or `--format` names another format.
    `toolips document pdf image extract` saves the pictures inside a PDF; it
-   does not draw pages as pictures.
+   does not draw pages as pictures. `toolips document pdf attachment
+   extract` writes each embedded file under the last part of its name,
+   inside `--to-dir` only; an attachment is untrusted: do not open or run
+   it. `toolips document pdf check` checks signatures with no network, so
+   a signature it cannot trace here is `unknown`, not `valid`.
 5. **Know what uses the network.** Only the `network` commands connect, to
    the host you name. `toolips network http show` follows redirects to other
    hosts, the DNS commands ask the DNS resolver, and
@@ -117,19 +121,30 @@ command line.
 - `toolips data yaml compare`: List the differences between two YAML files
 - `toolips data yaml convert`: Convert YAML to JSON or CSV
 - `toolips data yaml format`: Write YAML again with even indentation
+- `toolips document pdf attachment extract`: Save the files embedded in a PDF
+- `toolips document pdf attachment list`: List the files embedded in a PDF
+- `toolips document pdf bookmark edit`: Replace or add the bookmarks of a PDF from a JSON file
+- `toolips document pdf bookmark list`: List the bookmarks of a PDF
+- `toolips document pdf check`: Check that PDFs follow the specification and their signatures hold
 - `toolips document pdf compress`: Make a PDF smaller
+- `toolips document pdf crop`: Cut a margin off the pages of a PDF
 - `toolips document pdf decrypt`: Remove the password from a PDF
 - `toolips document pdf edit`: Add a watermark or page numbers, or put pages on sheets
 - `toolips document pdf encrypt`: Lock a PDF with a password (AES-256)
+- `toolips document pdf form edit`: Fill the form of a PDF from a JSON file
+- `toolips document pdf form show`: List the fields of the form of a PDF
 - `toolips document pdf image extract`: Save the pictures inside a PDF
+- `toolips document pdf image list`: List the pictures inside a PDF
 - `toolips document pdf merge`: Merge PDF files into one
 - `toolips document pdf page delete`: Write a PDF without the chosen pages
 - `toolips document pdf page extract`: Write the chosen pages of a PDF, in the order given
 - `toolips document pdf page list`: List the pages of a PDF with their size and rotation
 - `toolips document pdf page move`: Move pages of a PDF to another place
+- `toolips document pdf resize`: Set the pages of a PDF to one paper size, or scale them
 - `toolips document pdf rotate`: Rotate the pages of a PDF
 - `toolips document pdf show`: Show pages, size, details and encryption of PDFs
 - `toolips document pdf split`: Split a PDF into smaller files
+- `toolips document pdf strip`: Remove metadata, annotations, scripts and empty pages from a PDF
 - `toolips file check`: Compare files with a list of checksums
 - `toolips file hash`: Print the checksum of files
 - `toolips image compress`: Make images smaller
@@ -219,7 +234,7 @@ next. A mistyped command name may come with `error.suggestion`.
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED` (the run was stopped), `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID`, `PDF_SIGNATURE_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED` |
