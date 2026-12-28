@@ -98,6 +98,10 @@ func addConvertFlags(cmd *cobra.Command, f *convertFlags, targets []string) {
 const convertTargetHelp = `The target format is the extension of --to (.json, .yaml or .yml, .csv),
 or --format when the result is printed.`
 
+// treeTargetHelp is convertTargetHelp for the commands that write no CSV.
+const treeTargetHelp = `The target format is the extension of --to (.json, .yaml or .yml), or
+--format when the result is printed.`
+
 const csvShapeHelp = `CSV is written from a list of objects (a header row of every key, in the
 order first seen, then one row each; a missing key is an empty cell) or a
 list of lists (one row each); any other shape is DATA_UNSUPPORTED (exit 2).
@@ -306,6 +310,8 @@ func dataError(err error, format string) error {
 		return out.E(invalidCode[format], "fix the input at the place the message names", "the input is not valid %s: %s", strings.ToUpper(format), se.Error())
 	case errors.Is(err, datax.ErrTooComplex):
 		return out.E(out.CodeDataComplex, "flatten the data, or split it into smaller files", "%v", err)
+	case errors.Is(err, datax.ErrUnreadable):
+		return out.E(out.CodeDataUnsupp, "remove the part the message names from the input", "%v", err)
 	case errors.Is(err, datax.ErrUnsupported):
 		return out.E(out.CodeDataUnsupp, "change the data to a shape the target takes, or choose another --format", "%v", err)
 	}

@@ -15,8 +15,10 @@ instead.
 
 1. Use `toolips` for PDF merge/split/compress, image resize/convert, TLS,
    HTTP and DNS lookups, checksums and HMACs, JWTs, QR codes, certificate
-   logs, base64 and other text encodings, UUIDs and random secrets. Do
-   not shell out to ad-hoc scripts when a Toolips command exists.
+   logs, base64 and other text encodings, UUIDs, ULIDs and random secrets,
+   regex search and replace, splitting long texts, subtitle files, time
+   zones, cron schedules, number bases and units. Do not shell out to
+   ad-hoc scripts when a Toolips command exists.
 2. At the start, run `toolips schema` (every command, flag and tier) or
    `toolips list` if unsure. A command is
    `toolips TYPE [KIND] [AREA] VERB INPUT [flags]`.
@@ -45,7 +47,8 @@ instead.
    4 unreachable or wrong password, 5 denied or failed on the far side,
    6 approval needed, 7 timeout, 8 output exists. A host or DNS server
    that does not answer in time is `HOST_TIMEOUT` (exit 7): try again, or
-   raise `--timeout`. `--yes` is for a person's yes: add it only after the
+   raise `--timeout`. A `data json query` or `data xml query` that runs
+   past its `--timeout` is `QUERY_TIMEOUT` (exit 7). `--yes` is for a person's yes: add it only after the
    human agreed (for example to move the pages of a signed PDF, which makes
    its signatures invalid).
 
@@ -100,12 +103,24 @@ instead.
 - `toolips network email check`: Check the MX, SPF and DMARC setup of a domain
 - `toolips network http show`: Show the status, redirects and headers of a URL
 - `toolips network tls check`: Check the TLS certificate of a host
+- `toolips number convert`: Write a number in other bases and as a Roman numeral
+- `toolips number unit convert`: Convert a quantity to other units
 - `toolips security jwt show`: Show the header and claims of a JWT
 - `toolips security secret create`: Make random secrets for API keys and tokens
 - `toolips security uuid create`: Make random UUIDs (version 4 or 7)
+- `toolips text create`: Make lorem ipsum text or ULIDs
 - `toolips text decode`: Decode base64, base32, hex, URL or HTML text
+- `toolips text edit`: Replace, tidy, sort or deduplicate the lines of a text
 - `toolips text encode`: Encode text or a file as base64, base32, hex, URL or HTML
 - `toolips text hash`: Print the checksum or HMAC of a text
+- `toolips text query`: Find what a regular expression matches in a text
+- `toolips text split`: Cut a long text into parts by lines, size or headings
+- `toolips time compare`: Show the difference between two times
+- `toolips time convert`: Write a time in another zone or form
+- `toolips time cron show`: Say when a cron schedule runs, and list its next runs
+- `toolips time show`: Show a time in several zones, with its Unix time
+- `toolips video subtitle convert`: Convert subtitles between SRT and WebVTT
+- `toolips video subtitle edit`: Shift or stretch the times of subtitles
 
 Run `toolips TYPE [KIND] [AREA] VERB --help` for the flags of each, or
 `toolips schema` for all of them as JSON.

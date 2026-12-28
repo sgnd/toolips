@@ -13,10 +13,19 @@ These commands are experimental in their first minor release (see the README sec
 - `data json compare` and `data yaml compare`: the values added, removed or changed between two files, by path. Key order does not count; `1.0` equals `1`. Files that differ exit 0 with `same: false`.
 - `data json create`: sample JSON that fits a JSON Schema, with `--count` and `--seed`.
 - `data yaml format` and `data yaml check`.
-- `data xml format`, `check`, `convert` (to JSON or YAML) and `query` (XPath 1.0). No DTD is read: a DOCTYPE that declares an entity is `DATA_UNSUPPORTED`, and nothing is fetched.
+- `data xml format`, `check`, `convert` (to JSON or YAML) and `query` (XPath 1.0). No DTD is read: a DOCTYPE that declares an entity is `DATA_UNSUPPORTED` (the input cannot be read), and nothing is fetched.
 - `data toml format`, `check` and `convert` (to JSON or YAML).
 - Two error codes at exit 2: `XML_INVALID` and `TOML_INVALID`, input that is not valid in that format, with the line.
 - `THIRD_PARTY_NOTICES.md`: the licence of every module built into the binary.
+- `text edit`: replace what a regular expression matches (`--replace`, `--with`), tidy spaces and blank lines (`--trim`), drop repeated lines (`--unique`) and sort lines (`--sort`).
+- `text query`: the matches of a regular expression, with the line, column and groups of each; `--ignore-case`, `--limit`.
+- `text split`: cut a text into parts by `--lines`, `--bytes`, `--tokens` (an estimate of 4 characters a token) or Markdown `--headings`; printed, or written with `--to-dir`.
+- `text create`: `lorem` placeholder text (`--words`) and `ulid` IDs (`--count`). UUIDs stay at `security uuid create`.
+- `video subtitle convert` (SubRip to WebVTT and back) and `video subtitle edit` (`--shift`, `--stretch`). Subtitles are read as text: no engine is needed.
+- `time show`, `time convert` and `time compare`: times in any zone of the built-in IANA database, Unix times, calendar and elapsed differences; `time cron show`: a cron schedule in words and its next runs.
+- `number convert` (bases 2 to 36 and Roman numerals) and `number unit convert` (eleven kinds of units).
+- `data json query --timeout` and `data xml query --timeout`: stop a query that runs longer; no limit unless given.
+- Two error codes: `SUBTITLE_INVALID` (exit 2), a subtitle file that is not valid SubRip or WebVTT, with the line; `QUERY_TIMEOUT` (exit 7), a query that ran past its `--timeout`.
 
 ### Changed
 

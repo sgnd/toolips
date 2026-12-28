@@ -194,6 +194,54 @@ run 2 false TOML_INVALID data toml check bad.toml
 run 0 true - data toml convert data.toml --to data-toml.yaml
 run 3 false INPUT_NOT_FOUND data toml check missing.toml
 run 8 false OUTPUT_EXISTS data toml convert data.toml --to data-toml.yaml
+awk 'BEGIN { printf "<r>"; for (i = 0; i < 3000; i++) printf "<a/>"; print "</r>" }' >big.xml
+run 7 false QUERY_TIMEOUT data xml query '//a[count(//a) > 0]' big.xml --timeout 1ns
+run 0 true - data json query '$.name' data.json --timeout 1m
+
+# Text, subtitles, time and numbers: pure Go, no engine and no network.
+printf '# One\nfirst\n# Two\nsecond\n  b \na\nb\n' >notes.md
+printf '1\n00:00:01,000 --> 00:00:02,500\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n' >movie.srt
+printf '1\n00:00:02,000 --> 00:00:01,000\nbackwards\n' >bad.srt
+run 0 true - text edit --file notes.md --trim --unique --sort
+run 0 true - text edit --file notes.md --replace '[0-9]+' --with N --to edited.md
+exists edited.md
+run 2 false USAGE text edit --file notes.md
+run 0 true - text query '^# (\w+)' --file notes.md
+runin notes.md 0 true - text query 'second'
+run 2 false USAGE text query '(' --file notes.md
+run 0 true - text split --file notes.md --headings
+run 0 true - text split --file notes.md --lines 2 --to-dir parts-text --dry-run
+[ ! -e parts-text ] || { echo "e2e: FAIL: text split --dry-run wrote parts-text" >&2; exit 1; }
+run 0 true - text split --file notes.md --lines 2 --to-dir parts-text
+exists parts-text/notes-001.md parts-text/notes-004.md
+run 6 false CONFIRM_REQUIRED text split --file notes.md --lines 2 --to-dir parts-text --overwrite
+run 8 false OUTPUT_EXISTS text split --file notes.md --lines 2 --to-dir parts-text
+run 0 true - text create lorem --words 12
+run 0 true - text create ulid --count 3
+run 2 false USAGE text create uuid
+run 0 true - video subtitle convert movie.srt --to movie.vtt
+exists movie.vtt
+run 0 true - video subtitle convert movie.vtt --to movie-again.srt
+cmp movie.srt movie-again.srt || { echo "e2e: FAIL: subtitles srt to vtt to srt changed movie.srt" >&2; exit 1; }
+runin movie.srt 0 true - video subtitle convert --format vtt
+run 0 true - video subtitle edit movie.srt --shift 1.5s --to movie-later.srt
+run 0 true - video subtitle edit movie.vtt --stretch 25/23.976
+run 2 false SUBTITLE_INVALID video subtitle convert bad.srt --format vtt
+run 8 false OUTPUT_EXISTS video subtitle convert movie.srt --to movie.vtt
+run 0 true - time show --zone UTC --zone Asia/Jakarta
+run 0 true - time show 1798452000 --zone America/New_York
+run 0 true - time convert '2026-12-28 09:30' --in Asia/Jakarta --zone UTC --format rfc1123
+run 2 false USAGE time convert now --zone Mars/Base
+run 0 true - time compare 2024-02-28 2024-03-01 --in UTC
+run 0 true - time cron show '0 9 * * mon-fri' --zone UTC --count 3
+run 2 false USAGE time cron show '0 0 30 2 *' --zone UTC
+run 2 false USAGE time cron show '61 * * * *'
+run 0 true - number convert 0xff
+run 0 true - number convert MMXXVI
+run 2 false USAGE number convert IIII
+run 0 true - number unit convert '5 km' mi
+run 0 true - number unit convert '1 GiB'
+run 2 false USAGE number unit convert '5 km' kg
 
 # Agent skill, into this folder only.
 run 0 true - agent skill install --project

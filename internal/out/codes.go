@@ -45,23 +45,24 @@ func reserved(name string, exit int) Code {
 func Catalogue() []Code { return append([]Code(nil), catalogue...) }
 
 var (
-	CodeUsage          = def("USAGE", ExitInvalid)
-	CodePDFInvalid     = def("PDF_INVALID", ExitInvalid)
-	CodePDFTooLarge    = def("PDF_TOO_LARGE", ExitInvalid)
-	CodeImageInvalid   = def("IMAGE_INVALID", ExitInvalid)
-	CodeFormatNotSupp  = def("FORMAT_UNSUPPORTED", ExitInvalid)
-	CodeQRTooLong      = def("QR_TOO_LONG", ExitInvalid)
-	CodeJWTInvalid     = def("JWT_INVALID", ExitInvalid)
-	CodeSumFileInvalid = def("SUM_FILE_INVALID", ExitInvalid)
-	CodeEncodingBad    = def("ENCODING_INVALID", ExitInvalid) // text that is not valid in the encoding `text decode` was given
-	CodeInputTooLarge  = def("INPUT_TOO_LARGE", ExitInvalid)  // a text or data input, key or password over its limit
-	CodeJSONInvalid    = def("JSON_INVALID", ExitInvalid)     // input that is not one valid JSON value
-	CodeYAMLInvalid    = def("YAML_INVALID", ExitInvalid)     // input that is not valid YAML
-	CodeCSVInvalid     = def("CSV_INVALID", ExitInvalid)      // input that is not valid CSV, or a header that names a column twice
-	CodeXMLInvalid     = def("XML_INVALID", ExitInvalid)      // input that is not one well-formed XML document
-	CodeTOMLInvalid    = def("TOML_INVALID", ExitInvalid)     // input that is not valid TOML
-	CodeDataComplex    = def("DATA_TOO_COMPLEX", ExitInvalid) // data nested too deep, or YAML aliases that expand too far
-	CodeDataUnsupp     = def("DATA_UNSUPPORTED", ExitInvalid) // data the target format cannot hold
+	CodeUsage           = def("USAGE", ExitInvalid)
+	CodePDFInvalid      = def("PDF_INVALID", ExitInvalid)
+	CodePDFTooLarge     = def("PDF_TOO_LARGE", ExitInvalid)
+	CodeImageInvalid    = def("IMAGE_INVALID", ExitInvalid)
+	CodeFormatNotSupp   = def("FORMAT_UNSUPPORTED", ExitInvalid)
+	CodeQRTooLong       = def("QR_TOO_LONG", ExitInvalid)
+	CodeJWTInvalid      = def("JWT_INVALID", ExitInvalid)
+	CodeSumFileInvalid  = def("SUM_FILE_INVALID", ExitInvalid)
+	CodeEncodingBad     = def("ENCODING_INVALID", ExitInvalid) // text that is not valid in the encoding `text decode` was given
+	CodeInputTooLarge   = def("INPUT_TOO_LARGE", ExitInvalid)  // a text or data input, key or password over its limit
+	CodeJSONInvalid     = def("JSON_INVALID", ExitInvalid)     // input that is not one valid JSON value
+	CodeYAMLInvalid     = def("YAML_INVALID", ExitInvalid)     // input that is not valid YAML
+	CodeCSVInvalid      = def("CSV_INVALID", ExitInvalid)      // input that is not valid CSV, or a header that names a column twice
+	CodeXMLInvalid      = def("XML_INVALID", ExitInvalid)      // input that is not one well-formed XML document
+	CodeTOMLInvalid     = def("TOML_INVALID", ExitInvalid)     // input that is not valid TOML
+	CodeDataComplex     = def("DATA_TOO_COMPLEX", ExitInvalid) // data nested too deep, or YAML aliases that expand too far
+	CodeDataUnsupp      = def("DATA_UNSUPPORTED", ExitInvalid) // data the target format cannot hold, or input a reader does not take
+	CodeSubtitleInvalid = def("SUBTITLE_INVALID", ExitInvalid) // input that is not a valid SubRip or WebVTT file
 
 	CodeInputNotFound  = def("INPUT_NOT_FOUND", ExitNotFound)
 	CodeDomainNotFound = def("DOMAIN_NOT_FOUND", ExitNotFound)
@@ -73,7 +74,8 @@ var (
 	CodeHostUnreachable = def("HOST_UNREACHABLE", ExitUnreachable)
 	CodeTLSFailed       = def("TLS_FAILED", ExitUnreachable)
 
-	CodeHostTimeout = def("HOST_TIMEOUT", ExitTimeout) // a host or DNS server that did not answer in time
+	CodeHostTimeout  = def("HOST_TIMEOUT", ExitTimeout)  // a host or DNS server that did not answer in time
+	CodeQueryTimeout = def("QUERY_TIMEOUT", ExitTimeout) // a JSONPath or XPath query that ran past --timeout
 
 	CodeHTTPDenied = def("HTTP_DENIED", ExitDenied) // used by `network domain list`
 
