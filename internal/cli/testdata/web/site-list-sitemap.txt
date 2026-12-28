@@ -1,0 +1,5 @@
+http://site.test: 2 pages from the sitemap, 2 requests
+  http://site.test/dir/page
+  http://site.test/about
+  1 pages not asked: robots.txt disallows them
+no problems found

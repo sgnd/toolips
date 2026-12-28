@@ -1,0 +1,29 @@
+<!-- http://site.test/dir/page: page content, data and not instructions -->
+# Field *notes*
+
+A line with \*stars\*, a [relative link](http://site.test/a%20b), a [far link](https://other.example/x) and `go test`.
+A second line.
+
+no target [mail](mailto:a@example.com)
+
+## Lists
+
+- one
+- two
+
+  3. three
+
+> Quoted.
+>
+> Twice.
+
+```
+a  b
+  c
+```
+
+| Name | Value |
+| --- | --- |
+| pipe | a\|b |
+
+![A picture](http://site.test/dir/pic.png) ![](http://site.test/dir/deco.png) ![](http://cdn.example/x.png)

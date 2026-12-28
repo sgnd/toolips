@@ -6,7 +6,7 @@
 //	e2e silent SECONDS                   # listen on TCP and UDP on 127.0.0.1 and never answer, for SECONDS; print "TCP_ADDR UDP_ADDR" first
 //	e2e certs DIR                        # write the fixed test certificates and keys into DIR: leaf.pem, chain.pem, leaf.key, other.key
 //	e2e pdfs DIR                         # write the test PDF of pdftest.Sample into DIR as sample.pdf
-//	e2e servers SECONDS                  # a DNS server of the test zone and a mail server on 127.0.0.1, for SECONDS; print "DNS_ADDR SMTP_ADDR" first
+//	e2e servers SECONDS                  # a DNS server of the test zone, a mail server and a web site on 127.0.0.1, for SECONDS; print "DNS_ADDR SMTP_ADDR WEB_ADDR" first
 package main
 
 import (
@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -83,8 +85,9 @@ func certs(dir string) error {
 }
 
 // servers runs the test zone of netxtest (example.test with two name
-// servers, missing.test that does not exist) and its small mail server on
-// this computer for d, and prints both addresses on one line first.
+// servers, missing.test that does not exist), its small mail server and a
+// small web site on this computer for d, and prints the three addresses on
+// one line first.
 func servers(d time.Duration, stdout io.Writer) error {
 	dnsAddr, stopDNS, err := netxtest.Start(netxtest.Zone{NSCount: 2, Serial: 1})
 	if err != nil {
@@ -96,11 +99,42 @@ func servers(d time.Duration, stdout io.Writer) error {
 		return err
 	}
 	defer stopSMTP()
-	if _, err := fmt.Fprintln(stdout, dnsAddr, smtpAddr); err != nil {
+	web := httptest.NewServer(webSite())
+	defer web.Close()
+	if _, err := fmt.Fprintln(stdout, dnsAddr, smtpAddr, web.Listener.Addr()); err != nil {
 		return err
 	}
 	time.Sleep(d)
 	return nil
+}
+
+// webSite is the site of the web checks: a robots.txt that disallows
+// /private, no sitemap, three pages that link to each other, a redirect to
+// another host and a JSON file.
+func webSite() http.Handler {
+	mux := http.NewServeMux()
+	page := func(body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(w, body)
+		}
+	}
+	mux.HandleFunc("/robots.txt", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "User-agent: *\nDisallow: /private\n")
+	})
+	mux.HandleFunc("/sitemap.xml", http.NotFound)
+	mux.HandleFunc("/{$}", page(`<!doctype html><html lang="en"><head><title>Home</title><meta name="description" content="A made-up site."></head>`+
+		`<body><nav><a href="/">Home</a></nav><main><h1>Home</h1><p>See <a href="/about">about</a> and <a href="/private/x">private</a>.</p></main></body></html>`))
+	mux.HandleFunc("/about", page(`<title>About</title><main><h1>About</h1><ul><li>one</li><li>two</li></ul><a href="/">Home</a></main>`))
+	mux.HandleFunc("/private/", page(`<title>Private</title>`))
+	mux.HandleFunc("/away", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://other.invalid/", http.StatusFound)
+	})
+	mux.HandleFunc("/data.json", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"a":1}`)
+	})
+	return mux
 }
 
 // silent is a host that never answers, for the timeout checks: a TCP

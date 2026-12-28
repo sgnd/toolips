@@ -285,7 +285,8 @@ run $dead_dns network email check example.invalid --server 127.0.0.1:1 --timeout
 run 4 false HOST_UNREACHABLE network domain list example.invalid --api http://127.0.0.1:1/
 
 # The network commands of batch 2, against a DNS server of a test zone and
-# a mail server that the helper runs on this computer for 120 seconds.
+# a mail server and a web site that the helper runs on this computer for
+# 120 seconds.
 "$check" servers 120 >"$work/servers" &
 servers_pid=$!
 tries=0
@@ -293,7 +294,7 @@ while [ ! -s "$work/servers" ] && [ "$tries" -lt 20 ]; do
 	sleep 1
 	tries=$((tries + 1))
 done
-read -r dns_addr smtp_addr <"$work/servers" || { echo "e2e: FAIL: the test servers did not start" >&2; exit 1; }
+read -r dns_addr smtp_addr web_addr <"$work/servers" || { echo "e2e: FAIL: the test servers did not start" >&2; exit 1; }
 # The name servers of the zone are 127.0.0.1 on port 53: they do not answer
 # here, and dns check states that in its problems and succeeds.
 run 0 true - network dns check example.test --server "$dns_addr" --timeout 2s
@@ -314,6 +315,19 @@ run 2 false USAGE network route show 127.0.0.1 --hops 0
 run 0 true - network email read message.eml
 run 0 true - network email read dmarc.xml
 run 2 false DATA_UNSUPPORTED network email read photo.png
+# The web commands against the helper's site on 127.0.0.1.
+web="http://$web_addr"
+run 0 true - web page read "$web/"
+run 0 true - web page extract "$web/about"
+run 0 true - web page check "$web/"
+run 0 true - web site list "$web/" --timeout 5s
+run 6 false CONFIRM_REQUIRED web site list "$web/" --max-pages 21
+run 0 true - web site list "$web/" --max-pages 21 --yes
+run 5 false HTTP_DENIED web page read "$web/away"
+run 5 false HTTP_DENIED web site list "$web/private/x"
+run 2 false DATA_UNSUPPORTED web page extract "$web/data.json"
+run 2 false USAGE web page check "ftp://$web_addr/"
+run 4 false HOST_UNREACHABLE web page read http://127.0.0.1:1/
 kill "$servers_pid" 2>/dev/null || true
 
 # A host that takes the connection or the question and never answers:

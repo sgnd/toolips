@@ -12,7 +12,7 @@ machine, with one command that you and an AI agent (Claude Code, Codex,
 Cursor, Gemini CLI, your own bot) can both use:
 
 - **Your files stay on your machine.** `document`, `image`, `video`, `file`,
-  `data`, `security`, `text`, `time` and `number` commands never use the network. `network` commands connect to
+  `data`, `security`, `text`, `time` and `number` commands never use the network. `network` and `web` commands connect to
   the host you name: `network http show` follows redirects to other hosts,
   `network dns show` and `network email check` ask your DNS resolver (or
   `--server`), `network dns check` also asks the domain's own name servers,
@@ -26,7 +26,11 @@ Cursor, Gemini CLI, your own bot) can both use:
   to the host and port of a proxy, unless the first request was answered
   from such an address. Through a proxy it refuses a redirect to such an
   address, but any other host name is resolved by the proxy, not by
-  Toolips, and is not checked.
+  Toolips, and is not checked. `web` commands fetch only the page or the
+  host you name: `web page read`, `extract` and `check` one URL, and `web
+  site list` that URL's host (its robots.txt, sitemap and links). They
+  follow a redirect only on the same host, and refuse internal addresses
+  after the first request as `network http show` does.
 - **Nothing is replaced by accident.** `--dry-run` shows what a command
   would write, and an existing file is kept unless you add `--overwrite`.
 - **Readable text for you, JSON for an agent**, with an exit code and a
@@ -160,6 +164,10 @@ use [AGENTS.md](AGENTS.md).
 | `text query` | Find what a regular expression (RE2, linear time) matches, with the line, column and groups of each match; `--ignore-case`, `--limit` (1000 unless given) (experimental) |
 | `text split` | Cut a long text into parts by `--lines`, `--bytes`, `--tokens` (an estimate: 4 characters a token) or Markdown `--headings`; printed, or one file each with `--to-dir` (experimental) |
 | `text create` | `lorem` placeholder text (`--words`), or `ulid` IDs that sort by time (`--count` up to 1000) (experimental) |
+| `web page read` | A web page as Markdown: its main content with headings, lists, links, images, code and tables; scripts, styles and forms left out; the text starts with a comment that names the page (experimental) |
+| `web page extract` | The title, description, language, canonical link, Open Graph values, headings, links and images of a web page (experimental) |
+| `web page check` | One page as a search engine and a browser see it: status and time, title and description length, h1 headings, lang, viewport, images without alt, http resources on an https page, noindex, and on https three security headers; follows no link (experimental) |
+| `web site list` | The pages of one host, from its sitemap or else its links, one request at a time, keeping to robots.txt; more than 20 pages (`--max-pages`, at most 1000) needs `--yes` from an agent (experimental) |
 | `video subtitle convert` | Subtitles from SubRip (.srt) to WebVTT (.vtt) and back; plain text, no video is read and no engine is needed (experimental) |
 | `video subtitle edit` | Move subtitles in time: `--shift 2.5s`, `--stretch 25/23.976` for another frame rate; a subtitle that would end before 0 is dropped (experimental) |
 | `time show` | A time (now unless given) in several zones (`--zone`, more than once), with its offset, week, day of the year and Unix time; the zone database is built in (experimental) |
@@ -296,7 +304,8 @@ convert` and `edit`, `time show`, `convert`, `compare` and `cron show`,
 check`, `resize`, `crop`, `strip`, `image list`, `bookmark list` and
 `edit`, `attachment list` and `extract`, `form show` and `edit`, and
 `network dns check`, `domain check`, `ip list`, `port list`, `route show`,
-`email read` and `email test`.
+`email read` and `email test`, and `web page read`, `extract` and `check`
+and `web site list`.
 
 ## Size and memory
 
