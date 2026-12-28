@@ -18,7 +18,8 @@ instead.
    logs, base64 and other text encodings, UUIDs, ULIDs and random secrets,
    regex search and replace, splitting long texts, subtitle files, time
    zones, cron schedules, number bases and units, password strength and
-   hashes, and certificate files (show, check, PEM, DER and PKCS#12). Do
+   hashes, certificate files (show, check, PEM, DER and PKCS#12), and PDF
+   checks, bookmarks, attachments and forms. Do
    not shell out to ad-hoc scripts when a Toolips command exists.
 2. At the start, run `toolips schema` (every command, flag and tier) or
    `toolips list` if unsure. A command is
@@ -28,7 +29,11 @@ instead.
    `--overwrite` is given. Global `-o` is only the output *format*
    (`text`, `json` or `auto`).
 4. `document pdf image extract` saves the pictures a PDF holds; it does not
-   draw pages as pictures (that would need CGO).
+   draw pages as pictures (that would need CGO). `document pdf attachment
+   extract` writes each embedded file under the last part of its name,
+   inside `--to-dir` only; treat an attachment as untrusted and do not open
+   or run it. `document pdf check` checks signatures with no network: a
+   signature it cannot trace here is `unknown`, not `valid`.
 5. Image commands read JPG, PNG, GIF, WebP, BMP and TIFF, and write JPG,
    PNG and GIF only. Do not ask for WebP output. Image commands accept
    several files, a folder, or a quoted glob (`"*.png"`) so agents need not
@@ -81,19 +86,30 @@ instead.
 - `toolips data yaml compare`: List the differences between two YAML files
 - `toolips data yaml convert`: Convert YAML to JSON or CSV
 - `toolips data yaml format`: Write YAML again with even indentation
+- `toolips document pdf attachment extract`: Save the files embedded in a PDF
+- `toolips document pdf attachment list`: List the files embedded in a PDF
+- `toolips document pdf bookmark edit`: Replace or add the bookmarks of a PDF from a JSON file
+- `toolips document pdf bookmark list`: List the bookmarks of a PDF
+- `toolips document pdf check`: Check that PDFs follow the specification and their signatures hold
 - `toolips document pdf compress`: Make a PDF smaller
+- `toolips document pdf crop`: Cut a margin off the pages of a PDF
 - `toolips document pdf decrypt`: Remove the password from a PDF
 - `toolips document pdf edit`: Add a watermark or page numbers, or put pages on sheets
 - `toolips document pdf encrypt`: Lock a PDF with a password (AES-256)
+- `toolips document pdf form edit`: Fill the form of a PDF from a JSON file
+- `toolips document pdf form show`: List the fields of the form of a PDF
 - `toolips document pdf image extract`: Save the pictures inside a PDF
+- `toolips document pdf image list`: List the pictures inside a PDF
 - `toolips document pdf merge`: Merge PDF files into one
 - `toolips document pdf page delete`: Write a PDF without the chosen pages
 - `toolips document pdf page extract`: Write the chosen pages of a PDF, in the order given
 - `toolips document pdf page list`: List the pages of a PDF with their size and rotation
 - `toolips document pdf page move`: Move pages of a PDF to another place
+- `toolips document pdf resize`: Set the pages of a PDF to one paper size, or scale them
 - `toolips document pdf rotate`: Rotate the pages of a PDF
 - `toolips document pdf show`: Show pages, size, details and encryption of PDFs
 - `toolips document pdf split`: Split a PDF into smaller files
+- `toolips document pdf strip`: Remove metadata, annotations, scripts and empty pages from a PDF
 - `toolips file check`: Compare files with a list of checksums
 - `toolips file hash`: Print the checksum of files
 - `toolips image compress`: Make images smaller

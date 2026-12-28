@@ -348,7 +348,7 @@ func NumberPages(ctx context.Context, inFile, outFile, text, pos string, pages [
 // bigger than toolips allows.
 func IsTooLarge(err error) bool {
 	var pl *PageLimitError
-	return errors.Is(err, filter.ErrDecodeLimitExceeded) || errors.Is(err, model.ErrInputSizeLimit) || errors.As(err, &pl)
+	return errors.Is(err, filter.ErrDecodeLimitExceeded) || errors.Is(err, model.ErrInputSizeLimit) || errors.Is(err, ErrAttachmentsTooLarge) || errors.As(err, &pl)
 }
 
 // IsWrongPassword reports whether err says that the password given, or none,
