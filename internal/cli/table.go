@@ -94,6 +94,13 @@ func init() {
 		{Type: "network", Kind: "domain", Verb: "list", Use: "DOMAIN", Short: "List the certificates logged for a domain", Batch: 1, Make: domainList},
 		{Type: "network", Kind: "dns", Verb: "show", Use: "DOMAIN", Short: "Show the DNS records of a domain", Batch: 1, Make: dnsShow},
 		{Type: "network", Kind: "email", Verb: "check", Use: "DOMAIN", Short: "Check the MX, SPF and DMARC setup of a domain", Batch: 1, Make: emailCheck},
+		{Type: "network", Kind: "dns", Verb: "check", Use: "DOMAIN", Short: "Check the name servers, zone transfer and DNSSEC of a domain", Batch: 2, Make: dnsCheck},
+		{Type: "network", Kind: "domain", Verb: "check", Use: "DOMAIN", Short: "Say whether a domain name is still free, from DNS", Batch: 2, Make: domainCheck},
+		{Type: "network", Kind: "ip", Verb: "list", Use: "[RANGE]", Short: "List the devices on a local network", Batch: 2, Make: ipList},
+		{Type: "network", Kind: "port", Verb: "list", Use: "HOST", Short: "List the open TCP ports of one host", Batch: 2, Make: portList},
+		{Type: "network", Kind: "route", Verb: "show", Use: "HOST", Short: "Show the route to a host, hop by hop", Batch: 2, Make: routeShow},
+		{Type: "network", Kind: "email", Verb: "read", Use: "FILE", Short: "Read the header of a message or a DMARC report", Batch: 2, Make: emailRead},
+		{Type: "network", Kind: "email", Verb: "test", Use: "HOST", Short: "Test a mail server: greeting, STARTTLS, certificate, relay", Batch: 2, Make: emailTest},
 
 		{Type: "security", Kind: "jwt", Verb: "show", Use: "[FILE]", Short: "Show the header and claims of a JWT", Batch: 1, Make: jwtShow},
 		{Type: "security", Kind: "secret", Verb: "create", Short: "Make random secrets for API keys and tokens", Batch: 1, Make: secretCreate},
@@ -203,6 +210,9 @@ var nodes = map[string]node{
 	"network domain":          {"Domain names", "toolips network domain list example.com", ""},
 	"network dns":             {"DNS records", "toolips network dns show example.com", ""},
 	"network email":           {"Mail setup of a domain", "toolips network email check example.com", ""},
+	"network ip":              {"Devices on a local network", "toolips network ip list 192.168.1.0/24", ""},
+	"network port":            {"Open ports of a host", "toolips network port list localhost", ""},
+	"network route":           {"The route to a host", "toolips network route show example.com", ""},
 	"agent":                   {"Set up AI agents to use toolips", "toolips agent skill install --project", "about"},
 	"agent skill":             {"The toolips skill for AI agents", "toolips agent skill install --project", ""},
 }
@@ -278,6 +288,8 @@ var tiers = map[string]tier{
 	"image strip": tierChange, "image merge": tierChange, "image create": tierChange,
 
 	"network check": tierRead, "network show": tierRead, "network list": tierRead,
+	"network read": tierRead, "network test": tierRead,
+	"network ip list": tierConfirm, "network port list": tierConfirm,
 	"security show": tierRead, "security create": tierRead,
 	"security check": tierRead, "security hash": tierRead, "security convert": tierChange,
 	"text encode": tierChange, "text decode": tierChange, "text hash": tierRead,

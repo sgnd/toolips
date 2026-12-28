@@ -1,6 +1,6 @@
 ---
 name: toolips
-description: Merge, split, compress, rotate, watermark and number PDFs, list, move, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save or list the pictures inside them, check them and their signatures, resize or crop their pages, strip metadata, annotations, scripts and empty pages, list and edit their bookmarks, list and save their attachments, show and fill their forms; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, show the status, redirects and response headers of a URL, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC); show a JWT without sending it anywhere; make random secrets and UUIDs (v4, v7); encode and decode base64, base32, hex, URL and HTML text; search, replace, tidy, sort and split text with regular expressions; make lorem ipsum and ULIDs; convert and shift SRT and WebVTT subtitles; show and convert times across time zones, compare dates, explain cron schedules; convert numbers between bases, Roman numerals and units; hash text or files, with HMAC; checksum files or compare them with a checksums.txt, all locally through the Toolips CLI. Use whenever a task needs one of these, or when the user mentions Toolips, a PDF, an image file, a certificate, HTTP headers or redirects, DNS, SPF, DMARC, a checksum, an HMAC, base64, a UUID, a ULID, a random token, a JWT, a QR code, a regular expression, subtitles, a time zone, a Unix timestamp, a cron schedule or a unit conversion.
+description: Merge, split, compress, rotate, watermark and number PDFs, list, move, extract or delete their pages, put several pages on a sheet or make a booklet, read their details, lock or unlock them with a password, save or list the pictures inside them, check them and their signatures, resize or crop their pages, strip metadata, annotations, scripts and empty pages, list and edit their bookmarks, list and save their attachments, show and fill their forms; resize, compress, convert, crop, rotate, watermark and gray images, strip their EXIF and GPS data, put images into one PDF, make QR codes (read JPG, PNG, GIF, WebP, BMP, TIFF; write JPG, PNG, GIF); check a host's TLS certificate, show the status, redirects and response headers of a URL, list certificates logged for a domain, show a domain's DNS records, check its mail setup (MX, SPF, DMARC), check its name servers, zone transfer and DNSSEC, say whether a domain name is free; list the devices on a local network and the open ports of a host, show the route to a host; read mail headers and DMARC reports, test a mail server (STARTTLS, certificate, open relay); show a JWT without sending it anywhere; make random secrets and UUIDs (v4, v7); encode and decode base64, base32, hex, URL and HTML text; search, replace, tidy, sort and split text with regular expressions; make lorem ipsum and ULIDs; convert and shift SRT and WebVTT subtitles; show and convert times across time zones, compare dates, explain cron schedules; convert numbers between bases, Roman numerals and units; hash text or files, with HMAC; checksum files or compare them with a checksums.txt, all locally through the Toolips CLI. Use whenever a task needs one of these, or when the user mentions Toolips, a PDF, an image file, a certificate, HTTP headers or redirects, DNS, SPF, DMARC, a checksum, an HMAC, base64, a UUID, a ULID, a random token, a JWT, a QR code, a regular expression, subtitles, a time zone, a Unix timestamp, a cron schedule or a unit conversion.
 ---
 
 # Toolips
@@ -58,8 +58,13 @@ command line.
    a signature it cannot trace here is `unknown`, not `valid`.
 5. **Know what uses the network.** Only the `network` commands connect, to
    the host you name. `toolips network http show` follows redirects to other
-   hosts, the DNS commands ask the DNS resolver, and
-   `toolips network domain list` asks crt.sh. Both HTTP commands use
+   hosts, the DNS commands ask the DNS resolver (`toolips network dns
+   check` also the domain's own name servers), and
+   `toolips network domain list` asks crt.sh. `toolips network ip list`
+   sweeps a local range and `toolips network port list` scans a host other
+   than this computer only with `--yes`, and `toolips network email test`
+   sends a message only with `--send` and `--yes`: add `--yes` only after
+   the human agreed. `toolips network email read` reads a file only. Both HTTP commands use
    `HTTP_PROXY` or `HTTPS_PROXY` when set. Every other command works on
    local files only. `toolips network http show` reads at most 64 KiB of
    response headers and shows at most 100 values of up to 2048 bytes each,
@@ -157,10 +162,17 @@ command line.
 - `toolips image resize`: Change the size of images
 - `toolips image rotate`: Turn images 90, 180 or 270 degrees
 - `toolips image strip`: Remove EXIF, GPS and other details from JPG and PNG images
+- `toolips network dns check`: Check the name servers, zone transfer and DNSSEC of a domain
 - `toolips network dns show`: Show the DNS records of a domain
+- `toolips network domain check`: Say whether a domain name is still free, from DNS
 - `toolips network domain list`: List the certificates logged for a domain
 - `toolips network email check`: Check the MX, SPF and DMARC setup of a domain
+- `toolips network email read`: Read the header of a message or a DMARC report
+- `toolips network email test`: Test a mail server: greeting, STARTTLS, certificate, relay
 - `toolips network http show`: Show the status, redirects and headers of a URL
+- `toolips network ip list`: List the devices on a local network
+- `toolips network port list`: List the open TCP ports of one host
+- `toolips network route show`: Show the route to a host, hop by hop
 - `toolips network tls check`: Check the TLS certificate of a host
 - `toolips number convert`: Write a number in other bases and as a Roman numeral
 - `toolips number unit convert`: Convert a quantity to other units
@@ -238,7 +250,7 @@ next. A mistyped command name may come with `error.suggestion`.
 | 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID`, `PDF_SIGNATURE_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND` |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
-| 5 | denied or failed on the far side | `HTTP_DENIED` |
+| 5 | denied or failed on the far side | `HTTP_DENIED`, `SMTP_FAILED` |
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | timeout | `HOST_TIMEOUT`: try again, or raise `--timeout`; `QUERY_TIMEOUT`: a `data json query` or `data xml query` ran past its `--timeout` |
 | 8 | output exists | `OUTPUT_EXISTS` |

@@ -28,7 +28,8 @@ HOME=$work/home
 USERPROFILE=$work/home
 export HOME USERPROFILE
 unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy
-cp "$root/scripts/e2e/testdata/photo.png" "$root/scripts/e2e/testdata/token.jwt" "$work/run/"
+cp "$root/scripts/e2e/testdata/photo.png" "$root/scripts/e2e/testdata/token.jwt" \
+	"$root/scripts/e2e/testdata/message.eml" "$root/scripts/e2e/testdata/dmarc.xml" "$work/run/"
 cd "$work/run"
 
 seen=$work/seen.txt
@@ -282,6 +283,38 @@ run $dead_dns network dns show example.invalid --server 127.0.0.1:1 --timeout 5s
 # shellcheck disable=SC2086 # three words on purpose
 run $dead_dns network email check example.invalid --server 127.0.0.1:1 --timeout 5s
 run 4 false HOST_UNREACHABLE network domain list example.invalid --api http://127.0.0.1:1/
+
+# The network commands of batch 2, against a DNS server of a test zone and
+# a mail server that the helper runs on this computer for 120 seconds.
+"$check" servers 120 >"$work/servers" &
+servers_pid=$!
+tries=0
+while [ ! -s "$work/servers" ] && [ "$tries" -lt 20 ]; do
+	sleep 1
+	tries=$((tries + 1))
+done
+read -r dns_addr smtp_addr <"$work/servers" || { echo "e2e: FAIL: the test servers did not start" >&2; exit 1; }
+# The name servers of the zone are 127.0.0.1 on port 53: they do not answer
+# here, and dns check states that in its problems and succeeds.
+run 0 true - network dns check example.test --server "$dns_addr" --timeout 2s
+run 3 false DOMAIN_NOT_FOUND network dns check missing.test --server "$dns_addr" --timeout 2s
+run 0 true - network domain check example.test --server "$dns_addr" --timeout 2s
+run 0 true - network domain check missing.test --server "$dns_addr" --timeout 2s
+run 2 false USAGE network domain check ""
+run 0 true - network email test 127.0.0.1 --port "${smtp_addr##*:}" --relay --timeout 5s
+run 6 false CONFIRM_REQUIRED network email test 127.0.0.1 --port "${smtp_addr##*:}" --send --sender me@example.net --recipient you@example.org
+run 5 false SMTP_FAILED network email test 127.0.0.1 --port "${smtp_addr##*:}" --send --sender me@example.net --recipient you@example.org --yes --timeout 5s
+run 2 false USAGE network email test 127.0.0.1 --send
+run 0 true - network port list 127.0.0.1 --ports "${smtp_addr##*:}" --timeout 2s
+run 6 false CONFIRM_REQUIRED network port list 192.0.2.1
+run 6 false CONFIRM_REQUIRED network ip list 127.0.0.0/30
+run 0 true - network ip list 127.0.0.0/30 --yes --timeout 500ms
+run 2 false USAGE network ip list 8.8.8.0/24 --yes
+run 2 false USAGE network route show 127.0.0.1 --hops 0
+run 0 true - network email read message.eml
+run 0 true - network email read dmarc.xml
+run 2 false DATA_UNSUPPORTED network email read photo.png
+kill "$servers_pid" 2>/dev/null || true
 
 # A host that takes the connection or the question and never answers:
 # HOST_TIMEOUT (exit 7). The helper holds its two addresses for 60 seconds.

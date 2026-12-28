@@ -84,6 +84,7 @@ var (
 	CodeQueryTimeout = def("QUERY_TIMEOUT", ExitTimeout) // a JSONPath or XPath query that ran past --timeout
 
 	CodeHTTPDenied = def("HTTP_DENIED", ExitDenied) // used by `network domain list`
+	CodeSMTPFailed = def("SMTP_FAILED", ExitDenied) // a mail server that refused a step of `network email test`, or does not speak SMTP
 
 	CodeNeedsPerson     = def("NEEDS_PERSON", ExitRequired)
 	CodeConfirmRequired = def("CONFIRM_REQUIRED", ExitRequired)
