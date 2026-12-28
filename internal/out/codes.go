@@ -71,8 +71,8 @@ var (
 
 	CodeInputNotFound  = def("INPUT_NOT_FOUND", ExitNotFound)
 	CodeDomainNotFound = def("DOMAIN_NOT_FOUND", ExitNotFound)
-	CodeEngineMissing  = reserved("ENGINE_MISSING", ExitNotFound) // the first engine arrives with video
-	CodeModelMissing   = reserved("MODEL_MISSING", ExitNotFound)  // the first model arrives in batch 3
+	CodeEngineMissing  = def("ENGINE_MISSING", ExitNotFound)     // a target only an engine writes, such as a PDF from Markdown
+	CodeModelMissing   = reserved("MODEL_MISSING", ExitNotFound) // the first model arrives in batch 3
 
 	CodePDFPassword = def("PDF_PASSWORD_WRONG", ExitUnreachable) // a PDF that needs a password and is not opened, by the password given or because the command takes none
 
