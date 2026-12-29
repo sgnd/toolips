@@ -45,6 +45,8 @@ var flagDict = map[string]flagDef{
 	"replace":       {"string", "a regular expression (RE2) whose matches are replaced"},
 	"with":          {"string", "the text that replaces each match"},
 	"limit":         {"int", "the most items to show; 0 is no limit"},
+	"recursive":     {"bool", "include everything under a folder"},
+	"all":           {"bool", "also what is normally left out"},
 	"zone":          {"stringArray", "a time zone: an IANA name such as Asia/Jakarta, UTC, local or an offset such as +07:00"},
 	"in":            {"string", "the time zone a time without an offset is read in"},
 	"to-delimiter":  {"string", "the character between CSV fields in the result: one character, or tab"},

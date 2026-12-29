@@ -412,6 +412,7 @@ func TestEveryCommandWithSeveralInputsAnswersResults(t *testing.T) {
 		"document pdf show":  {pdf, missing},
 		"document pdf check": {pdf, missing},
 		"file hash":          {png, missing},
+		"file show":          {png, missing},
 	}
 	var want []string
 	for path, args := range runs {

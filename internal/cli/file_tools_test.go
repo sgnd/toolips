@@ -1,0 +1,120 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func writeIn(t *testing.T, dir, name, body string) string {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestFileShow(t *testing.T) {
+	d := t.TempDir()
+	png := writeIn(t, d, "photo.txt", "\x89PNG\r\n\x1a\nrest")
+	code, env := runFailure(t, []string{"file", "show", png, filepath.Join(d, "none"), "-o", "json"})
+	if code != 3 {
+		t.Fatalf("exit %d %v", code, env)
+	}
+	files, _ := dataOf(env)["files"].([]any)
+	f, _ := files[0].(map[string]any)
+	if len(files) != 1 || f["kind"] != "png" || f["type"] != "file" || f["bytes"] != float64(12) {
+		t.Fatalf("%v", dataOf(env))
+	}
+	link := filepath.Join(d, "l")
+	if os.Symlink(png, link) == nil {
+		_, env = runFailure(t, []string{"file", "show", link, "-o", "json"})
+		f = dataOf(env)["files"].([]any)[0].(map[string]any)
+		if f["type"] != "symlink" || f["link"] != png || f["kind"] != nil {
+			t.Fatalf("link: %v", f)
+		}
+	}
+}
+
+func TestFileList(t *testing.T) {
+	d := t.TempDir()
+	writeIn(t, d, "a.txt", "same")
+	writeIn(t, d, "sub/b.txt", "same")
+	writeIn(t, d, "sub/c.txt", "diff")
+	writeIn(t, d, ".hidden/d.txt", "same")
+	_, env := runFailure(t, []string{"file", "list", d, "-o", "json"})
+	if dataOf(env)["count"] != float64(2) {
+		t.Fatalf("top level: %v", dataOf(env))
+	}
+	_, env = runFailure(t, []string{"file", "list", d, "--recursive", "-o", "json"})
+	if dataOf(env)["count"] != float64(4) {
+		t.Fatalf("recursive: %v", dataOf(env))
+	}
+	_, env = runFailure(t, []string{"file", "list", d, "--recursive", "--all", "--duplicates", "-o", "json"})
+	g, _ := dataOf(env)["duplicates"].([]any)
+	if len(g) != 1 || len(g[0].(map[string]any)["files"].([]any)) != 3 {
+		t.Fatalf("duplicates: %v", dataOf(env))
+	}
+	if code, env := runFailure(t, []string{"file", "list", filepath.Join(d, "a.txt"), "-o", "json"}); code != 2 || errOf(env)["code"] != "USAGE" {
+		t.Fatalf("a file: exit %d %v", code, env)
+	}
+}
+
+func TestFileCompare(t *testing.T) {
+	d := t.TempDir()
+	a, b, c := writeIn(t, d, "a", "hello"), writeIn(t, d, "b", "hello"), writeIn(t, d, "c", "help!")
+	short := writeIn(t, d, "s", "hel")
+	for _, tc := range []struct {
+		x, y string
+		same bool
+		diff any
+	}{
+		{a, b, true, nil},
+		{a, c, false, float64(3)},
+		{a, short, false, float64(3)},
+	} {
+		code, env := runFailure(t, []string{"file", "compare", tc.x, tc.y, "-o", "json"})
+		if code != 0 || dataOf(env)["same"] != tc.same || dataOf(env)["first_difference"] != tc.diff {
+			t.Errorf("%s %s: exit %d %v", tc.x, tc.y, code, dataOf(env))
+		}
+	}
+	big1, big2 := make([]byte, 200_000), make([]byte, 200_000)
+	big2[150_001] = 1
+	p1, p2 := writeIn(t, d, "big1", string(big1)), writeIn(t, d, "big2", string(big2))
+	if _, env := runFailure(t, []string{"file", "compare", p1, p2, "-o", "json"}); dataOf(env)["first_difference"] != float64(150_001) {
+		t.Errorf("across chunks: %v", dataOf(env))
+	}
+}
+
+func TestFileMove(t *testing.T) {
+	d := t.TempDir()
+	a := writeIn(t, d, "a.txt", "a")
+	b := writeIn(t, d, "b.txt", "b")
+	code, env := runFailure(t, []string{"file", "move", a, b, "-o", "json"})
+	if code != 8 || errOf(env)["code"] != "OUTPUT_EXISTS" {
+		t.Fatalf("onto a file: exit %d %v", code, env)
+	}
+	if got, _ := os.ReadFile(b); string(got) != "b" {
+		t.Fatal("b was replaced")
+	}
+	c := filepath.Join(d, "c.txt")
+	if code, _ := runFailure(t, []string{"file", "move", a, c, "--dry-run", "-o", "json"}); code != 0 {
+		t.Fatalf("dry run exit %d", code)
+	}
+	if _, err := os.Stat(c); !os.IsNotExist(err) {
+		t.Fatal("a dry run moved the file")
+	}
+	if code, env := runFailure(t, []string{"file", "move", a, c, "-o", "json"}); code != 0 || env["command"] != "file.move" {
+		t.Fatalf("move: exit %d %v", code, env)
+	}
+	if got, _ := os.ReadFile(c); string(got) != "a" {
+		t.Fatal("c does not hold a")
+	}
+	if code, env := runFailure(t, []string{"file", "move", a, filepath.Join(d, "x"), "-o", "json"}); code != 3 || errOf(env)["code"] != "INPUT_NOT_FOUND" {
+		t.Fatalf("gone: exit %d %v", code, env)
+	}
+}

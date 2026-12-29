@@ -202,6 +202,10 @@ func init() {
 		{Type: "archive", Verb: "check", Use: "ARCHIVE", Short: "Read an archive whole and flag entries that leave its folder", Batch: 2, Experimental: true, Make: archiveCheck},
 
 		{Type: "file", Verb: "hash", Use: "FILE [FILE...]", Short: "Print the checksum of files", Batch: 1, Results: true, Make: fileHash},
+		{Type: "file", Verb: "show", Use: "FILE [FILE...]", Short: "Show what files hold by their first bytes, with size, mode and time", Batch: 2, Results: true, Experimental: true, Make: fileShow},
+		{Type: "file", Verb: "list", Use: "FOLDER", Short: "List a folder, or find files with the same content", Batch: 2, Experimental: true, Make: fileList},
+		{Type: "file", Verb: "compare", Use: "FILE FILE", Short: "Compare two files byte by byte", Batch: 2, Experimental: true, Make: fileCompare},
+		{Type: "file", Verb: "move", Use: "PATH NEW-PATH", Short: "Move or rename a file or folder, never onto an existing one", Batch: 2, Experimental: true, Make: fileMove},
 		{Type: "file", Verb: "check", Use: "[FILE...] --sum-file FILE", Short: "Compare files with a list of checksums", Batch: 1, Make: fileCheck},
 
 		{Type: "agent", Kind: "skill", Verb: "install", Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips", Batch: 1, Make: skillInstall},
@@ -389,6 +393,7 @@ var tiers = map[string]tier{
 	"time show": tierRead, "time convert": tierRead, "time compare": tierRead,
 	"number convert": tierRead,
 	"file hash":      tierRead, "file check": tierRead,
+	"file show": tierRead, "file list": tierRead, "file compare": tierRead, "file move": tierChange,
 	"archive create": tierChange, "archive convert": tierChange, "archive extract": tierChange, "archive list": tierRead, "archive check": tierRead,
 	"data format": tierChange, "data check": tierRead, "data convert": tierChange,
 	"data show": tierRead, "data query": tierRead, "data compare": tierRead, "data create": tierChange,

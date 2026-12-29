@@ -244,6 +244,10 @@ use [AGENTS.md](AGENTS.md).
 | `archive list` | List the entries of an archive with their type, mode, size and time; nothing is unpacked (experimental) |
 | `archive check` | Read an archive whole without writing: a damaged one is `ARCHIVE_INVALID`, an entry whose name or link leaves its folder, on any system (also a colon, a Windows device name, a link under a link) is `ARCHIVE_UNSAFE`; devices and set-id files are listed as special. A zip whose directory is too large is refused before it is read. Up to 100,000 entries and 4 GiB unpacked, counted while reading (experimental) |
 | `archive extract` | Unpack an archive into `--to-dir` (the archive's name without its extension unless given), never outside it: every entry is checked first, and an archive with one entry whose name or link leaves the folder is `ARCHIVE_UNSAFE` with nothing written. Links and devices are not written; a folder that holds files needs `--overwrite` (experimental) |
+| `file show` | What files hold judged by their first bytes, never their name (pdf, png, zip, office, elf, text...), with MIME type, size, mode and time; a symlink is shown, not followed (experimental) |
+| `file list` | The entries of a folder (`--recursive` for all below, `--all` for dot names); `--duplicates` groups files with the same content by size and SHA-256. Symlinks are never followed (experimental) |
+| `file compare` | Compare two files byte by byte: same or not, and the offset of the first byte that differs (experimental) |
+| `file move` | Move or rename a file or folder; the new path must not exist and is never replaced (the system call refuses it), a move to another disk is refused (experimental) |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files, or their HMAC with `--key-file` |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
 | `engine install / list / test / uninstall` | Install, list, try or remove an outside program that some commands run (`test` runs the copy commands use and prints its version); the first is ffmpeg 9.1. `install` shows the version, source, size, SHA-256 and licence and asks once (an agent needs `--yes`); the size and SHA-256 are pinned in Toolips and checked before the program can run, or nothing is kept (`HASH_MISMATCH`). A broken connection is tried again up to four times, resuming where the server allows it; if it keeps breaking, `HOST_UNREACHABLE`. Builds: macOS and Linux on amd64 and arm64, Windows on amd64. The engines folder must be yours and writable by you only, or it is `WRITE_FAILED`. A command that needs an engine uses the installed, checked copy first and the one on PATH otherwise, names which ran in its answer, never downloads one, and without it is `ENGINE_MISSING` with the install line (experimental) |
@@ -365,6 +369,7 @@ get`, `set` and `show`. Experimental in v1.4.0: `engine install`, `list`,
 `extract` and `show`, and `audio convert`, `compress` and `trim`, and
 `document word convert`, `sheet convert`, `slide convert` and `pdf
 convert`, and `archive create`, `convert`, `list`, `check` and `extract`.
+Experimental in the next release: `file show`, `list`, `compare` and `move`.
 
 ## Size and memory
 
