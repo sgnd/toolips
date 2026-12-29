@@ -150,16 +150,21 @@ type ffmpegError struct{ last string }
 func (e *ffmpegError) Error() string { return "ffmpeg: " + e.last }
 
 // runFFmpeg runs bin with args, without a shell or terminal input, and
-// returns what it wrote to stderr. A signal to Toolips reaches it too. In
-// a command it starts the long run instead (errDetached); in the long run
-// it waits for its turn and copies stderr to the run's log.
+// returns the first 64 KiB it wrote to stderr. A signal to Toolips reaches
+// it too. In a command it starts the long run instead (errDetached); in
+// the long run it waits for its turn and copies stderr to the run's log.
 func runFFmpeg(bin string, args []string) (string, error) {
+	return runFFmpegKeep(bin, args, 64<<10)
+}
+
+// runFFmpegKeep is runFFmpeg keeping the first keep bytes of stderr.
+func runFFmpegKeep(bin string, args []string, keep int) (string, error) {
 	if runChild == nil && longRuns {
 		return "", startRun()
 	}
 	c := exec.CommandContext(context.Background(), bin, args...)
 	var stderr bytes.Buffer
-	var w io.Writer = &limitWriter{w: &stderr, n: 64 << 10}
+	var w io.Writer = &limitWriter{w: &stderr, n: keep}
 	if runChild != nil {
 		if err := runChild.Heavy(); err != nil {
 			return "", &ffmpegError{last: "waiting for the run before: " + err.Error()}

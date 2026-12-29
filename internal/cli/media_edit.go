@@ -213,7 +213,7 @@ type mediaStream struct {
 
 type mediaShowOut struct {
 	Format   string        `json:"format"`
-	Duration float64       `json:"duration_seconds"`
+	Duration *float64      `json:"duration_seconds"` // nil when ffmpeg does not know it
 	Bitrate  int           `json:"bitrate_kbps"`
 	Streams  []mediaStream `json:"streams"`
 	Engine   engineUsed    `json:"engine"`
@@ -221,7 +221,11 @@ type mediaShowOut struct {
 
 func (m mediaShowOut) Text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "format:   %s\nduration: %.3f s\nbitrate:  %d kbit/s\n", m.Format, m.Duration, m.Bitrate)
+	dur := "unknown"
+	if m.Duration != nil {
+		dur = strconv.FormatFloat(*m.Duration, 'f', 3, 64) + " s"
+	}
+	fmt.Fprintf(&b, "format:   %s\nduration: %s\nbitrate:  %d kbit/s\n", m.Format, dur, m.Bitrate)
 	for _, s := range m.Streams {
 		fmt.Fprintf(&b, "stream %d: %s %s", s.Index, s.Kind, s.Codec)
 		if s.Width > 0 {
@@ -235,6 +239,9 @@ func (m mediaShowOut) Text() string {
 	return b.String() + "ffmpeg: " + out.SafeText(m.Engine.Path) + " (" + m.Engine.From + ")\n"
 }
 
+// showReportKeep is how much of ffmpeg's report video show reads.
+const showReportKeep = 4 << 20
+
 var (
 	reInput    = regexp.MustCompile(`(?m)^Input #0, ([a-z0-9_]+)`)
 	reDuration = regexp.MustCompile(`Duration: ([0-9]+):([0-9]{2}):([0-9]{2}(?:\.[0-9]+)?)`)
@@ -245,10 +252,11 @@ var (
 )
 
 // parseMediaInfo reads the report ffmpeg prints about its input. ok is
-// false when there is none.
+// false when there is none, or when it lacks the Duration line or any
+// stream (a report cut short). A Duration of N/A is a nil Duration.
 func parseMediaInfo(s string) (m mediaShowOut, ok bool) {
 	f := reInput.FindStringSubmatch(s)
-	if f == nil {
+	if f == nil || !strings.Contains(s, "Duration: ") {
 		return m, false
 	}
 	m.Format, m.Streams = f[1], []mediaStream{}
@@ -256,7 +264,8 @@ func parseMediaInfo(s string) (m mediaShowOut, ok bool) {
 		h, _ := strconv.Atoi(d[1])
 		mi, _ := strconv.Atoi(d[2])
 		sec, _ := strconv.ParseFloat(d[3], 64)
-		m.Duration = float64(h*3600+mi*60) + sec
+		v := float64(h*3600+mi*60) + sec
+		m.Duration = &v
 	}
 	if b := reBitrate.FindStringSubmatch(s); b != nil {
 		m.Bitrate, _ = strconv.Atoi(b[1])
@@ -274,7 +283,7 @@ func parseMediaInfo(s string) (m mediaShowOut, ok bool) {
 		}
 		m.Streams = append(m.Streams, ms)
 	}
-	return m, true
+	return m, len(m.Streams) > 0
 }
 
 func videoShow() *cobra.Command {
@@ -296,17 +305,20 @@ sample rate and channels of a sound stream. It writes nothing.
 			}
 			// ffmpeg with an input and no output reports the input, then
 			// exits 1 because there is nothing to write.
-			stderr, err := runFFmpeg(eng.Path, ffmpegArgs("info", src, nil, ""))
+			// Long metadata tags come before the streams, so this call keeps
+			// far more of the report than the others.
+			stderr, err := runFFmpegKeep(eng.Path, ffmpegArgs("info", src, nil, ""), showReportKeep)
 			if handedOff(err) {
 				return err
 			}
 			m, ok := parseMediaInfo(stderr)
 			var fe *ffmpegError
-			if !ok && errors.As(err, &fe) {
+			switch {
+			case !ok && !reInput.MatchString(stderr) && errors.As(err, &fe):
 				return ffmpegFailed(fe)
-			}
-			if !ok {
-				return out.E(out.CodeCommandFailed, "check that the input is a media file ffmpeg reads", "ffmpeg did not describe %s", args[0])
+			case !ok:
+				return out.E(out.CodeCommandFailed, "check that the input is a media file ffmpeg reads; a file with very long metadata may need its tags removed first",
+					"ffmpeg's report of %s has no length line or no stream", args[0])
 			}
 			m.Engine = eng
 			return done(cmd, m)

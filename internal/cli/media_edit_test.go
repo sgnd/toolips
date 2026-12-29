@@ -113,7 +113,7 @@ At least one output file must be specified
 
 func TestParseMediaInfo(t *testing.T) {
 	m, ok := parseMediaInfo(ffmpegReport)
-	if !ok || m.Format != "mov" || m.Duration != 65.5 || m.Bitrate != 812 || len(m.Streams) != 2 {
+	if !ok || m.Format != "mov" || m.Duration == nil || *m.Duration != 65.5 || m.Bitrate != 812 || len(m.Streams) != 2 {
 		t.Fatalf("got %+v, %v", m, ok)
 	}
 	v, a := m.Streams[0], m.Streams[1]
@@ -125,6 +125,19 @@ func TestParseMediaInfo(t *testing.T) {
 	}
 	if _, ok := parseMediaInfo("file:/tmp/a.mov: Invalid data found when processing input\n"); ok {
 		t.Error("an error was read as a report")
+	}
+	// A report cut before its streams, or before its length line, is no report.
+	cut := ffmpegReport[:strings.Index(ffmpegReport, "  Stream")]
+	if _, ok := parseMediaInfo(cut); ok {
+		t.Error("a report without streams was read")
+	}
+	if _, ok := parseMediaInfo(ffmpegReport[:strings.Index(ffmpegReport, "  Duration")]); ok {
+		t.Error("a report without its length line was read")
+	}
+	// An unknown length is unknown, not 0.
+	na := strings.Replace(ffmpegReport, "Duration: 00:01:05.50", "Duration: N/A", 1)
+	if m, ok := parseMediaInfo(na); !ok || m.Duration != nil || !strings.Contains(m.Text(), "duration: unknown") {
+		t.Errorf("N/A length: %+v, %v", m, ok)
 	}
 }
 
@@ -165,6 +178,21 @@ func TestVideoShowReadsTheReport(t *testing.T) {
 	want := "-hide_banner -nostdin -loglevel info -protocol_whitelist file -format_whitelist " + mediaFormats + " -i file:" + filepath.Join(dir, "-x.mov")
 	if got := strings.TrimSpace(string(b)); got != want {
 		t.Errorf("ffmpeg got %q, want %q", got, want)
+	}
+	// A report without streams is COMMAND_FAILED, never an empty answer.
+	cut := filepath.Join(t.TempDir(), "cut")
+	_ = os.WriteFile(cut, []byte(ffmpegReport[:strings.Index(ffmpegReport, "  Stream")]), 0o600)
+	scriptFFmpeg(t, "/bin/cat '"+cut+"' >&2\nexit 1\n")
+	if code, env := runFailure(t, []string{"video", "show", "-o", "json", "--", "-x.mov"}); code != 1 || errCode(env) != "COMMAND_FAILED" {
+		t.Errorf("report without streams: exit %d, %v", code, env)
+	}
+	// An unknown length is null in JSON.
+	na := filepath.Join(t.TempDir(), "na")
+	_ = os.WriteFile(na, []byte(strings.Replace(ffmpegReport, "Duration: 00:01:05.50", "Duration: N/A", 1)), 0o600)
+	scriptFFmpeg(t, "/bin/cat '"+na+"' >&2\nexit 1\n")
+	code, env = runFailure(t, []string{"video", "show", "-o", "json", "--", "-x.mov"})
+	if d, has := env["data"].(map[string]any)["duration_seconds"]; code != 0 || !has || d != nil {
+		t.Errorf("N/A length: exit %d, %v", code, env)
 	}
 	// A file ffmpeg cannot read is COMMAND_FAILED with its last line.
 	scriptFFmpeg(t, "echo 'Invalid data found when processing input' >&2\nexit 1\n")
@@ -228,6 +256,18 @@ func TestMediaEditWithRealFFmpeg(t *testing.T) {
 	}
 	if streams, _ := data["streams"].([]any); len(streams) != 2 {
 		t.Errorf("trimmed clip streams: %v", data)
+	}
+	// A clip whose metadata comment is far longer than 64 KiB is still read whole.
+	long := filepath.Join(dir, "long.mp4")
+	comment := strings.Repeat("a line of a long comment\n", 3000)
+	mk = exec.Command(bin, "-hide_banner", "-loglevel", "error", "-i", src, "-c", "copy", "-metadata", "comment="+comment, long)
+	if b, err := mk.CombinedOutput(); err != nil {
+		t.Fatalf("making the long-tag clip: %v %s", err, b)
+	}
+	code, env = runFailure(t, []string{"video", "show", long, "-o", "json"})
+	data, _ = env["data"].(map[string]any)
+	if d, _ := data["duration_seconds"].(float64); code != 0 || d < 2.9 || d > 3.2 || len(data["streams"].([]any)) != 2 {
+		t.Errorf("long-tag clip: exit %d, %v", code, data["duration_seconds"])
 	}
 	if code, env := runFailure(t, []string{"video", "show", filepath.Join(dir, "frame.png"), "-o", "json"}); code != 1 || errCode(env) != "COMMAND_FAILED" {
 		t.Errorf("a picture is not a media file ffmpeg may read here: exit %d, %v", code, env)
