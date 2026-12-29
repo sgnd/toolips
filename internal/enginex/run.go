@@ -338,9 +338,21 @@ func RemoveRun(id string) error {
 // PID and its group's ID, so they name that run and nothing else. The child
 // removes its unfinished output and ends with CANCELLED. A run that ended
 // already, or is still starting (no PID yet), is left as it is.
+//
+// The request is recorded first: the signal reaches the engine too, and the
+// child may see the engine end before its own signal handler runs.
 func Stop(id string) (Run, error) {
-	r, err := Look(id)
+	dir, err := runDir(id)
+	if err != nil {
+		return Run{}, err
+	}
+	r, err := look(dir)
 	if err != nil || !r.Alive() || r.PID <= 0 {
+		return r, err
+	}
+	if f, err := create(dir, "stop"); err == nil {
+		_ = f.Close()
+	} else if !errors.Is(err, os.ErrExist) {
 		return r, err
 	}
 	return r, terminate(r.PID)
@@ -407,6 +419,12 @@ func (c *Child) Heavy() error {
 	c.heavy = f
 	c.logf("started")
 	return nil
+}
+
+// StopAsked says --stop asked this run to stop.
+func (c *Child) StopAsked() bool {
+	_, err := os.Lstat(filepath.Join(c.dir, "stop"))
+	return err == nil
 }
 
 // Finish records the exit code of the run.
