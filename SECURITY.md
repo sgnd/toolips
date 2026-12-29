@@ -34,6 +34,11 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
 
 - Pure Go (`CGO_ENABLED=0`); no account, billing or feature gates in the CLI.
 - Write commands support `--dry-run`.
+- `archive extract` checks every entry before it writes one: an archive
+  with a name or link that leaves the target folder is refused whole. It
+  writes through a folder handle that cannot leave the target, never over
+  an existing file, and never writes links or devices. Archive reads stop
+  at 100,000 entries and 4 GiB unpacked, counted while reading.
 - Output for agents is one JSON envelope (`-o json`), and nothing is
   forwarded anywhere.
 - Steps that need a person stop an AI agent. Toolips counts its caller as

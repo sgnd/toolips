@@ -19,7 +19,7 @@ instead.
    regex search and replace, splitting long texts, subtitle files, time
    zones, cron schedules, number bases and units, password strength and
    hashes, certificate files (show, check, PEM, DER and PKCS#12), zip,
-   tar and tar.gz archives (list, check), and PDF
+   tar and tar.gz archives (list, check, extract), and PDF
    checks, bookmarks, attachments and forms. Do
    not shell out to ad-hoc scripts when a Toolips command exists.
 2. At the start, run `toolips schema` (every command, flag and tier) or
@@ -78,6 +78,7 @@ instead.
 
 - `toolips agent skill install`: Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips
 - `toolips archive check`: Read an archive whole and flag entries that leave its folder
+- `toolips archive extract`: Unpack an archive into a folder, never outside it
 - `toolips archive list`: List the entries of an archive
 - `toolips audio compress`: Make audio smaller at a lower bitrate
 - `toolips audio trim`: Keep the part of an audio file between two times

@@ -685,7 +685,7 @@ func TestFolderWritersHaveTheReplaceStop(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	want := []string{"data csv split", "document mail extract", "document pdf attachment extract", "document pdf image extract", "document pdf split", "image compress", "image convert", "image crop", "image edit", "image resize", "image rotate", "image strip", "text split"} // text split: TestBatch2ToolsWrite; data csv split: TestCSVSplit; attachment extract: TestPDFAttachmentExtractReplaceStop; mail extract: TestMailExtractStaysInFolder
+	want := []string{"archive extract", "data csv split", "document mail extract", "document pdf attachment extract", "document pdf image extract", "document pdf split", "image compress", "image convert", "image crop", "image edit", "image resize", "image rotate", "image strip", "text split"} // archive extract: TestArchiveExtractReplaceStop; text split: TestBatch2ToolsWrite; data csv split: TestCSVSplit; attachment extract: TestPDFAttachmentExtractReplaceStop; mail extract: TestMailExtractStaysInFolder
 	if !slices.Equal(got, want) {
 		t.Fatalf("folder writers changed: got %v, want %v; add a case here for the new one", got, want)
 	}

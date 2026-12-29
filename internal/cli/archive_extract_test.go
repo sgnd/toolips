@@ -68,3 +68,25 @@ func TestArchiveExtractUsage(t *testing.T) {
 		t.Fatalf("exit %d %v", code, env)
 	}
 }
+
+// --overwrite of a folder with more than three files needs --yes from an
+// agent, and nothing is replaced without it.
+func TestArchiveExtractReplaceStop(t *testing.T) {
+	arc := writeZip(t, "a.txt")
+	dest := t.TempDir()
+	for _, n := range []string{"1", "2", "3", "4"} {
+		if err := os.WriteFile(filepath.Join(dest, n), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, env := runFailure(t, []string{"archive", "extract", arc, "--to-dir", dest, "--overwrite", "-o", "json"})
+	if code != 6 || errOf(env)["code"] != "CONFIRM_REQUIRED" {
+		t.Fatalf("exit %d %v", code, env)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "a.txt")); !os.IsNotExist(err) {
+		t.Fatal("wrote without --yes")
+	}
+	if code, env = runFailure(t, []string{"archive", "extract", arc, "--to-dir", dest, "--overwrite", "--yes", "-o", "json"}); code != 0 {
+		t.Fatalf("with --yes: exit %d %v", code, env)
+	}
+}
