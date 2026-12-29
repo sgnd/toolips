@@ -147,11 +147,17 @@ type ffmpegError struct{ last string }
 func (e *ffmpegError) Error() string { return "ffmpeg: " + e.last }
 
 // runFFmpeg runs bin with args, without a shell or terminal input, and
-// returns what it wrote to stderr. A signal to Toolips reaches it too.
+// returns the first 64 KiB it wrote to stderr. A signal to Toolips reaches
+// it too.
 func runFFmpeg(bin string, args []string) (string, error) {
+	return runFFmpegKeep(bin, args, 64<<10)
+}
+
+// runFFmpegKeep is runFFmpeg keeping the first keep bytes of stderr.
+func runFFmpegKeep(bin string, args []string, keep int) (string, error) {
 	c := exec.CommandContext(context.Background(), bin, args...)
 	var stderr bytes.Buffer
-	c.Stderr = &limitWriter{w: &stderr, n: 64 << 10}
+	c.Stderr = &limitWriter{w: &stderr, n: keep}
 	if err := c.Start(); err != nil {
 		return "", &ffmpegError{last: err.Error()}
 	}
