@@ -148,6 +148,12 @@ func init() {
 
 		{Type: "video", Verb: "convert", Use: "FILE --to FILE", Short: "Convert a video to MP4, MKV, WebM, MOV, AVI or GIF", Batch: 1, Needs: "ffmpeg", Experimental: true, Make: videoConvert},
 		{Type: "audio", Verb: "convert", Use: "FILE --to FILE", Short: "Convert audio, or the sound of a video, to MP3, M4A, WAV, FLAC or Ogg", Batch: 1, Needs: "ffmpeg", Experimental: true, Make: audioConvert},
+		{Type: "video", Verb: "compress", Use: "FILE --to FILE", Short: "Make a video smaller as H.264 in MP4, MKV or MOV", Batch: 1, Needs: "ffmpeg", Experimental: true, Make: videoCompress},
+		{Type: "video", Verb: "trim", Use: "FILE --to FILE", Short: "Keep the part of a video between two times", Batch: 1, Needs: "ffmpeg", Experimental: true, Make: videoTrim},
+		{Type: "video", Verb: "extract", Use: "FILE --to FILE", Short: "Take the sound or one frame out of a video", Batch: 1, Needs: "ffmpeg", Experimental: true, Make: videoExtract},
+		{Type: "video", Verb: "show", Use: "FILE", Short: "Show the format, length and streams of a video or audio file", Batch: 1, Needs: "ffmpeg", Experimental: true, Make: videoShow},
+		{Type: "audio", Verb: "compress", Use: "FILE --to FILE", Short: "Make audio smaller at a lower bitrate", Batch: 1, Needs: "ffmpeg", Experimental: true, Make: audioCompress},
+		{Type: "audio", Verb: "trim", Use: "FILE --to FILE", Short: "Keep the part of an audio file between two times", Batch: 1, Needs: "ffmpeg", Experimental: true, Make: audioTrim},
 		{Type: "video", Area: "subtitle", Verb: "convert", Use: "[FILE]", Short: "Convert subtitles between SRT and WebVTT", Batch: 2, Experimental: true, Make: videoSubtitleConvert},
 		{Type: "video", Area: "subtitle", Verb: "edit", Use: "[FILE]", Short: "Shift or stretch the times of subtitles", Batch: 2, Experimental: true, Make: videoSubtitleEdit},
 
@@ -192,6 +198,7 @@ func init() {
 
 		{Type: "engine", Verb: "install", Use: "NAME", Short: "Download and check an engine such as ffmpeg, after asking once", Batch: 1, Experimental: true, Make: engineInstall},
 		{Type: "engine", Verb: "list", Short: "List the engines Toolips can install and where each is found", Batch: 1, Experimental: true, Make: engineList},
+		{Type: "engine", Verb: "test", Use: "NAME", Short: "Run the engine that commands use and print its version", Batch: 1, Experimental: true, Make: engineTest},
 		{Type: "engine", Verb: "uninstall", Use: "NAME", Short: "Remove an engine that Toolips installed", Batch: 1, Experimental: true, Make: engineUninstall},
 
 		{Type: "snippet", Verb: "create", Use: "NAME --step STEP [--step STEP...]", Short: "Save a chain of Toolips commands under a name", Batch: 2, Experimental: true, Make: snippetCreate},
@@ -358,11 +365,12 @@ var tiers = map[string]tier{
 	"security check": tierRead, "security hash": tierRead, "security convert": tierChange,
 	"text encode": tierChange, "text decode": tierChange, "text hash": tierRead,
 	"text edit": tierChange, "text query": tierRead, "text split": tierChange, "text create": tierRead,
-	"video convert": tierChange, "video edit": tierChange,
-	"audio convert": tierChange,
+	"video convert": tierChange, "video edit": tierChange, "video compress": tierChange,
+	"video trim": tierChange, "video extract": tierChange, "video show": tierRead,
+	"audio convert": tierChange, "audio compress": tierChange, "audio trim": tierChange,
 
 	// A download: a person is asked once, and an agent needs --yes.
-	"engine install": tierConfirm, "engine list": tierRead, "engine uninstall": tierChange,
+	"engine install": tierConfirm, "engine list": tierRead, "engine test": tierRead, "engine uninstall": tierChange,
 	"time show": tierRead, "time convert": tierRead, "time compare": tierRead,
 	"number convert": tierRead,
 	"file hash":      tierRead, "file check": tierRead,
