@@ -40,7 +40,7 @@ func TestExtractRefusesEntriesThatLeave(t *testing.T) {
 func TestExtractSkipsLinks(t *testing.T) {
 	arc := tarOf(t, false,
 		tar.Header{Name: "d/", Typeflag: tar.TypeDir},
-		tar.Header{Name: "d/l", Typeflag: tar.TypeSymlink, Linkname: "../f"},
+		tar.Header{Name: "d/l", Typeflag: tar.TypeSymlink, Linkname: "x"},
 		reg("f"),
 		tar.Header{Name: "h", Typeflag: tar.TypeLink, Linkname: "f"},
 		tar.Header{Name: "fifo", Typeflag: tar.TypeFifo},
@@ -92,5 +92,30 @@ func TestExtractExecBit(t *testing.T) {
 	}
 	if fi, _ := os.Stat(filepath.Join(dir, "a.txt")); fi.Mode()&0o111 != 0 {
 		t.Fatalf("a.txt mode %v", fi.Mode())
+	}
+}
+
+// Names Windows keeps for devices, streams and trailing dots or spaces are
+// refused on every system, so this runs on the Windows runners of CI too.
+func TestExtractRefusesWindowsNames(t *testing.T) {
+	for _, n := range []string{"CON", "nul.txt", "dir/COM1", "LPT3.log", "a.txt:stream", "a.", "b ", "C:x"} {
+		dir := t.TempDir()
+		if _, _, err := Extract(zipOf(t, "ok.txt", n), dir); !errors.Is(err, ErrUnsafe) {
+			t.Errorf("%q: err = %v", n, err)
+		}
+		if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+			t.Errorf("%q: wrote %v", n, ents)
+		}
+	}
+}
+
+// A link chain is refused whole, though extract would not write the links.
+func TestExtractRefusesLinkChains(t *testing.T) {
+	arc := tarOf(t, false,
+		tar.Header{Name: "deep/er", Typeflag: tar.TypeSymlink, Linkname: "."},
+		reg("deep/er/pwned"),
+	)
+	if _, _, err := Extract(arc, t.TempDir()); !errors.Is(err, ErrUnsafe) {
+		t.Fatalf("err = %v", err)
 	}
 }

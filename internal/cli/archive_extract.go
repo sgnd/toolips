@@ -3,7 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -24,9 +24,10 @@ whose name or link leaves the folder is ARCHIVE_UNSAFE, and nothing is
 written. Files and folders are written; links, devices and the like are not,
 and the answer names them in its note. Files get mode 644, or 755 when the
 archive marks them executable, less your umask. The files reach the folder
-only when every one is written. A folder that holds files is not touched
-without --overwrite; with it, files at the top of the folder are replaced,
-and a folder of the archive that the target already has stops the run.
+only when every one is written. A target folder that is a symlink is
+refused. A folder that holds files is not touched without --overwrite;
+with it, files at the top of the folder are replaced, and a folder of the
+archive that the target already has stops the run.
 
 ` + archiveCaps,
 		Example: `  toolips archive extract site.tar.gz --to-dir site`,
@@ -39,16 +40,14 @@ and a folder of the archive that the target already has stops the run.
 			if outDir == "" {
 				outDir = trimArchiveExt(args[0])
 			}
+			if fi, err := os.Lstat(outDir); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+				return out.Usage("%s is a symlink; name the folder it points to with --to-dir", outDir)
+			}
 			if err := refuseFilledDir(cmd, outDir); err != nil {
 				return err
 			}
 			if g.dryRun {
-				if err := archx.Walk(args[0], func(e archx.Entry, _ io.Reader) error {
-					if !archx.Safe(e) {
-						return fmt.Errorf("%w: %q", archx.ErrUnsafe, e.Name)
-					}
-					return nil
-				}); err != nil {
+				if err := archx.CheckAll(args[0]); err != nil {
 					return archiveErr(err, args[0])
 				}
 				return done(cmd, newFilesOut([]string{outDir}, "would unpack the archive into "+outDir))
@@ -74,7 +73,7 @@ and a folder of the archive that the target already has stops the run.
 			}
 			note := ""
 			if len(skipped) > 0 {
-				note = fmt.Sprintf("not written (links and special entries): %s", out.SafeText(strings.Join(skipped, ", ")))
+				note = fmt.Sprintf("not written (links and special entries): %s", strings.Join(skipped, ", "))
 			}
 			return done(cmd, newFilesOut(paths, note))
 		},
