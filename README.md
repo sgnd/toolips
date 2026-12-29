@@ -75,6 +75,15 @@ scoop install sgnd/toolips
 
 Updates come with `scoop update`, then `scoop update toolips`.
 
+On macOS and Linux, with [Homebrew](https://brew.sh), after the next
+release:
+
+```sh
+brew install sgnd/tap/toolips
+```
+
+Updates come with `brew upgrade toolips`.
+
 To check a download yourself, use the build provenance of the release
 workflow:
 
@@ -402,7 +411,8 @@ script, and fails when one is over.
 
    If you chose another folder, or built from source, `command -v toolips`
    shows where it is. On Windows, delete `toolips.exe` where you put it, or run
-   `scoop uninstall toolips` when Scoop installed it.
+   `scoop uninstall toolips` when Scoop installed it, and on macOS and Linux
+   run `brew uninstall toolips` when Homebrew installed it.
 2. Remove the skill folders that `toolips agent skill install` wrote, with
    the `.bak` copies in them:
 

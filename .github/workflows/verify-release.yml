@@ -5,8 +5,8 @@ name: verify-release
 # checks them) and their build provenance against release.yml; then, on
 # Ubuntu, macOS and Windows, that platform's download checked again,
 # Toolips installed the way the README says (install.sh from main into a
-# fresh folder; Scoop on Windows) and `toolips version` compared with the
-# tag.
+# fresh folder; Scoop on Windows; Homebrew on macOS once the tap has the
+# formula) and `toolips version` compared with the tag.
 #
 # It runs when the Release workflow ends green. It listens for that run and
 # not for the release itself: release.yml publishes with GITHUB_TOKEN, and
@@ -193,3 +193,47 @@ jobs:
           $got = (toolips version -o json | ConvertFrom-Json).data.version
           if ('v' + $got.TrimStart('v') -ne $env:TAG) { Write-Output "::error::scoop installed $got, not $env:TAG"; exit 1 }
           Write-Output "ok: scoop installed $got"
+
+  homebrew:
+    name: brew on macos-latest
+    needs: files
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      FORMULA: https://raw.githubusercontent.com/sgnd/homebrew-tap/main/Formula/toolips.rb
+    steps:
+      # release.yml writes the formula after the Scoop manifest, and only
+      # once the secret HOMEBREW_TAP_DEPLOY_KEY is set. No formula in the tap
+      # yet: the steps below are skipped, not failed. A formula: wait until
+      # it names this tag (ten minutes at most)
+      - name: Wait for the Homebrew formula
+        id: formula
+        run: |
+          for _ in $(seq 20); do
+            code=$(curl --proto '=https' --tlsv1.2 -sS -o formula.rb -w '%{http_code}' "$FORMULA") || code=000
+            if [ "$code" = 404 ]; then
+              echo "::notice::sgnd/homebrew-tap has no Formula/toolips.rb yet, so brew install is not checked; see CONTRIBUTING.md, \"The Homebrew formula\""
+              echo "found=false" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$code" = 200 ] && grep -q "/releases/download/$TAG/" formula.rb; then
+              echo "ok: the formula is $TAG"
+              echo "found=true" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::the Homebrew formula does not name $TAG (last answer $code); see CONTRIBUTING.md, \"The Homebrew formula\""
+          exit 1
+      # the README's line
+      - name: Install
+        if: steps.formula.outputs.found == 'true'
+        run: brew install sgnd/tap/toolips
+      - name: The installed version is the tag
+        if: steps.formula.outputs.found == 'true'
+        run: |
+          got=$("$(brew --prefix)/bin/toolips" version -o json | jq -r .data.version)
+          [ "v${got#v}" = "$TAG" ] || { echo "::error::brew installed $got, not $TAG"; exit 1; }
+          echo "ok: brew installed $got"

@@ -16,8 +16,9 @@ jobs:
     name: Release
     needs: test
     runs-on: ubuntu-latest
-    # holds the secret RELEASE_SIGNING_KEY; only v* tags may use it
-    # (CONTRIBUTING.md, "The release signing key")
+    # holds the secrets RELEASE_SIGNING_KEY, SCOOP_BUCKET_DEPLOY_KEY and
+    # HOMEBREW_TAP_DEPLOY_KEY; only v* tags may use them (CONTRIBUTING.md,
+    # "The release signing key", "The Scoop manifest", "The Homebrew formula")
     environment: release
     permissions:
       contents: write     # create the release
@@ -122,4 +123,45 @@ jobs:
             git -C "$RUNNER_TEMP/bucket" push origin HEAD:main && exit 0
           done
           echo "::error::the clone of or the push to sgnd/scoop-bucket failed three times; see CONTRIBUTING.md, \"The Scoop manifest\""
+          exit 1
+      # the formula in sgnd/homebrew-tap follows the release just published
+      # when it is the highest vX.Y.Z tag (fetch-depth 0 fetched every tag):
+      # its SHA-256 lines come from the checksums.txt this job just signed.
+      # It passes the tap's own Formulae check before the push, and the
+      # deploy key can write to that one repository only. Until the secret
+      # exists the step does nothing (CONTRIBUTING.md, "The Homebrew formula").
+      # It comes after the Scoop step, so a failure here never holds the
+      # manifest back
+      - name: Update the Homebrew formula
+        env:
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          # awk reads every line, so git is not cut off
+          highest=$(git tag --list 'v*' --sort=-v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !f { print; f = 1 }')
+          [ "$highest" = "$GITHUB_REF_NAME" ] || { echo "$GITHUB_REF_NAME is not the highest version ($highest), so the formula stays"; exit 0; }
+          [ -n "$DEPLOY_KEY" ] || { echo "::warning::the secret HOMEBREW_TAP_DEPLOY_KEY is not set, so the Homebrew formula is not updated; see CONTRIBUTING.md, \"The Homebrew formula\""; exit 0; }
+          key="$RUNNER_TEMP/tap-key"
+          hosts="$RUNNER_TEMP/known_hosts"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" >"$key")
+          # GitHub's published host key, so the push goes to github.com only
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >"$hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$hosts -o StrictHostKeyChecking=yes"
+          # the clone can fail and another tool may push to the tap at the
+          # same time: start again from a fresh clone, three tries at most,
+          # with a pause between two tries
+          for try in 1 2 3; do
+            [ "$try" = 1 ] || sleep $(((try - 1) * 10))
+            rm -rf "$RUNNER_TEMP/tap"
+            git clone --depth 1 git@github.com:sgnd/homebrew-tap.git "$RUNNER_TEMP/tap" || continue
+            mkdir -p "$RUNNER_TEMP/tap/Formula"
+            scripts/homebrew-formula.sh "$GITHUB_REF_NAME" dist/checksums.txt >"$RUNNER_TEMP/tap/Formula/toolips.rb"
+            # a formula that fails the tap's check is never pushed
+            scripts/homebrew-tap-check.sh "$RUNNER_TEMP/tap/Formula/toolips.rb"
+            git -C "$RUNNER_TEMP/tap" add Formula/toolips.rb
+            if git -C "$RUNNER_TEMP/tap" diff --cached --quiet; then echo "the formula is already $GITHUB_REF_NAME"; exit 0; fi
+            git -C "$RUNNER_TEMP/tap" -c user.name="toolips release" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "toolips $GITHUB_REF_NAME"
+            git -C "$RUNNER_TEMP/tap" push origin HEAD:main && exit 0
+          done
+          echo "::error::the clone of or the push to sgnd/homebrew-tap failed three times; see CONTRIBUTING.md, \"The Homebrew formula\""
           exit 1
