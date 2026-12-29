@@ -10,6 +10,9 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"github.com/sgnd/toolips/internal/confx"
+	"github.com/sgnd/toolips/internal/enginex"
 )
 
 // leafCommands is the path of every tool command the binary has: the table
@@ -309,5 +312,76 @@ func TestPlanNamesTheNewestRelease(t *testing.T) {
 	}
 	if want := "As of " + newest[1] + "."; !strings.HasPrefix(strings.TrimSpace(plan[i+len("\n## Works today\n"):]), want) {
 		t.Errorf("the \"Works today\" section of docs/plan.md does not start with %q", want)
+	}
+}
+
+// keptNames are the names of what Toolips writes in its own folder, taken
+// from the code that writes them: the snippets folder, the settings file,
+// and the engines and runs folders.
+func keptNames(t *testing.T) []string {
+	t.Helper()
+	dir, err := confx.Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snippet, err := confx.SnippetPath("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := confx.SettingsPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	engines, err := enginex.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := enginex.RunsRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range []string{filepath.Dir(snippet), settings, engines, runs} {
+		rel, err := filepath.Rel(dir, p)
+		if err != nil || strings.Contains(rel, string(filepath.Separator)) || rel == ".." {
+			t.Fatalf("%s is not directly in %s", p, dir)
+		}
+		names = append(names, rel)
+	}
+	return names
+}
+
+// noCacheOrLog matches a claim that Toolips keeps no cache or log, in any
+// order: "no cache or log", "no log or cache", "no cache, log or secret",
+// "keeps no log", "no logs".
+var noCacheOrLog = regexp.MustCompile(`\bno (?:[a-z]+(?:,| or| and) )*(?:caches?|logs?)\b`)
+
+// The README's "What Toolips keeps on disk" and its Uninstall steps name
+// everything Toolips writes in its folder, and no longer say it keeps no
+// cache or log (untrue since v1.4.0, which added the runs folder).
+func TestReadmeNamesWhatToolipsKeeps(t *testing.T) {
+	readme := repoFile(t, "README.md")
+	bullet := bulletWith(t, readme, "What Toolips keeps on disk.")
+	i := strings.Index(readme, "\n## Uninstall\n")
+	if i < 0 {
+		t.Fatal("no \"## Uninstall\" section in README.md")
+	}
+	uninstall := readme[i+1:]
+	if j := strings.Index(uninstall[1:], "\n## "); j >= 0 {
+		uninstall = uninstall[:j+1]
+	}
+	security := bulletWith(t, repoFile(t, "SECURITY.md"), "Toolips stores nothing on disk")
+	for _, name := range keptNames(t) {
+		for where, text := range map[string]string{"the bullet \"What Toolips keeps on disk\"": bullet, "the Uninstall section": uninstall, "SECURITY.md's storage item": security} {
+			if !strings.Contains(text, "`"+name+"`") {
+				t.Errorf("%s does not name `%s`, which Toolips writes", where, name)
+			}
+		}
+	}
+	for _, f := range sweptDocs {
+		body := strings.ToLower(strings.Join(strings.Fields(repoFile(t, f...)), " "))
+		if m := noCacheOrLog.FindString(body); m != "" {
+			t.Errorf("%s says %q, but Toolips keeps the logs of long runs", filepath.Join(f...), m)
+		}
 	}
 }

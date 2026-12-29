@@ -202,18 +202,26 @@ jobs:
     permissions:
       contents: read
     env:
+      GH_TOKEN: ${{ github.token }}
       FORMULA: https://raw.githubusercontent.com/sgnd/homebrew-tap/main/Formula/toolips.rb
     steps:
       # release.yml writes the formula after the Scoop manifest, and only
       # once the secret HOMEBREW_TAP_DEPLOY_KEY is set. No formula in the tap
-      # yet: the steps below are skipped, not failed. A formula: wait until
-      # it names this tag (ten minutes at most)
+      # and none in its history: the steps below are skipped, not failed.
+      # Once the tap has ever held Formula/toolips.rb, a missing formula
+      # fails. A formula: wait until it names this tag (ten minutes at most)
       - name: Wait for the Homebrew formula
         id: formula
         run: |
           for _ in $(seq 20); do
             code=$(curl --proto '=https' --tlsv1.2 -sS -o formula.rb -w '%{http_code}' "$FORMULA") || code=000
             if [ "$code" = 404 ]; then
+              # read-only: the tap's commits that touched the formula
+              ever=$(gh api "repos/sgnd/homebrew-tap/commits?path=Formula/toolips.rb&per_page=1" --jq length) || { echo "::error::could not read the history of sgnd/homebrew-tap"; exit 1; }
+              if [ "$ever" != 0 ]; then
+                echo "::error::sgnd/homebrew-tap had Formula/toolips.rb but has it no more; see CONTRIBUTING.md, \"The Homebrew formula\""
+                exit 1
+              fi
               echo "::notice::sgnd/homebrew-tap has no Formula/toolips.rb yet, so brew install is not checked; see CONTRIBUTING.md, \"The Homebrew formula\""
               echo "found=false" >>"$GITHUB_OUTPUT"
               exit 0

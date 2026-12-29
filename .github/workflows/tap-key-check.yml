@@ -1,0 +1,34 @@
+name: tap-key-check
+
+# Checks that the secret HOMEBREW_TAP_DEPLOY_KEY of the environment release
+# opens sgnd/homebrew-tap: one git ls-remote with that key. It reads only
+# and pushes nothing. By hand: Actions, tap-key-check
+# (CONTRIBUTING.md, "The Homebrew formula").
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: The tap's deploy key
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    steps:
+      - name: Read sgnd/homebrew-tap with the deploy key
+        env:
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          [ -n "$DEPLOY_KEY" ] || { echo "::error::the secret HOMEBREW_TAP_DEPLOY_KEY of the environment release is not set; see CONTRIBUTING.md, \"The Homebrew formula\""; exit 1; }
+          key="$RUNNER_TEMP/tap-key"
+          hosts="$RUNNER_TEMP/known_hosts"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" >"$key")
+          # GitHub's published host key, so the key is offered to github.com only
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >"$hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$hosts -o StrictHostKeyChecking=yes"
+          git ls-remote git@github.com:sgnd/homebrew-tap.git HEAD >/dev/null || { echo "::error::the deploy key does not open sgnd/homebrew-tap; see CONTRIBUTING.md, \"The Homebrew formula\""; exit 1; }
+          echo "ok: the deploy key reads sgnd/homebrew-tap"
