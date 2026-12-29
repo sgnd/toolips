@@ -69,8 +69,11 @@ command line.
    redirect only on that host; `toolips web site list` keeps to
    robots.txt, sends one request at a time and lists more than 20 pages
    only with `--yes`. Both HTTP commands use
-   `HTTP_PROXY` or `HTTPS_PROXY` when set. Every other command works on
-   local files only. `toolips network http show` reads at most 64 KiB of
+   `HTTP_PROXY` or `HTTPS_PROXY` when set. `toolips engine install` downloads
+   the engine it names, with its pinned size and SHA-256, after the human
+   said yes (`--yes` for you, only then). Every other command works on
+   local files only; a command whose engine is missing is `ENGINE_MISSING`:
+   tell the human the install line, never install on your own. `toolips network http show` reads at most 64 KiB of
    response headers and shows at most 100 values of up to 2048 bytes each,
    with names of up to 256 bytes (`cut` marks a cut value, `name_cut` a cut
    name, `headers_not_shown` counts the rest); a user name and password in
@@ -112,6 +115,7 @@ command line.
 - `toolips config get`: Print one setting
 - `toolips config set`: Set one setting
 - `toolips config show`: Show every setting and the file they are kept in
+- `toolips audio convert`: Convert audio, or the sound of a video, to MP3, M4A, WAV, FLAC or Ogg
 - `toolips data csv check`: Check that a file is valid CSV, listing every bad row
 - `toolips data csv compare`: List the differences between two CSV files
 - `toolips data csv convert`: Convert CSV to JSON or YAML
@@ -169,6 +173,9 @@ command line.
 - `toolips document pdf show`: Show pages, size, details and encryption of PDFs
 - `toolips document pdf split`: Split a PDF into smaller files
 - `toolips document pdf strip`: Remove metadata, annotations, scripts and empty pages from a PDF
+- `toolips engine install`: Download and check an engine such as ffmpeg, after asking once
+- `toolips engine list`: List the engines Toolips can install and where each is found
+- `toolips engine uninstall`: Remove an engine that Toolips installed
 - `toolips file check`: Compare files with a list of checksums
 - `toolips file hash`: Print the checksum of files
 - `toolips image barcode create`: Make a Code 128 or EAN-13 barcode picture
@@ -227,6 +234,7 @@ command line.
 - `toolips time convert`: Write a time in another zone or form
 - `toolips time cron show`: Say when a cron schedule runs, and list its next runs
 - `toolips time show`: Show a time in several zones, with its Unix time
+- `toolips video convert`: Convert a video to MP4, MKV, WebM, MOV, AVI or GIF
 - `toolips video subtitle convert`: Convert subtitles between SRT and WebVTT
 - `toolips video subtitle edit`: Shift or stretch the times of subtitles
 - `toolips web page check`: Check the title, headings, images and headers of a web page

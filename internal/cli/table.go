@@ -146,6 +146,8 @@ func init() {
 		{Type: "text", Verb: "split", Use: "[TEXT]", Short: "Cut a long text into parts by lines, size or headings", Batch: 2, Experimental: true, Make: textSplit},
 		{Type: "text", Verb: "create", Use: "KIND", Short: "Make lorem ipsum text or ULIDs", Batch: 2, Experimental: true, Make: textCreate},
 
+		{Type: "video", Verb: "convert", Use: "FILE --to FILE", Short: "Convert a video to MP4, MKV, WebM, MOV, AVI or GIF", Batch: 1, Needs: "ffmpeg", Experimental: true, Make: videoConvert},
+		{Type: "audio", Verb: "convert", Use: "FILE --to FILE", Short: "Convert audio, or the sound of a video, to MP3, M4A, WAV, FLAC or Ogg", Batch: 1, Needs: "ffmpeg", Experimental: true, Make: audioConvert},
 		{Type: "video", Area: "subtitle", Verb: "convert", Use: "[FILE]", Short: "Convert subtitles between SRT and WebVTT", Batch: 2, Experimental: true, Make: videoSubtitleConvert},
 		{Type: "video", Area: "subtitle", Verb: "edit", Use: "[FILE]", Short: "Shift or stretch the times of subtitles", Batch: 2, Experimental: true, Make: videoSubtitleEdit},
 
@@ -187,6 +189,10 @@ func init() {
 		{Type: "file", Verb: "check", Use: "[FILE...] --sum-file FILE", Short: "Compare files with a list of checksums", Batch: 1, Make: fileCheck},
 
 		{Type: "agent", Kind: "skill", Verb: "install", Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips", Batch: 1, Make: skillInstall},
+
+		{Type: "engine", Verb: "install", Use: "NAME", Short: "Download and check an engine such as ffmpeg, after asking once", Batch: 1, Experimental: true, Make: engineInstall},
+		{Type: "engine", Verb: "list", Short: "List the engines Toolips can install and where each is found", Batch: 1, Experimental: true, Make: engineList},
+		{Type: "engine", Verb: "uninstall", Use: "NAME", Short: "Remove an engine that Toolips installed", Batch: 1, Experimental: true, Make: engineUninstall},
 
 		{Type: "snippet", Verb: "create", Use: "NAME --step STEP [--step STEP...]", Short: "Save a chain of Toolips commands under a name", Batch: 2, Experimental: true, Make: snippetCreate},
 		{Type: "snippet", Verb: "edit", Use: "NAME", Short: "Change the steps or description of a saved snippet", Batch: 2, Experimental: true, Make: snippetEdit},
@@ -246,6 +252,8 @@ var nodes = map[string]node{
 	"data csv":                {"CSV files", "toolips data csv convert a.csv --format json", ""},
 	"text":                    {"Edit, query, split, encode, decode and hash text", "toolips text encode \"hello world\"", "types"},
 	"video":                   {"Work with video files", "toolips video subtitle convert movie.srt --to movie.vtt", "types"},
+	"audio":                   {"Work with sound files", "toolips audio convert talk.wav --to talk.mp3", "types"},
+	"engine":                  {"Install the outside programs some commands run, such as ffmpeg", "toolips engine install ffmpeg", "own"},
 	"video subtitle":          {"Subtitle files (SRT and WebVTT)", "toolips video subtitle edit movie.srt --shift 2s --to fixed.srt", ""},
 	"time":                    {"Show, convert and compare times and time zones, and read cron schedules", "toolips time show --zone Asia/Jakarta", "types"},
 	"time cron":               {"Cron schedules", "toolips time cron show \"0 9 * * mon-fri\"", ""},
@@ -351,6 +359,10 @@ var tiers = map[string]tier{
 	"text encode": tierChange, "text decode": tierChange, "text hash": tierRead,
 	"text edit": tierChange, "text query": tierRead, "text split": tierChange, "text create": tierRead,
 	"video convert": tierChange, "video edit": tierChange,
+	"audio convert": tierChange,
+
+	// A download: a person is asked once, and an agent needs --yes.
+	"engine install": tierConfirm, "engine list": tierRead, "engine uninstall": tierChange,
 	"time show": tierRead, "time convert": tierRead, "time compare": tierRead,
 	"number convert": tierRead,
 	"file hash":      tierRead, "file check": tierRead,

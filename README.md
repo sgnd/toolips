@@ -11,8 +11,10 @@ upload the file to a website. Toolips does the same jobs on your own
 machine, with one command that you and an AI agent (Claude Code, Codex,
 Cursor, Gemini CLI, your own bot) can both use:
 
-- **Your files stay on your machine.** `document`, `image`, `video`, `file`,
-  `data`, `security`, `text`, `time` and `number` commands never use the network. `network` and `web` commands connect to
+- **Your files stay on your machine.** `document`, `image`, `video`, `audio`, `file`,
+  `data`, `security`, `text`, `time` and `number` commands never use the network.
+  `engine install` downloads only the engine you name, over https from the
+  address pinned in Toolips, after you say yes. `network` and `web` commands connect to
   the host you name: `network http show` follows redirects to other hosts,
   `network dns show` and `network email check` ask your DNS resolver (or
   `--server`), `network dns check` also asks the domain's own name servers,
@@ -32,7 +34,8 @@ Cursor, Gemini CLI, your own bot) can both use:
   follow a redirect only on the same host, and refuse internal addresses
   after the first request as `network http show` does.
 - **What Toolips keeps on disk.** Only what you save: snippets
-  (`snippet create`) and settings (`config set`), as JSON files in the
+  (`snippet create`), settings (`config set`) and engines you install
+  (`engine install`, in its subfolder `engines`), in the
   folder `toolips` inside your config folder (`~/.config/toolips` on Linux,
   `~/Library/Application Support/toolips` on macOS,
   `%AppData%\toolips` on Windows). The files are mode 0600 in a folder of
@@ -190,6 +193,8 @@ use [AGENTS.md](AGENTS.md).
 | `web page extract` | The title, description, language, canonical link, Open Graph values, headings, links and images of a web page (experimental) |
 | `web page check` | One page as a search engine and a browser see it: status and time, title and description length, h1 headings, lang, viewport, images without alt, http resources on an https page, noindex, and on https three security headers; follows no link (experimental) |
 | `web site list` | The pages of one host, from its sitemap or else its links, one request at a time, keeping to robots.txt; more than 20 pages (`--max-pages`, at most 1000) needs `--yes` from an agent (experimental) |
+| `video convert` | A video to MP4, MKV, WebM, MOV, AVI or GIF, the format of the `--to` extension, through ffmpeg (experimental) |
+| `audio convert` | Audio, or the sound of a video, to MP3, M4A, AAC, WAV, FLAC, Ogg or Opus, through ffmpeg (experimental) |
 | `video subtitle convert` | Subtitles from SubRip (.srt) to WebVTT (.vtt) and back; plain text, no video is read and no engine is needed (experimental) |
 | `video subtitle edit` | Move subtitles in time: `--shift 2.5s`, `--stretch 25/23.976` for another frame rate; a subtitle that would end before 0 is dropped (experimental) |
 | `time show` | A time (now unless given) in several zones (`--zone`, more than once), with its offset, week, day of the year and Unix time; the zone database is built in (experimental) |
@@ -225,6 +230,7 @@ use [AGENTS.md](AGENTS.md).
 | `data csv create` | Sample CSV rows from a JSON Schema of one row, as `data json create` makes values; `--count` (10 unless given), `--seed` (experimental) |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files, or their HMAC with `--key-file` |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
+| `engine install / list / uninstall` | Install, list or remove an outside program that some commands run; the first is ffmpeg 9.1. `install` shows the version, source, size, SHA-256 and licence and asks once (an agent needs `--yes`); the size and SHA-256 are pinned in Toolips and checked before the program can run, or nothing is kept (`HASH_MISMATCH`). Builds: macOS and Linux on amd64 and arm64, Windows on amd64. The engines folder must be yours and writable by you only, or it is `WRITE_FAILED`. A command that needs an engine uses the installed, checked copy first and the one on PATH otherwise, names which ran in its answer, never downloads one, and without it is `ENGINE_MISSING` with the install line (experimental) |
 | `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips |
 | `snippet create / edit / show / list / rename / remove` | Save a chain of Toolips commands under a name (`--step "image compress --quality 70"` once per step), change, show, list, rename or remove it. A step is one Toolips command, read without a shell; a snippet command or a command for a person only cannot be a step (experimental) |
 | `snippet exec` | Run a saved snippet: each step as this same binary, with the INPUT files at the end, stopping at the first that fails; `--watch DIR` runs it on each new file of a folder until Ctrl-C or `--timeout`. Its tier is the highest of its steps; a step that writes or uses the network makes it need `--yes` from an agent, one yes for every step (experimental) |
@@ -336,7 +342,8 @@ create`, `chart create`, `color convert` and `color extract`, and `document
 markdown convert` and `format`, `document html read`, `convert` and `format`,
 `document mail read` and `extract`, and `document ebook read`, and `snippet
 create`, `edit`, `exec`, `list`, `show`, `rename` and `remove`, and `config
-get`, `set` and `show`.
+get`, `set` and `show`. Experimental in the next release: `engine install`,
+`list` and `uninstall`, `video convert` and `audio convert`.
 
 ## Size and memory
 
@@ -379,7 +386,8 @@ script, and fails when one is over.
 
    For an install with `--project`, run the same line without `~/` in that
    project folder. On Windows the folders are in `%USERPROFILE%`.
-3. Remove the snippets and settings you saved, if any:
+3. Remove the snippets, settings and engines you saved, if any (or run
+   `toolips engine uninstall ffmpeg` first):
 
    ```sh
    rm -rf ~/.config/toolips "$HOME/Library/Application Support/toolips"

@@ -2,6 +2,14 @@
 
 All notable changes to Toolips are listed here.
 
+## Unreleased
+
+### Added
+
+- `engine install`, `list` and `uninstall` (experimental): an outside program that some commands run, downloaded only on `engine install NAME`, one at a time, after one yes (an agent needs `--yes`). The size and SHA-256 of each build are pinned in Toolips and checked before the program is unpacked or made executable; a download that differs is `HASH_MISMATCH` and nothing is kept. Only https, redirects only to the pinned hosts. Engines live in the folder `engines` of Toolips' own folder.
+- The first engine: ffmpeg 9.1 (GPL-3.0-or-later), builds by Martin Riedl for macOS and Linux (amd64, arm64) and by gyan.dev for Windows (amd64). Windows on arm64 has no pinned build: put ffmpeg on PATH.
+- `video convert` and `audio convert` (experimental), through ffmpeg: the installed, checked copy first, else the one on PATH, and the answer names which ran (`data.engine`); without either `ENGINE_MISSING` (exit 3) with the install line. ffmpeg reads and writes local files only, and reads only single media files, never a playlist or a list of other files. An engines folder that is a symlink, another user's, or writable by others is `WRITE_FAILED`.
+
 ## v1.3.0 - 2026-12-28
 
 ### Experimental commands

@@ -45,10 +45,20 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
   the other two checks still apply.
 - Toolips stores nothing on disk besides the files you ask it to write
   (and, while it writes them, a staging folder beside them), and the
-  snippets and settings you save (`snippet create`, `config set`), in the
-  folder `toolips` of your config folder, mode 0600 in a 0700 folder: no
+  snippets, settings and engines you save (`snippet create`, `config set`,
+  `engine install`), in the folder `toolips` of your config folder, mode 0600 in a 0700 folder: no
   cache, log or secret. A snippet step runs only Toolips itself, with no
-  shell. A PDF password is read from a file or
+  shell. An engine downloads only on `engine install`, after a person's yes
+  (an agent needs `--yes`), over https with redirects only to the hosts
+  pinned for it; its size and SHA-256 are pinned in the source and checked
+  before the archive is unpacked or the program made executable, and an
+  archive with a path that leaves its folder is refused whole. ffmpeg runs
+  with no shell and reads and writes local files only (`file:` paths and
+  `-protocol_whitelist file`), and reads only single media files
+  (`-format_whitelist`), never a playlist or list of other files. The
+  installed, checked copy runs before one on PATH, and the answer names
+  which ran. The engines folder must be a real folder, yours, and not
+  writable by others, or nothing in it is run or replaced (`WRITE_FAILED`). A PDF password is read from a file or
   stdin (`--password-file`), and a token for `security jwt show` from a file
   or stdin, and an HMAC key from `--key-file`, never from the command line.
 - Releases are signed. The release workflow signs `checksums.txt` with the

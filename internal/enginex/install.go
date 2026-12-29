@@ -1,0 +1,236 @@
+package enginex
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/sgnd/toolips/internal/filex"
+)
+
+// maxRedirects is the most redirects a download follows, as secx does.
+const maxRedirects = 4
+
+// maxProgram is the most bytes the unpacked program may have.
+const maxProgram = 1 << 30
+
+// downloadTimeout bounds the whole download.
+const downloadTimeout = 30 * time.Minute
+
+var (
+	// ErrSize is an archive whose length is not the pinned size.
+	ErrSize = errors.New("the download is not the size pinned in Toolips")
+	// ErrChecksum is an archive whose SHA-256 is not the pinned one.
+	ErrChecksum = errors.New("the download does not match the SHA-256 pinned in Toolips")
+	// ErrArchive is an archive that cannot be unpacked safely.
+	ErrArchive = errors.New("the archive cannot be unpacked safely")
+	// ErrRedirect is a redirect off https or to a host the build does not name.
+	ErrRedirect = errors.New("not following the redirect")
+)
+
+// HTTPError is an answer other than 200 OK.
+type HTTPError struct{ Status int }
+
+func (e *HTTPError) Error() string { return fmt.Sprintf("the server answered %d", e.Status) }
+
+// Transport carries the downloads. Tests replace it; nil is the default
+// transport with HTTP_PROXY and HTTPS_PROXY.
+var Transport http.RoundTripper
+
+// client fetches the archive of b: https only, at most maxRedirects
+// redirects, each to https and to the host of b.URL or one of b.Hosts.
+func client(b Build) (*http.Client, error) {
+	u, err := url.Parse(b.URL)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return nil, fmt.Errorf("%w: the pinned address is not https", ErrRedirect)
+	}
+	hosts := append([]string{u.Hostname()}, b.Hosts...)
+	t := Transport
+	if t == nil {
+		t = &http.Transport{
+			Proxy:               http.ProxyFromEnvironment,
+			TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12},
+			TLSHandshakeTimeout: 15 * time.Second,
+		}
+	}
+	return &http.Client{
+		Timeout:   downloadTimeout,
+		Transport: t,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) > maxRedirects {
+				return fmt.Errorf("%w: more than %d redirects", ErrRedirect, maxRedirects)
+			}
+			if req.URL.Scheme != "https" || !slices.Contains(hosts, strings.ToLower(req.URL.Hostname())) {
+				return fmt.Errorf("%w to %s", ErrRedirect, req.URL.Redacted())
+			}
+			return nil
+		},
+	}, nil
+}
+
+// Install downloads the archive of b, checks its size and SHA-256, unpacks
+// the program of e into a new folder and only then moves that folder to
+// Root()/e.Name, replacing an older one. It returns the program's path.
+// Every file is written inside a staging folder in Root() first, so a
+// download that fails or is stopped leaves nothing behind.
+func Install(ctx context.Context, e Engine, b Build) (string, error) {
+	root, err := Root()
+	if err != nil {
+		return "", err
+	}
+	final := filepath.Join(root, e.Name)
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return "", err
+	}
+	if err := checkRoot(root, e); err != nil {
+		return "", err
+	}
+	stage, drop, err := filex.Scratch(final)
+	if err != nil {
+		return "", err
+	}
+	defer drop()
+	archive := filepath.Join(stage, "archive.zip")
+	if err := download(ctx, b, archive); err != nil {
+		return "", err
+	}
+	dir := filepath.Join(stage, e.Name)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return "", err
+	}
+	prog := filepath.Join(dir, e.FileName())
+	if err := unpack(archive, b.Member, prog); err != nil {
+		return "", err
+	}
+	// The checksum held: only now may the program run.
+	if err := os.Chmod(prog, 0o700); err != nil {
+		return "", err
+	}
+	if err := replaceDir(dir, final, stage); err != nil {
+		return "", err
+	}
+	return filepath.Join(final, e.FileName()), nil
+}
+
+// download writes the archive of b to dst and checks it: never more than
+// b.Size bytes are read, and the length and SHA-256 must be the pinned ones.
+func download(ctx context.Context, b Build, dst string) error {
+	c, err := client(b)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.URL, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "toolips")
+	resp, err := c.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return &HTTPError{Status: resp.StatusCode}
+	}
+	if resp.ContentLength > b.Size {
+		return ErrSize
+	}
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, b.Size+1))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	if n != b.Size {
+		return ErrSize
+	}
+	if hex.EncodeToString(h.Sum(nil)) != strings.ToLower(b.SHA256) {
+		return ErrChecksum
+	}
+	return nil
+}
+
+// safeMember says whether name, a path inside a zip archive, stays inside
+// the folder it is unpacked into.
+func safeMember(name string) bool {
+	if name == "" || strings.Contains(name, `\`) || strings.Contains(name, ":") || strings.HasPrefix(name, "/") {
+		return false
+	}
+	clean := path.Clean(name)
+	return clean != ".." && !strings.HasPrefix(clean, "../")
+}
+
+// unpack writes the regular file member of the zip archive to dst. It
+// refuses the whole archive when any of its paths would leave the folder.
+func unpack(archive, member, dst string) error {
+	z, err := zip.OpenReader(archive)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrArchive, err)
+	}
+	defer z.Close()
+	var found *zip.File
+	for _, f := range z.File {
+		if !safeMember(f.Name) {
+			return fmt.Errorf("%w: the path %q leaves its folder", ErrArchive, f.Name)
+		}
+		if f.Name == member {
+			found = f
+		}
+	}
+	if found == nil || !found.Mode().IsRegular() {
+		return fmt.Errorf("%w: %s is not in it as a file", ErrArchive, member)
+	}
+	if found.UncompressedSize64 > maxProgram {
+		return fmt.Errorf("%w: %s is too large", ErrArchive, member)
+	}
+	r, err := found.Open()
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrArchive, err)
+	}
+	defer r.Close()
+	w, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	n, err := io.Copy(w, io.LimitReader(r, maxProgram+1))
+	if cerr := w.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && n > maxProgram {
+		err = fmt.Errorf("%w: %s is too large", ErrArchive, member)
+	}
+	return err
+}
+
+// replaceDir moves dir to final. An older final is first moved into stage,
+// which the caller removes.
+func replaceDir(dir, final, stage string) error {
+	if st, err := os.Lstat(final); err == nil {
+		if !st.IsDir() {
+			return errors.New(final + " is not a folder; remove it by hand")
+		}
+		if err := os.Rename(final, filepath.Join(stage, "old")); err != nil {
+			return err
+		}
+	}
+	return os.Rename(dir, final)
+}

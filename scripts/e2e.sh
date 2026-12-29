@@ -503,6 +503,19 @@ run 2 false USAGE config set yes true
 run 0 true - config set pretty false
 ls "$work/home/.config/toolips/snippets/gray.json" "$work/home/Library/Application Support/toolips/snippets/gray.json" "$work/home/AppData/toolips/snippets/gray.json" 2>/dev/null | grep -q gray.json || { echo "e2e: FAIL: the snippet is not in the test config folder" >&2; exit 1; }
 
+# Engines: nothing downloads here. An agent without --yes is refused, a dry
+# run fetches nothing, and the media commands refuse a --to they cannot
+# write before they look for ffmpeg, so the result is the same with or
+# without ffmpeg on the machine.
+run 0 true - engine list
+run 6 false CONFIRM_REQUIRED engine install ffmpeg
+run 0 true - engine install ffmpeg --dry-run
+run 2 false USAGE engine install nope --yes
+run 0 true - engine uninstall ffmpeg
+[ ! -e "$work/home/.config/toolips/engines" ] && [ ! -e "$work/home/Library/Application Support/toolips/engines" ] || { echo "e2e: FAIL: a refused engine install wrote files" >&2; exit 1; }
+run 2 false USAGE video convert photo.png --to photo.txt
+run 2 false USAGE audio convert photo.png --to photo.txt
+
 # Every command of the schema ran.
 "$check" missing "$work/schema.json" "$seen" || { echo "e2e: FAIL: the commands above were not run" >&2; exit 1; }
 echo "e2e: $count checks passed; every command of toolips schema ran"
