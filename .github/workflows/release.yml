@@ -130,9 +130,11 @@ jobs:
       # It passes the tap's own Formulae check before the push, and the
       # deploy key can write to that one repository only. Until the secret
       # exists the step does nothing (CONTRIBUTING.md, "The Homebrew formula").
-      # It comes after the Scoop step, so a failure here never holds the
-      # manifest back
+      # It comes after the Scoop step and runs also when that step failed,
+      # so neither channel holds the other back; the job still ends red when
+      # either failed
       - name: Update the Homebrew formula
+        if: ${{ !cancelled() }}
         env:
           DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
         run: |

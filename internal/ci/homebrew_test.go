@@ -301,9 +301,9 @@ func TestTheHomebrewStepIsIdleWithoutItsKey(t *testing.T) {
 	}
 }
 
-// The Homebrew step comes after the Scoop step, with no condition of its
-// own, so a failure in it never holds the Scoop manifest back, and it gets
-// its own deploy key.
+// The Homebrew step comes after the Scoop step and runs also when that
+// step failed (only !cancelled()), so neither channel holds the other back,
+// and it gets its own deploy key.
 func TestTheHomebrewStepFollowsTheScoopStep(t *testing.T) {
 	yml := releaseYML(t)
 	scoop := strings.Index(yml, "- name: Update the Scoop manifest")
@@ -313,8 +313,8 @@ func TestTheHomebrewStepFollowsTheScoopStep(t *testing.T) {
 	}
 	head := yml[brew:]
 	head = head[:strings.Index(head, "run: |")]
-	if strings.Contains(head, "if:") {
-		t.Errorf("the Homebrew step has a condition:\n%s", head)
+	if !strings.Contains(head, "if: ${{ !cancelled() }}\n") || strings.Count(head, "if:") != 1 {
+		t.Errorf("the Homebrew step does not run on a failed Scoop step:\n%s", head)
 	}
 	if !strings.Contains(head, "DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}") {
 		t.Errorf("the Homebrew step lacks its deploy key:\n%s", head)
