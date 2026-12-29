@@ -161,6 +161,14 @@ run 0 true - file hash photo.png
 run 0 true - file check --sum-file sums.txt
 run 0 true - file check photo.png --sum-file sums.txt
 run 0 true - security jwt show token.jwt
+
+# Archives: list and check a tar.gz made by the system's tar.
+mkdir pack
+cp photo.png sums.txt pack/
+tar -czf pack.tar.gz pack
+run 0 true - archive list pack.tar.gz
+run 0 true - archive check pack.tar.gz
+run 2 false ARCHIVE_INVALID archive list sums.txt
 run 0 true - file hash photo.png --key-file password.txt
 run 0 true - security secret create --bytes 16 --count 2
 run 0 true - security uuid create --version 7
