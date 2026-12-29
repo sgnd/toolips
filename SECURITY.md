@@ -47,7 +47,9 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
   processes above count as an agent too). One limit stays: a program that
   starts Toolips from a process that left the tree (it forked, and its
   parent exited) is not above Toolips any more, so the walk cannot see it;
-  the other two checks still apply.
+  the other two checks still apply. A program that gives itself a terminal
+  and controls its own environment is not told apart from a person:
+  Toolips asks for no password or fingerprint.
 - Toolips stores nothing on disk besides the files you ask it to write
   (and, while it writes them, a staging folder beside them), and the
   snippets (subfolder `snippets`), settings (file `config.json`) and

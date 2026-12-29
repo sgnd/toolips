@@ -11,6 +11,10 @@ All notable changes to Toolips are listed here.
 - New flags in the shared dictionary: `--recursive`, `--all`, `--passphrase-file`, `--recipient-file`, `--identity-file`.
 - New modules: `filippo.io/age` v1.4.0 and `filippo.io/hpke` v0.4.0 (both BSD-3-Clause).
 
+### Changed
+
+- The help of `agent skill install`, the README, AGENTS.md and the skill say exactly which callers the person tier stops: a caller counts as a person only when standard input is a terminal, no agent variable Toolips knows is set, and no agent program it knows runs above it. More agent environment variables are recognised: `AI_AGENT`, `CLAUDE_CODE`, `CODEX_CI`, `CODEX_THREAD_ID`, `OPENCODE_CLIENT`, `AUGMENT_AGENT`, `ANTIGRAVITY_AGENT`, `COPILOT_CLI` and `COPILOT_AGENT_SESSION_ID`.
+
 ### Fixed
 
 - README, Uninstall: step 4 said Toolips keeps no cache or log, untrue since v1.4.0. Step 3 now names everything in the folder `toolips`: `snippets`, `config.json`, `engines` and `runs`. A docs test holds the README to the names the code writes.

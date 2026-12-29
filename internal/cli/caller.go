@@ -70,6 +70,14 @@ func guardTier(cmd *cobra.Command) error {
 	return nil
 }
 
+// personCheck says what the person tier checks, in the words of the help,
+// the README, AGENTS.md and the skill. A test holds them to it.
+const personCheck = `Toolips counts its caller as a person only when standard input is a
+terminal, no agent variable it knows is set, and no agent program it knows
+runs above it. Any other caller gets NEEDS_PERSON. A program that gives
+itself a terminal and controls its own environment is not told apart from a
+person: Toolips asks for no password or fingerprint.`
+
 // requirePerson stops an agent at a command only a person may run. The
 // person runs the same command; lowering, when set, is the flag with which
 // an agent may run it itself.

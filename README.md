@@ -127,9 +127,13 @@ toolips agent skill install --dry-run  # show where it would write
 It writes the Toolips skill to `~/.claude/skills/toolips/SKILL.md` (Claude
 Code) and `~/.agents/skills/toolips/SKILL.md` (Codex, Cursor, Gemini CLI and
 others), and nothing else. It sends nothing anywhere. It adds no guard
-hook, because Toolips holds no secrets to guard. Only a person may install for
-the whole computer: an AI agent gets `NEEDS_PERSON` (exit 6) and should ask you
-to run it; `--project` and `--dry-run` are open to an agent. Run it again after an
+hook, because Toolips holds no secrets to guard. Installing for the whole
+computer is for a person. Toolips counts its caller as a person only when
+standard input is a terminal, no agent variable it knows is set, and no agent
+program it knows runs above it. Any other caller gets `NEEDS_PERSON` (exit 6)
+and should ask you to run it. A program that gives itself a terminal and
+controls its own environment is not told apart from a person: Toolips asks for
+no password or fingerprint. `--project` and `--dry-run` are open to an agent. Run it again after an
 update: a changed file is kept as `.bak`. Agents that read no skills can
 use [AGENTS.md](AGENTS.md).
 

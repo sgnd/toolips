@@ -99,7 +99,10 @@ command line.
    human says, not in the chat.
 8. **Some steps are for a person.** `toolips agent skill install` writes this
    skill into the human's home folder; an agent gets `NEEDS_PERSON` (exit 6)
-   and tells the human the command to run. `--project` (the current folder)
+   and tells the human the command to run. Toolips counts its caller as a
+   person only when standard input is a terminal, no agent variable it knows
+   is set, and no agent program it knows runs above it; do not give yourself
+   a terminal or clear those variables to pass it. `--project` (the current folder)
    and `--dry-run` are fine for an agent. Replacing more than three files
    with `--overwrite` needs `--yes`, and so does every command that writes a
    changed copy of a signed PDF (no signature holds in the copy; the README
