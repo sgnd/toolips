@@ -195,6 +195,7 @@ func init() {
 		{Type: "data", Kind: "csv", Verb: "compare", Use: "FILE FILE", Short: "List the differences between two CSV files", Batch: 2, Experimental: true, Make: dataCSVCompare},
 		{Type: "data", Kind: "csv", Verb: "create", Use: "[SCHEMA]", Short: "Make sample CSV rows from a JSON Schema", Batch: 2, Experimental: true, Make: dataCSVCreate},
 
+		{Type: "archive", Verb: "extract", Use: "ARCHIVE", Short: "Unpack an archive into a folder, never outside it", Batch: 1, Experimental: true, Make: archiveExtract},
 		{Type: "archive", Verb: "list", Use: "ARCHIVE", Short: "List the entries of an archive", Batch: 1, Experimental: true, Make: archiveList},
 		{Type: "archive", Verb: "check", Use: "ARCHIVE", Short: "Read an archive whole and flag entries that leave its folder", Batch: 2, Experimental: true, Make: archiveCheck},
 
@@ -255,7 +256,7 @@ var nodes = map[string]node{
 	"image icon":              {"Icon files", "toolips image icon create logo.png --to favicon.ico", ""},
 	"image chart":             {"Charts", "toolips image chart create sales.csv --to sales.svg", ""},
 	"image color":             {"Colours", "toolips image color convert \"#ff8800\"", ""},
-	"archive":                 {"List and check zip, tar and tar.gz archives", "toolips archive check site.tar.gz", "types"},
+	"archive":                 {"List, check and unpack zip, tar and tar.gz archives", "toolips archive extract site.tar.gz --to-dir site", "types"},
 	"file":                    {"Work with files and folders", "toolips file hash release.tar.gz", "types"},
 	"security":                {"Read tokens and certificates, check and hash passwords, make secrets and UUIDs", "toolips security jwt show token.txt", "types"},
 	"security password":       {"Passwords", "toolips security password check --password-file pw.txt", ""},
@@ -386,7 +387,7 @@ var tiers = map[string]tier{
 	"time show": tierRead, "time convert": tierRead, "time compare": tierRead,
 	"number convert": tierRead,
 	"file hash":      tierRead, "file check": tierRead,
-	"archive list": tierRead, "archive check": tierRead,
+	"archive extract": tierChange, "archive list": tierRead, "archive check": tierRead,
 	"data format": tierChange, "data check": tierRead, "data convert": tierChange,
 	"data show": tierRead, "data query": tierRead, "data compare": tierRead, "data create": tierChange,
 	"data edit": tierChange, "data split": tierChange,
