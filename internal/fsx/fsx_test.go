@@ -28,6 +28,10 @@ func TestKindOf(t *testing.T) {
 		{"<!DOCTYPE html><html>", "html"},
 		{"\x00\x01\x02\x03\xfe", "data"},
 		{"", "empty"},
+		{"BMW 3 series, notes\n", "text"},
+		{"MZ is a motorbike maker\n", "text"},
+		{"BM" + "\x46\x00\x00\x00" + "\x00\x00\x00\x00" + "\x36\x00\x00\x00" + "\x28\x00\x00\x00", "bmp"},
+		{pe(), "exe"},
 	} {
 		if got := kindOf([]byte(tc.head)).Name; got != tc.kind {
 			t.Errorf("%q: %s, want %s", tc.head, got, tc.kind)
@@ -77,4 +81,13 @@ func TestMoveNeverReplaces(t *testing.T) {
 	if err := Move(filepath.Join(d, "dir"), filepath.Join(d, "dir2")); err != nil {
 		t.Fatalf("a folder: %v", err)
 	}
+}
+
+// pe is the head of a PE file: MZ, e_lfanew 0x80, "PE\0\0" there.
+func pe() string {
+	h := make([]byte, 0x90)
+	copy(h, "MZ")
+	h[0x3c] = 0x80
+	copy(h[0x80:], "PE\x00\x00")
+	return string(h)
 }
