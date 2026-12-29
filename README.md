@@ -34,7 +34,8 @@ Cursor, Gemini CLI, your own bot) can both use:
   follow a redirect only on the same host, and refuse internal addresses
   after the first request as `network http show` does.
 - **What Toolips keeps on disk.** Only what you save: snippets
-  (`snippet create`), settings (`config set`) and engines you install
+  (`snippet create`, in its subfolder `snippets`), settings (`config set`,
+  in the file `config.json`) and engines you install
   (`engine install`, in its subfolder `engines`), and the logs and answers
   of long runs (subfolder `runs`, removed when read or after 7 days), in the
   folder `toolips` inside your config folder (`~/.config/toolips` on Linux,
@@ -424,17 +425,21 @@ script, and fails when one is over.
 
    For an install with `--project`, run the same line without `~/` in that
    project folder. On Windows the folders are in `%USERPROFILE%`.
-3. Remove the snippets, settings and engines you saved, if any (or run
-   `toolips engine uninstall ffmpeg` and `libreoffice` first):
+3. Remove the folder `toolips` in your config folder. It holds your
+   snippets (subfolder `snippets`), settings (file `config.json`), the
+   engines you installed (subfolder `engines`) and the logs and answers of
+   long runs (subfolder `runs`). To keep your snippets and settings, run
+   `toolips engine uninstall ffmpeg` and `libreoffice` instead.
 
    ```sh
    rm -rf ~/.config/toolips "$HOME/Library/Application Support/toolips"
    ```
 
    On Windows the folder is `%AppData%\toolips`.
-4. Toolips keeps no cache or log. A run that was stopped can leave
-   a staging folder named `.toolips-stage-*` beside the file it was
-   writing; remove it by hand.
+4. Besides the files you ask for, Toolips writes nothing outside that
+   folder except a staging folder
+   named `.toolips-stage-*`, which a stopped run can leave beside the file
+   it was writing; remove it by hand.
 
 Each line can be run again: a file or folder that is not there is skipped.
 
