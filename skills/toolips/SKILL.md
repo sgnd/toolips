@@ -73,7 +73,11 @@ command line.
    the engine it names, with its pinned size and SHA-256, after the human
    said yes (`--yes` for you, only then). Every other command works on
    local files only; a command whose engine is missing is `ENGINE_MISSING`:
-   tell the human the install line, never install on your own. `toolips network http show` reads at most 64 KiB of
+   tell the human the install line, never install on your own. A video or
+   audio command runs its engine in a long run: it waits up to `--wait`
+   (90s), then answers `RUN_WAIT_TIMEOUT` (exit 7) with `data.id`; run the
+   `--attach ID --offset N` line of the hint to wait again, `--attach ID
+   --stop` to stop it, `toolips status` to list the runs. `toolips network http show` reads at most 64 KiB of
    response headers and shows at most 100 values of up to 2048 bytes each,
    with names of up to 256 bytes (`cut` marks a cut value, `name_cut` a cut
    name, `headers_not_shown` counts the rest); a user name and password in
@@ -303,5 +307,5 @@ next. A mistyped command name may come with `error.suggestion`.
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED`, `SMTP_FAILED` |
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
-| 7 | timeout | `HOST_TIMEOUT`: try again, or raise `--timeout`; `QUERY_TIMEOUT`: a `data json query` or `data xml query` ran past its `--timeout` |
+| 7 | timeout | `HOST_TIMEOUT`: try again, or raise `--timeout`; `QUERY_TIMEOUT`: a `data json query` or `data xml query` ran past its `--timeout`; `RUN_WAIT_TIMEOUT`: a video or audio run goes on; run the hint (`--attach ID --offset N`) to wait again |
 | 8 | output exists | `OUTPUT_EXISTS` |

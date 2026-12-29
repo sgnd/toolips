@@ -35,7 +35,8 @@ Cursor, Gemini CLI, your own bot) can both use:
   after the first request as `network http show` does.
 - **What Toolips keeps on disk.** Only what you save: snippets
   (`snippet create`), settings (`config set`) and engines you install
-  (`engine install`, in its subfolder `engines`), in the
+  (`engine install`, in its subfolder `engines`), and the logs and answers
+  of long runs (subfolder `runs`, removed when read or after 7 days), in the
   folder `toolips` inside your config folder (`~/.config/toolips` on Linux,
   `~/Library/Application Support/toolips` on macOS,
   `%AppData%\toolips` on Windows). The files are mode 0600 in a folder of
@@ -241,6 +242,7 @@ use [AGENTS.md](AGENTS.md).
 | `snippet create / edit / show / list / rename / remove` | Save a chain of Toolips commands under a name (`--step "image compress --quality 70"` once per step), change, show, list, rename or remove it. A step is one Toolips command, read without a shell; a snippet command or a command for a person only cannot be a step (experimental) |
 | `snippet exec` | Run a saved snippet: each step as this same binary, with the INPUT files at the end, stopping at the first that fails; `--watch DIR` runs it on each new file of a folder until Ctrl-C or `--timeout`. Its tier is the highest of its steps; a step that writes or uses the network makes it need `--yes` from an agent, one yes for every step (experimental) |
 | `config get / set / show` | The settings: `output` (`auto`, `text`, `json`) and `pretty` (`true`, `false`), applied at a terminal only, so piped output never changes. A flag on the command line wins; any other key is refused. A settings file that cannot be read is ignored by every other command (experimental) |
+| `status` | The long runs of the commands that run an engine, newest first: queued, running, and ended ones nobody came back to. A video or audio command runs ffmpeg in a process of its own and waits up to `--wait` (90s); a run that takes longer goes on and the command answers `RUN_WAIT_TIMEOUT` (exit 7) with its ID. `--attach ID` waits again (`--offset N` reads its log from byte N) and prints the run's own answer when it ends; `--attach ID --stop` stops it, `--attach ID --remove` removes an ended one. One engine runs at a time; the next waits and says it is queued. Runs live in the subfolder `runs` (mode 0700, files 0600) and an ended one nobody comes back to is removed after 7 days. Not on Windows: there a command runs in the foreground (experimental) |
 | `version` / `list` / `schema` / `completion` | About Toolips, the command list, the full command table as JSON, shell completion |
 
 A signed PDF: every command that writes a changed copy of a PDF (`merge`,
@@ -278,7 +280,7 @@ code has one exit code:
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED`, `SMTP_FAILED` |
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
-| 7 | timeout | `HOST_TIMEOUT` (a host or DNS server did not answer in time), `QUERY_TIMEOUT` (a query ran past its `--timeout`) |
+| 7 | timeout | `HOST_TIMEOUT` (a host or DNS server did not answer in time), `QUERY_TIMEOUT` (a query ran past its `--timeout`), `RUN_WAIT_TIMEOUT` (a long run still goes on after `--wait`; come back with `--attach ID`) |
 | 8 | output exists | `OUTPUT_EXISTS` |
 
 A mistake in the arguments or flags is `USAGE`, before any work. A file
@@ -349,7 +351,7 @@ markdown convert` and `format`, `document html read`, `convert` and `format`,
 `document mail read` and `extract`, and `document ebook read`, and `snippet
 create`, `edit`, `exec`, `list`, `show`, `rename` and `remove`, and `config
 get`, `set` and `show`. Experimental in the next release: `engine install`,
-`list`, `test` and `uninstall`, `video convert`, `compress`, `trim`,
+`list`, `test` and `uninstall`, `status`, `video convert`, `compress`, `trim`,
 `extract` and `show`, and `audio convert`, `compress` and `trim`.
 
 ## Size and memory
