@@ -9,7 +9,7 @@ hosted service, in separate private repositories.
 Toolips is built to do the jobs people upload files to websites for, on your
 own computer, so the file never leaves it: convert, compress, merge, split,
 trim and read PDFs, Office files, images, video, audio, archives, data and
-text. Today it works on PDFs and images, makes QR codes, checks file hashes,
+text. Today it works on PDFs, images, video, audio and Office files, makes QR codes, checks file hashes,
 converts JSON, YAML and CSV, encodes text, makes secrets and UUIDs, and looks
 up a host, a domain or a token; "Works today" lists every command.
 You and your AI agent use the same command. Every command that writes has a
@@ -34,7 +34,7 @@ TinyPNG and file converters. Every command follows one grammar:
 
 ## Works today
 
-As of v1.3.0. `toolips schema` prints every command with its flags as JSON.
+As of v1.4.0. `toolips schema` prints every command with its flags as JSON.
 The rows marked experimental may still change in the next minor release
 (README, section "Stability").
 
@@ -57,6 +57,10 @@ The rows marked experimental may still change in the next minor release
 | Time and numbers | `time show`, `convert`, `compare` and `cron show`; `number convert` and `number unit convert`, experimental |
 | Subtitles | `video subtitle convert` (SubRip and WebVTT) and `edit` (`--shift`, `--stretch`), experimental |
 | Snippets and settings | `snippet create`, `edit`, `exec`, `list`, `show`, `rename`, `remove` (a saved chain of Toolips commands) and `config get`, `set`, `show`, experimental. Both are JSON files in the folder `toolips` of the user's config folder |
+| Engines | `engine install`, `list`, `test`, `uninstall`, experimental. Some commands run an outside program: ffmpeg 9.1 or LibreOffice 26.8.4. Toolips uses the copy it installed and checked, else the one on PATH. It downloads one only on `engine install NAME`, after one yes, and checks its pinned size and SHA-256 before it unpacks it |
+| Video and audio | `video convert`, `compress`, `trim`, `extract`, `show` and `audio convert`, `compress`, `trim` (ffmpeg), experimental. Local files only |
+| Office | `document word convert`, `sheet convert`, `slide convert` (to PDF or another format of their kind) and `document pdf convert` (PDF to DOCX or ODT), through LibreOffice, experimental. Macros never run |
+| Long runs | `status`, experimental. A `video`, `audio` or Office command that runs longer than `--wait` goes on in the background; `--attach ID` waits for it again, stops or removes it, and `status` lists the runs. On Windows these commands run in the foreground |
 | Agents | `agent skill install` writes the Toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint. A command that takes several files answers one result per file, and one failure does not stop the others |
 | Built in | `list`, `version`, `schema`, `completion` |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux), Scoop (Windows) or the release page |
@@ -72,16 +76,11 @@ The rows marked experimental may still change in the next minor release
 | Images | `image show`: what an image file holds, as `document pdf show` does for a PDF |
 | Network | CAA records in `network dns show` |
 | Agents | `agent skill uninstall`, a local MCP server (`agent mcp start`, `stop`), `doctor` and `update` |
-| Engines | `engine install`, `uninstall`, `list`, `test`. Some jobs need an outside program (ffmpeg, LibreOffice). Toolips uses the one it installed and checked, else the one on your machine; it installs one only when a person says yes, after showing its name, source, size, license and checksum. Long jobs run in the background, and `status` lists them |
-| Video | `video convert`, `compress`, `trim`, `extract`, `show` (ffmpeg) |
-| Audio | `audio convert`, `compress`, `trim` (ffmpeg) |
-| Office | `document word convert`, `sheet convert`, `slide convert`, and PDF to Word (LibreOffice) |
 
 | Group | What it adds |
 |---|---|
 | More file kinds | OCR for scanned PDFs and images; PDF pages to images; WebP output; HEIC and AVIF; the rest of the video and audio tools (split, merge, crop and more) |
 | More data | SQL and SQLite |
-| Saved chains | `snippet`: save a chain of commands and run it on every new file in a folder |
 | AI models on your machine | Transcribe audio and video, read text aloud, remove an image background, upscale an image. A model downloads only when a person says yes, after the size and checksum are shown |
 
 ## Paid plan: coming soon

@@ -2,7 +2,15 @@
 
 All notable changes to Toolips are listed here.
 
-## Unreleased
+## v1.4.0 - 2026-12-29
+
+### Experimental commands
+
+Every command added in this release is experimental: the list is in the README section "Stability", and the help of each ends with the same sentence. For you this means:
+
+- The command works and is tested, as any other.
+- Its flags, its output and its error codes may still change before it is called stable, in the next minor release at the latest. A script or agent that relies on one should pin the Toolips version.
+- A bug in it counts like a bug in any other command: report it and it gets fixed.
 
 ### Added
 
@@ -13,7 +21,7 @@ All notable changes to Toolips are listed here.
 - `video compress`, `trim`, `extract` and `show`, and `audio compress` and `trim` (experimental), through ffmpeg with the same rules as `convert`. `--start` and `--end` take seconds or `[HH:]MM:SS`; `video compress --crf` 18 to 35; `audio compress --bitrate` 32 to 320 kbit/s; `video extract` writes the sound or one frame (PNG, JPG); `video show` reports format, length, bitrate and streams and writes nothing.
 - Long runs and `status` (experimental): every `video` and `audio` command that runs ffmpeg runs it in a process of its own and waits up to `--wait` (90s by default). A run that takes longer goes on, and the command answers `RUN_WAIT_TIMEOUT` (exit 7) with the run's ID, state and log. `--attach ID` waits again (`--offset N` reads the log from byte N) and prints the run's own answer and exit code when it ends; `--attach ID --stop` stops a run, `--attach ID --remove` removes an ended one. `toolips status` lists the runs. One engine runs at a time; the next run says it is queued. Runs live in `runs` in Toolips' own folder, are removed once read or after 7 days. On Windows the commands run in the foreground and `--attach` and `status` are refused.
 - The second engine: LibreOffice 26.8.4 (MPL-2.0) from The Document Foundation, for macOS (arm64 288 MiB, amd64 296 MiB, the app copied out of the disk image, which is mounted read-only and hidden) and Linux (amd64 212 MiB, arm64 201 MiB, the files of the Debian packages taken without installing them; needs `xz`). No package script or installer runs, and no admin rights are needed. Windows has no pinned build: put `soffice` on PATH.
-- `document word convert`, `sheet convert` and `slide convert` (experimental), through LibreOffice: Word, Excel, PowerPoint, OpenDocument and RTF files to PDF or to one another. `document pdf convert` (experimental) writes a PDF as DOCX or ODT. Each run has a new empty LibreOffice profile with macros off and no link updates, the input is read with the filter of its extension only, and the answer names the copy that ran (`data.engine`); without one `ENGINE_MISSING` (exit 3) with the install line. They run as long runs like the ffmpeg commands (`--wait`, `--attach`, `status`).
+- `document word convert`, `sheet convert` and `slide convert` (experimental), through LibreOffice: a text document (DOCX, DOC, ODT, RTF) to PDF, DOCX, ODT or RTF, a spreadsheet (XLSX, XLS, ODS) to PDF, XLSX or ODS, a presentation (PPTX, PPT, ODP) to PDF, PPTX or ODP. `document pdf convert` (experimental) writes a PDF as DOCX or ODT. Each run has a new empty LibreOffice profile with macros off and no link updates, the input is read with the filter of its extension only, and the answer names the copy that ran (`data.engine`); without one `ENGINE_MISSING` (exit 3) with the install line. They run as long runs like the ffmpeg commands (`--wait`, `--attach`, `status`).
 
 ## v1.3.0 - 2026-12-28
 

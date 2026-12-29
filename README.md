@@ -354,7 +354,7 @@ create`, `chart create`, `color convert` and `color extract`, and `document
 markdown convert` and `format`, `document html read`, `convert` and `format`,
 `document mail read` and `extract`, and `document ebook read`, and `snippet
 create`, `edit`, `exec`, `list`, `show`, `rename` and `remove`, and `config
-get`, `set` and `show`. Experimental in the next release: `engine install`,
+get`, `set` and `show`. Experimental in v1.4.0: `engine install`,
 `list`, `test` and `uninstall`, `status`, `video convert`, `compress`, `trim`,
 `extract` and `show`, and `audio convert`, `compress` and `trim`, and
 `document word convert`, `sheet convert`, `slide convert` and `pdf
