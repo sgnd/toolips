@@ -521,17 +521,38 @@ func TestWatchRunsOnEachReadyFile(t *testing.T) {
 
 // A step that fails on a watched file does not stop the watch, but the
 // watch ends with that error and counts the file as failed: the run is not
-// ok.
+// ok. The watch stops only after the failing step has ended.
 func TestWatchEndsWithTheFirstFailure(t *testing.T) {
 	res := &execOut{}
-	w := startWatchLoop(t, 50*time.Millisecond, res, `echo '{"ok":false,"command":"file.hash","error":{"code":"READ_FAILED","message":"cannot read it","exit":1}}'`, "exit 1")
+	ended := filepath.Join(t.TempDir(), "ended")
+	w := startWatchLoop(t, 50*time.Millisecond, res, `echo '{"ok":false,"command":"file.hash","error":{"code":"READ_FAILED","message":"cannot read it","exit":1}}'`, "touch '"+ended+"'", "exit 1")
 	w.try(t, 1, func(i int) {
 		_ = os.WriteFile(filepath.Join(w.dir, fmt.Sprintf("bad-%d.txt", i)), []byte("a"), 0o644)
 	})
+	waitFor(t, "the failing step to end", exists(ended))
 	w.stop()
-	if w.err == nil || w.err.Code != "READ_FAILED" || res.Failed < 1 || res.Failed != res.Files {
-		t.Errorf("error %v, failed %d of %d files; want READ_FAILED on every file", w.err, res.Failed, res.Files)
+	if w.err == nil || w.err.Code != "READ_FAILED" || res.Failed < 1 || res.Stopped+res.Failed != res.Files {
+		t.Errorf("error %v, failed %d, stopped %d of %d files; want READ_FAILED", w.err, res.Failed, res.Stopped, res.Files)
 	}
+}
+
+// A step that the end of the watch (--timeout) cuts off is no failure: it
+// is counted as stopped, and the watch ends ok.
+func TestWatchStepCutOffIsNoFailure(t *testing.T) {
+	res := &execOut{}
+	started := filepath.Join(t.TempDir(), "started")
+	w := startWatchLoop(t, 50*time.Millisecond, res, "touch '"+started+"'", "exec sleep 30")
+	_ = os.WriteFile(filepath.Join(w.dir, "slow.txt"), []byte("a"), 0o644)
+	waitFor(t, "the slow step to start", exists(started))
+	w.stop()
+	if w.err != nil || res.Failed != 0 || res.Stopped != 1 || res.Files != 1 {
+		t.Errorf("error %v, failed %d, stopped %d of %d files; want no error and 1 stopped", w.err, res.Failed, res.Stopped, res.Files)
+	}
+}
+
+// exists says whether the file p is there.
+func exists(p string) func() bool {
+	return func() bool { _, err := os.Stat(p); return err == nil }
 }
 
 // A watch waits until a file stops growing, then runs on the whole file.

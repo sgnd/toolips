@@ -505,7 +505,8 @@ type execOut struct {
 	Steps   []stepRun `json:"steps"`
 	Watch   string    `json:"watch,omitempty"`
 	Files   int       `json:"files,omitempty"`
-	Failed  int       `json:"failed,omitempty"` // watched files a step failed on
+	Failed  int       `json:"failed,omitempty"`  // watched files a step failed on
+	Stopped int       `json:"stopped,omitempty"` // watched files --timeout cut off
 	Note    string    `json:"note,omitempty"`
 }
 
@@ -681,7 +682,8 @@ were there at the start, hidden files, and files that appear while the steps
 run (taken as their results) are not run on. Write the results to another
 folder (--to-dir) to keep DIR for new inputs. A step that fails stops that
 file only and the watch goes on; at --timeout the run ends with the error
-of the first file that failed (data.failed counts them), not as ok.
+of the first file that failed (data.failed counts them), not as ok. A step
+that --timeout cuts off is no failure: data.stopped counts it.
 
 ` + snippetHelp,
 		Example: `  toolips snippet exec shrink photo.jpg
@@ -755,6 +757,9 @@ of the first file that failed (data.failed counts them), not as ok.
 			res.Watch = watch
 			e := watchFolder(ctx, cmd, watch, steps, approved, &res)
 			res.Note = fmt.Sprintf("watched %s until --timeout; ran on %d files", watch, res.Files)
+			if res.Stopped > 0 {
+				res.Note += fmt.Sprintf(", %d stopped by --timeout", res.Stopped)
+			}
 			if e != nil {
 				res.Note += fmt.Sprintf(", %d failed", res.Failed)
 				return softFail(cmd, res, e)
@@ -824,7 +829,11 @@ func watchFolder(ctx context.Context, cmd *cobra.Command, dir string, steps []st
 			delete(last, name)
 			runs, e := runSteps(ctx, cmd, steps, filepath.Join(dir, name), approved)
 			res.Files++
-			if e != nil {
+			switch {
+			case e != nil && ctx.Err() != nil && e.Code == out.CodeCancelled.Name:
+				// Cut off by --timeout while it ran: no result, no failure.
+				res.Stopped++
+			case e != nil:
 				res.Failed++
 				if first == nil {
 					first = e
