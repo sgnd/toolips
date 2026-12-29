@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sgnd/toolips/internal/confx"
 	"github.com/sgnd/toolips/internal/enginex"
 )
 
@@ -30,7 +31,7 @@ func longRunSetup(t *testing.T) (gate string) {
 	script := `#!/bin/sh
 for a; do last="$a"; done
 echo "fake ffmpeg working" >&2
-while [ ! -e '` + gate + `' ]; do sleep 0.02; done
+while [ ! -e '` + gate + `' ]; do [ -e '` + gate + `.fail' ] && exit 1; sleep 0.02; done
 echo "$@" > "${last#file:}"
 `
 	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o700); err != nil {
@@ -192,6 +193,37 @@ func TestLongRunStop(t *testing.T) {
 	code, env = runFailure(t, []string{"audio", "convert", "--attach", id, "-o", "json"})
 	if code != 1 || errCode(env) != "CANCELLED" {
 		t.Errorf("attach after stop: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(to); err == nil {
+		t.Error("a stopped run left its output")
+	}
+}
+
+// The stop's signal may end ffmpeg before it reaches the child's own
+// handler. Forced here: the stop is recorded, and ffmpeg ends with an
+// error while the child gets no signal at all. The answer is still
+// CANCELLED, not ffmpeg's failure.
+func TestLongRunStopWhenTheEngineEndsFirst(t *testing.T) {
+	gate := longRunSetup(t)
+	to := filepath.Join(t.TempDir(), "talk.mp3")
+	id := startTimedOut(t, to)
+	waitFor(t, "ffmpeg to run", func() bool {
+		s, _, _ := enginex.ReadLog(id, 0)
+		return strings.Contains(s, "fake ffmpeg working")
+	})
+	dir, err := confx.Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "runs", id, "stop"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gate+".fail", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, env := runFailure(t, []string{"audio", "convert", "--attach", id, "--wait", "1m", "-o", "json"})
+	if code != 1 || errCode(env) != "CANCELLED" {
+		t.Errorf("exit %d, %v", code, env)
 	}
 	if _, err := os.Stat(to); err == nil {
 		t.Error("a stopped run left its output")

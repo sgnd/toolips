@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -182,6 +183,11 @@ func runFFmpegKeep(bin string, args []string, keep int) (string, error) {
 	child.Store(c)
 	err := c.Wait()
 	child.Store(nil)
+	if err != nil && runChild != nil && runChild.StopAsked() {
+		// The stop's signal ended the engine before it reached Toolips' own
+		// handler: the answer is the same as the handler's.
+		return stderr.String(), cancelledError(syscall.SIGTERM, nil)
+	}
 	if err != nil {
 		lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
 		last := strings.TrimSpace(lines[len(lines)-1])
