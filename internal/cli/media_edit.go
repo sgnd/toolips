@@ -308,6 +308,9 @@ sample rate and channels of a sound stream. It writes nothing.
 			// Long metadata tags come before the streams, so this call keeps
 			// far more of the report than the others.
 			stderr, err := runFFmpegKeep(eng.Path, ffmpegArgs("info", src, nil, ""), showReportKeep)
+			if handedOff(err) {
+				return err
+			}
 			m, ok := parseMediaInfo(stderr)
 			var fe *ffmpegError
 			switch {

@@ -57,6 +57,11 @@ var flagDict = map[string]flagDef{
 	"private-key":   {"string", "file holding the private key (PEM or DER) to match with the first certificate"},
 	"step":          {"stringArray", "one command of the snippet, as typed after toolips; give it once per step, in order"},
 	"description":   {"string", "a line that says what the snippet is for"},
+	"wait":          {"duration", "how long the command waits for a long run before it answers with the run's ID"},
+	"attach":        {"string", "come back to the long run with this ID: wait for it and print its answer"},
+	"offset":        {"int", "with --attach: read the run's log from this byte on"},
+	"stop":          {"bool", "with --attach: stop the run"},
+	"remove":        {"bool", "with --attach: remove an ended run and its log"},
 	"watch":         {"string", "run on each new file of this folder until Ctrl-C or --timeout"},
 	"from":          {"string", "a JSON file of what to write into the input, or - for standard input"},
 }

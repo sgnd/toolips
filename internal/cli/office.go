@@ -148,6 +148,8 @@ func officeConvert(cmd *cobra.Command, in string, ins officeFilters, outs []stri
 	})
 	var fe *ffmpegError
 	switch {
+	case handedOff(err):
+		return err
 	case errors.As(err, &fe):
 		return out.E(out.CodeCommandFailed, "check that the input opens in LibreOffice", "libreoffice: %s", fe.last)
 	case err != nil:
