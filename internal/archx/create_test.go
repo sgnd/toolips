@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -128,7 +129,14 @@ func TestSevenZipNeedsTheEngine(t *testing.T) {
 // create leaves out names its own check would refuse, with what is under them.
 func TestCreateSkipsUnsafeNames(t *testing.T) {
 	d := t.TempDir()
-	for _, p := range []string{"CON/x.txt", "a:b", "ok.txt"} {
+	names := []string{"CON/x.txt", "a:b", "ok.txt"}
+	want := []string{"in/CON", "in/a:b"}
+	if runtime.GOOS == "windows" {
+		// NTFS writes "a:b" as a stream of the file "a", and CON is a
+		// device: neither can be made here, so only ok.txt is left.
+		names, want = []string{"ok.txt"}, nil
+	}
+	for _, p := range names {
 		full := filepath.Join(d, "in", filepath.FromSlash(p))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatal(err)
@@ -139,7 +147,7 @@ func TestCreateSkipsUnsafeNames(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	n, skipped, err := Create(&buf, Zip, []string{filepath.Join(d, "in")})
-	if err != nil || n != 2 || !slices.Equal(skipped, []string{"in/CON", "in/a:b"}) {
+	if err != nil || n != 2 || !slices.Equal(skipped, want) {
 		t.Fatalf("%d %v %v", n, skipped, err)
 	}
 }
