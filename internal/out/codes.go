@@ -68,6 +68,8 @@ var (
 	CodeCertKeyMismatch = def("CERTIFICATE_KEY_MISMATCH", ExitInvalid) // a private key that does not belong to its certificate
 	CodePasswordHashBad = def("PASSWORD_HASH_INVALID", ExitInvalid)    // a hash that is not a bcrypt or Argon2id hash that can be read
 	CodePDFSignatureBad = def("PDF_SIGNATURE_INVALID", ExitInvalid)    // a digital signature of a PDF that does not match its bytes or certificate
+	CodeArchiveInvalid  = def("ARCHIVE_INVALID", ExitInvalid)          // a zip, tar or tar.gz that is damaged, cut short, or no archive
+	CodeArchiveUnsafe   = def("ARCHIVE_UNSAFE", ExitInvalid)           // an archive entry whose name or link leaves the archive's folder
 
 	CodeInputNotFound  = def("INPUT_NOT_FOUND", ExitNotFound)
 	CodeDomainNotFound = def("DOMAIN_NOT_FOUND", ExitNotFound)
