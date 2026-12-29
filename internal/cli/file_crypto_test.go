@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"filippo.io/age"
+
+	"github.com/sgnd/toolips/internal/filex"
 )
 
 // keyPair writes a post-quantum identity file and its recipient file.
@@ -187,9 +189,9 @@ func TestFileCryptoNeverReplacesAFileThatAppears(t *testing.T) {
 	src := writeIn(t, d, "a.txt", "plain")
 	pw := writeIn(t, d, "pw.txt", "words\n")
 	to := filepath.Join(d, "a.txt.age")
-	old := beforePlace
-	defer func() { beforePlace = old }()
-	beforePlace = func() { _ = os.WriteFile(to, []byte("theirs"), 0o600) }
+	old := filex.BeforePlace
+	defer func() { filex.BeforePlace = old }()
+	filex.BeforePlace = func() { _ = os.WriteFile(to, []byte("theirs"), 0o600) }
 	code, env := runFailure(t, []string{"file", "encrypt", src, "--passphrase-file", pw, "-o", "json"})
 	if code != 8 || errOf(env)["code"] != "OUTPUT_EXISTS" {
 		t.Fatalf("encrypt: exit %d %v", code, env)
@@ -204,9 +206,9 @@ func TestFileCryptoNeverReplacesAFileThatAppears(t *testing.T) {
 	if code, env := runFailure(t, []string{"file", "encrypt", src, "--passphrase-file", pw, "--overwrite", "-o", "json"}); code != 0 {
 		t.Fatalf("--overwrite: exit %d %v", code, env)
 	}
-	beforePlace = func() {}
+	filex.BeforePlace = func() {}
 	dec := filepath.Join(d, "dec.txt")
-	beforePlace = func() { _ = os.WriteFile(dec, []byte("theirs"), 0o600) }
+	filex.BeforePlace = func() { _ = os.WriteFile(dec, []byte("theirs"), 0o600) }
 	if code, env := runFailure(t, []string{"file", "decrypt", to, "--passphrase-file", pw, "--to", dec, "-o", "json"}); code != 8 || errOf(env)["code"] != "OUTPUT_EXISTS" {
 		t.Fatalf("decrypt: exit %d %v", code, env)
 	}
@@ -237,5 +239,21 @@ func TestRecipientFileLimits(t *testing.T) {
 	}
 	if code, env := run("big.txt", strings.Repeat("# filler line\n", 80_000)); code != 2 || errOf(env)["code"] != "INPUT_TOO_LARGE" {
 		t.Fatalf("big file: exit %d %v", code, env)
+	}
+}
+
+// An identity file over 1 MiB is refused, not cut.
+func TestIdentityFileOverTheLimit(t *testing.T) {
+	identity, recipient := keyPair(t)
+	d := t.TempDir()
+	src := writeIn(t, d, "a.txt", "x")
+	if code, env := runFailure(t, []string{"file", "encrypt", src, "--recipient-file", recipient, "-o", "json"}); code != 0 {
+		t.Fatalf("exit %d %v", code, env)
+	}
+	key, _ := os.ReadFile(identity)
+	big := writeIn(t, d, "big.txt", strings.Repeat("# filler line\n", 80_000)+string(key))
+	code, env := runFailure(t, []string{"file", "decrypt", src + ".age", "--identity-file", big, "--to", filepath.Join(d, "o"), "-o", "json"})
+	if code != 2 || errOf(env)["code"] != "INPUT_TOO_LARGE" {
+		t.Fatalf("exit %d %v", code, env)
 	}
 }

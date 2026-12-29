@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"filippo.io/age"
@@ -16,7 +15,6 @@ import (
 	"golang.org/x/term"
 
 	"github.com/sgnd/toolips/internal/filex"
-	"github.com/sgnd/toolips/internal/fsx"
 	"github.com/sgnd/toolips/internal/out"
 )
 
@@ -64,43 +62,21 @@ var readPassphraseTTY = func(confirm bool) (string, error) {
 	return p, nil
 }
 
-// beforePlace runs just before a finished result is moved to its name;
-// tests make a file appear there.
-var beforePlace = func() {}
-
-// writePrivate writes the result of write into a private staging folder
-// beside to, with mode 0600, and moves it to to only when write succeeded.
-// Without --overwrite the move is the system's no-replace rename, so a
-// file that appears at to while a long run goes on is never replaced.
+// writePrivate writes the result with mode 0600 through a staging file
+// that the Ctrl-C clean-up knows. Without --overwrite the result is placed
+// so that it never replaces a file, also one that appears meanwhile.
 func writePrivate(cmd *cobra.Command, to string, write func(io.Writer) error) error {
-	dir, drop, err := filex.Scratch(to)
-	if err != nil {
-		return err
-	}
-	defer drop()
-	tmp := filepath.Join(dir, "result")
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	err = write(f)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	beforePlace()
 	if ow, _ := cmd.Flags().GetBool("overwrite"); ow {
-		return os.Rename(tmp, to)
+		return filex.Write(to, 0o600, write)
 	}
-	if err := fsx.Move(tmp, to); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return out.E(out.CodeOutputExists, "to replace it, run "+rerun("--overwrite"), "%s appeared while the command ran; it was not replaced", to)
-		}
-		return err
+	err := filex.WriteNew(to, 0o600, write)
+	switch {
+	case errors.Is(err, fs.ErrExist):
+		return out.E(out.CodeOutputExists, "to replace it, run "+rerun("--overwrite"), "%s appeared while the command ran; it was not replaced", to)
+	case errors.Is(err, filex.ErrNoSafePlace):
+		return out.E(out.CodeWriteFailed, "write to another drive, or run "+rerun("--overwrite")+" if replacing is fine", "%v", err)
 	}
-	return nil
+	return err
 }
 
 func passphrase(cmd *cobra.Command, file string, confirm bool) (string, error) {
@@ -286,8 +262,15 @@ is written.`,
 				if err != nil {
 					return out.E(out.CodeInputNotFound, "check the --identity-file path", "cannot open the identity file")
 				}
-				ids, err = age.ParseIdentities(io.LimitReader(f, maxKeyFileBytes))
+				b, err := io.ReadAll(io.LimitReader(f, maxKeyFileBytes+1))
 				f.Close()
+				if err != nil {
+					return out.E(out.CodeReadFailed, "check the --identity-file path", "cannot read the identity file")
+				}
+				if len(b) > maxKeyFileBytes {
+					return out.E(out.CodeInputTooLarge, "give a file of only the keys", "the identity file is over %d KiB", maxKeyFileBytes>>10)
+				}
+				ids, err = age.ParseIdentities(bytes.NewReader(b))
 				if err != nil {
 					return out.Usage("the identity file holds no key age reads")
 				}
