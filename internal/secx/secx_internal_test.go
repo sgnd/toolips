@@ -858,3 +858,12 @@ func TestHTTPTransportHandshakeTimeout(t *testing.T) {
 		t.Errorf("handshake timeout %v, want 10s", got)
 	}
 }
+
+// A connection to a proxy gives up after 10 seconds and keeps alive every
+// 30 seconds.
+func TestProxyDialerTimes(t *testing.T) {
+	d := proxyDialer()
+	if d.Timeout != 10*time.Second || d.KeepAlive != 30*time.Second {
+		t.Errorf("timeout %v keep-alive %v, want 10s and 30s", d.Timeout, d.KeepAlive)
+	}
+}

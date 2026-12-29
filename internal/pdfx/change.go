@@ -530,7 +530,7 @@ func FillForm(ctx context.Context, inFile, outFile string, values map[string]any
 		if err != nil {
 			return err
 		}
-		if err := api.FillForm(ctx, in, bytes.NewReader(data), out, conf()); err != nil {
+		if err := fillForm(ctx, in, bytes.NewReader(data), out, conf()); err != nil {
 			out.Close()
 			return err
 		}
