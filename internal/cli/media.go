@@ -70,11 +70,46 @@ func findFFmpeg() (engineUsed, error) {
 	return engineUsed{}, out.E(out.CodeEngineMissing, engineInstallHint("ffmpeg"), "this command needs ffmpeg, and none is installed")
 }
 
+// ffmpegArgs is every ffmpeg argument list: the protocol and format lists
+// come before the input, the input and output are file: paths, so a name
+// that starts with "-" stays a file, and extra goes between them. An empty
+// tmp means no output (only the input is read).
+func ffmpegArgs(loglevel, src string, extra []string, tmp string) []string {
+	args := []string{"-hide_banner", "-nostdin", "-loglevel", loglevel, "-protocol_whitelist", "file", "-format_whitelist", mediaFormats, "-i", "file:" + src}
+	args = append(args, extra...)
+	if tmp != "" {
+		args = append(args, "-y", "file:"+tmp)
+	}
+	return args
+}
+
+// mediaInput checks that in is a file and returns its absolute path.
+func mediaInput(in string) (string, error) {
+	if err := requirePDFFiles([]string{in}); err != nil { // any file; refuses a folder
+		return "", err
+	}
+	src, err := filepath.Abs(in)
+	if err != nil {
+		return "", out.E(out.CodeReadFailed, "check the file path", "%s: %v", in, err)
+	}
+	return src, nil
+}
+
+// ffmpegFailed is the error of a failed ffmpeg run.
+func ffmpegFailed(fe *ffmpegError) error {
+	return out.E(out.CodeCommandFailed, "check that the input is a media file ffmpeg reads", "ffmpeg: %s", fe.last)
+}
+
 // ffmpegConvert writes in to the --to file through ffmpeg with extra
 // arguments between input and output. The extension of --to must be one of
-// formats.
+// formats; extra may depend on it.
 func ffmpegConvert(cmd *cobra.Command, in string, formats []string, extra ...string) error {
-	if err := requirePDFFiles([]string{in}); err != nil { // any file; refuses a folder
+	return ffmpegWrite(cmd, in, formats, func(string) []string { return extra })
+}
+
+func ffmpegWrite(cmd *cobra.Command, in string, formats []string, extra func(ext string) []string) error {
+	src, err := mediaInput(in)
+	if err != nil {
 		return err
 	}
 	to, _ := outTarget(cmd)
@@ -93,19 +128,14 @@ func ffmpegConvert(cmd *cobra.Command, in string, formats []string, extra ...str
 	if g.dryRun {
 		return done(cmd, res)
 	}
-	src, err := filepath.Abs(in)
-	if err != nil {
-		return out.E(out.CodeReadFailed, "check the file path", "%s: %v", in, err)
-	}
 	err = filex.Stage(to, func(tmp string) error {
-		args := []string{"-hide_banner", "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file", "-format_whitelist", mediaFormats, "-i", "file:" + src}
-		args = append(append(args, extra...), "-y", "file:"+tmp)
-		return runFFmpeg(eng.Path, args)
+		_, err := runFFmpeg(eng.Path, ffmpegArgs("error", src, extra(ext), tmp))
+		return err
 	})
 	var fe *ffmpegError
 	switch {
 	case errors.As(err, &fe):
-		return out.E(out.CodeCommandFailed, "check that the input is a media file ffmpeg reads", "ffmpeg: %s", fe.last)
+		return ffmpegFailed(fe)
 	case err != nil:
 		return writeFailed(to, err)
 	}
@@ -116,14 +146,14 @@ type ffmpegError struct{ last string }
 
 func (e *ffmpegError) Error() string { return "ffmpeg: " + e.last }
 
-// runFFmpeg runs bin with args, without a shell or terminal input. A signal
-// to Toolips reaches it too.
-func runFFmpeg(bin string, args []string) error {
+// runFFmpeg runs bin with args, without a shell or terminal input, and
+// returns what it wrote to stderr. A signal to Toolips reaches it too.
+func runFFmpeg(bin string, args []string) (string, error) {
 	c := exec.CommandContext(context.Background(), bin, args...)
 	var stderr bytes.Buffer
 	c.Stderr = &limitWriter{w: &stderr, n: 64 << 10}
 	if err := c.Start(); err != nil {
-		return &ffmpegError{last: err.Error()}
+		return "", &ffmpegError{last: err.Error()}
 	}
 	child.Store(c)
 	err := c.Wait()
@@ -134,9 +164,9 @@ func runFFmpeg(bin string, args []string) error {
 		if last == "" {
 			last = err.Error()
 		}
-		return &ffmpegError{last: last}
+		return stderr.String(), &ffmpegError{last: last}
 	}
-	return nil
+	return stderr.String(), nil
 }
 
 func videoConvert() *cobra.Command {

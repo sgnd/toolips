@@ -515,6 +515,13 @@ run 0 true - engine uninstall ffmpeg
 [ ! -e "$work/home/.config/toolips/engines" ] && [ ! -e "$work/home/Library/Application Support/toolips/engines" ] || { echo "e2e: FAIL: a refused engine install wrote files" >&2; exit 1; }
 run 2 false USAGE video convert photo.png --to photo.txt
 run 2 false USAGE audio convert photo.png --to photo.txt
+run 2 false USAGE engine test nope
+run 2 false USAGE video compress photo.png --crf 50 --to small.mp4
+run 2 false USAGE video trim photo.png --to part.mp4
+run 2 false USAGE video extract photo.png --start 1 --end 2 --to frame.png
+run 3 false INPUT_NOT_FOUND video show missing.mov
+run 2 false USAGE audio compress photo.png --bitrate 8 --to small.mp3
+run 2 false USAGE audio trim photo.png --start 1:75 --to part.mp3
 
 # Every command of the schema ran.
 "$check" missing "$work/schema.json" "$seen" || { echo "e2e: FAIL: the commands above were not run" >&2; exit 1; }

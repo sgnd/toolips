@@ -195,6 +195,12 @@ use [AGENTS.md](AGENTS.md).
 | `web site list` | The pages of one host, from its sitemap or else its links, one request at a time, keeping to robots.txt; more than 20 pages (`--max-pages`, at most 1000) needs `--yes` from an agent (experimental) |
 | `video convert` | A video to MP4, MKV, WebM, MOV, AVI or GIF, the format of the `--to` extension, through ffmpeg (experimental) |
 | `audio convert` | Audio, or the sound of a video, to MP3, M4A, AAC, WAV, FLAC, Ogg or Opus, through ffmpeg (experimental) |
+| `video compress` | A smaller video as H.264 with AAC sound in MP4, MKV or MOV; `--crf` 18 (sharp) to 35 (small), 26 by default; through ffmpeg (experimental) |
+| `video trim` | The part of a video from `--start` to `--end` (seconds or `[HH:]MM:SS`), through ffmpeg (experimental) |
+| `video extract` | The sound of a video (`--to` an audio file, optionally from `--start` to `--end`), or one frame as PNG or JPG (`--to` a picture, the frame at `--start`), through ffmpeg (experimental) |
+| `video show` | The container format, length, bitrate and streams (codec, picture size, sample rate, channels) of a video or audio file; writes nothing; through ffmpeg (experimental) |
+| `audio compress` | Audio, or the sound of a video, at a lower `--bitrate` (32 to 320 kbit/s, 96 by default) in MP3, M4A, AAC, Ogg or Opus, through ffmpeg (experimental) |
+| `audio trim` | The part of an audio file from `--start` to `--end`, through ffmpeg (experimental) |
 | `video subtitle convert` | Subtitles from SubRip (.srt) to WebVTT (.vtt) and back; plain text, no video is read and no engine is needed (experimental) |
 | `video subtitle edit` | Move subtitles in time: `--shift 2.5s`, `--stretch 25/23.976` for another frame rate; a subtitle that would end before 0 is dropped (experimental) |
 | `time show` | A time (now unless given) in several zones (`--zone`, more than once), with its offset, week, day of the year and Unix time; the zone database is built in (experimental) |
@@ -230,7 +236,7 @@ use [AGENTS.md](AGENTS.md).
 | `data csv create` | Sample CSV rows from a JSON Schema of one row, as `data json create` makes values; `--count` (10 unless given), `--seed` (experimental) |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files, or their HMAC with `--key-file` |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
-| `engine install / list / uninstall` | Install, list or remove an outside program that some commands run; the first is ffmpeg 9.1. `install` shows the version, source, size, SHA-256 and licence and asks once (an agent needs `--yes`); the size and SHA-256 are pinned in Toolips and checked before the program can run, or nothing is kept (`HASH_MISMATCH`). Builds: macOS and Linux on amd64 and arm64, Windows on amd64. The engines folder must be yours and writable by you only, or it is `WRITE_FAILED`. A command that needs an engine uses the installed, checked copy first and the one on PATH otherwise, names which ran in its answer, never downloads one, and without it is `ENGINE_MISSING` with the install line (experimental) |
+| `engine install / list / test / uninstall` | Install, list, try or remove an outside program that some commands run (`test` runs the copy commands use and prints its version); the first is ffmpeg 9.1. `install` shows the version, source, size, SHA-256 and licence and asks once (an agent needs `--yes`); the size and SHA-256 are pinned in Toolips and checked before the program can run, or nothing is kept (`HASH_MISMATCH`). Builds: macOS and Linux on amd64 and arm64, Windows on amd64. The engines folder must be yours and writable by you only, or it is `WRITE_FAILED`. A command that needs an engine uses the installed, checked copy first and the one on PATH otherwise, names which ran in its answer, never downloads one, and without it is `ENGINE_MISSING` with the install line (experimental) |
 | `agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips |
 | `snippet create / edit / show / list / rename / remove` | Save a chain of Toolips commands under a name (`--step "image compress --quality 70"` once per step), change, show, list, rename or remove it. A step is one Toolips command, read without a shell; a snippet command or a command for a person only cannot be a step (experimental) |
 | `snippet exec` | Run a saved snippet: each step as this same binary, with the INPUT files at the end, stopping at the first that fails; `--watch DIR` runs it on each new file of a folder until Ctrl-C or `--timeout`. Its tier is the highest of its steps; a step that writes or uses the network makes it need `--yes` from an agent, one yes for every step (experimental) |
@@ -343,7 +349,8 @@ markdown convert` and `format`, `document html read`, `convert` and `format`,
 `document mail read` and `extract`, and `document ebook read`, and `snippet
 create`, `edit`, `exec`, `list`, `show`, `rename` and `remove`, and `config
 get`, `set` and `show`. Experimental in the next release: `engine install`,
-`list` and `uninstall`, `video convert` and `audio convert`.
+`list`, `test` and `uninstall`, `video convert`, `compress`, `trim`,
+`extract` and `show`, and `audio convert`, `compress` and `trim`.
 
 ## Size and memory
 

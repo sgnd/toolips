@@ -74,6 +74,8 @@ instead.
 ## Commands
 
 - `toolips agent skill install`: Teach Claude Code, Codex, Cursor and Gemini CLI to use Toolips
+- `toolips audio compress`: Make audio smaller at a lower bitrate
+- `toolips audio trim`: Keep the part of an audio file between two times
 - `toolips config get`: Print one setting
 - `toolips config set`: Set one setting
 - `toolips config show`: Show every setting and the file they are kept in
@@ -137,6 +139,7 @@ instead.
 - `toolips document pdf strip`: Remove metadata, annotations, scripts and empty pages from a PDF
 - `toolips engine install`: Download and check an engine such as ffmpeg, after asking once
 - `toolips engine list`: List the engines Toolips can install and where each is found
+- `toolips engine test`: Run the engine that commands use and print its version
 - `toolips engine uninstall`: Remove an engine that Toolips installed
 - `toolips file check`: Compare files with a list of checksums
 - `toolips file hash`: Print the checksum of files
@@ -196,9 +199,13 @@ instead.
 - `toolips time convert`: Write a time in another zone or form
 - `toolips time cron show`: Say when a cron schedule runs, and list its next runs
 - `toolips time show`: Show a time in several zones, with its Unix time
+- `toolips video compress`: Make a video smaller as H.264 in MP4, MKV or MOV
 - `toolips video convert`: Convert a video to MP4, MKV, WebM, MOV, AVI or GIF
+- `toolips video extract`: Take the sound or one frame out of a video
+- `toolips video show`: Show the format, length and streams of a video or audio file
 - `toolips video subtitle convert`: Convert subtitles between SRT and WebVTT
 - `toolips video subtitle edit`: Shift or stretch the times of subtitles
+- `toolips video trim`: Keep the part of a video between two times
 - `toolips web page check`: Check the title, headings, images and headers of a web page
 - `toolips web page extract`: List the links, images, headings and meta data of a web page
 - `toolips web page read`: Read a web page as Markdown

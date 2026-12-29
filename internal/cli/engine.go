@@ -1,13 +1,16 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/url"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -15,7 +18,7 @@ import (
 	"github.com/sgnd/toolips/internal/out"
 )
 
-// The engine commands: install, list and uninstall. An engine downloads
+// The engine commands: install, list, test and uninstall. An engine downloads
 // only here, never inside the command that needs it.
 
 func engineInstallHint(name string) string {
@@ -227,6 +230,55 @@ the machine's own and is never touched.`,
 				return out.E(out.CodeWriteFailed, "remove the folder by hand", "removing %s: %v", e.Name, err)
 			}
 			return done(cmd, res)
+		},
+	}
+}
+
+type engineTestOut struct {
+	Name    string `json:"name"`
+	Path    string `json:"path"`
+	From    string `json:"from"`
+	Version string `json:"version"` // the first line the program prints
+	Pinned  string `json:"pinned"`  // the version Toolips installs
+}
+
+func (o engineTestOut) Text() string {
+	return o.Name + " runs: " + out.SafeText(o.Version) + "\n  path: " + out.SafeText(o.Path) + " (" + o.From + ")\n"
+}
+
+// engineVersionTimeout bounds `engine test`: printing a version is quick.
+const engineVersionTimeout = 20 * time.Second
+
+func engineTest() *cobra.Command {
+	return &cobra.Command{
+		Long: `Run the copy of an engine that commands use (the one Toolips installed
+and checked first, else the one on PATH) and print its version. It runs
+the program with -version only: it reads no file and downloads nothing.
+Without either copy it is ENGINE_MISSING (exit 3); a copy that does not
+run is COMMAND_FAILED (exit 1).`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			e, err := lookupEngine(args[0])
+			if err != nil {
+				return err
+			}
+			p, from, err := enginex.Find(e)
+			if err != nil {
+				return engineDirError(err)
+			}
+			if p == "" {
+				return out.E(out.CodeEngineMissing, engineInstallHint(e.Name), "%s is not installed", e.Name)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), engineVersionTimeout)
+			defer cancel()
+			c := exec.CommandContext(ctx, p, "-hide_banner", "-version")
+			var stdout bytes.Buffer
+			c.Stdout = &limitWriter{w: &stdout, n: 16 << 10}
+			if err := c.Run(); err != nil {
+				return out.E(out.CodeCommandFailed, "install it again with `toolips engine install "+e.Name+"`, or fix the copy on PATH", "%s does not run: %v", p, err)
+			}
+			first, _, _ := strings.Cut(strings.TrimSpace(stdout.String()), "\n")
+			return done(cmd, engineTestOut{Name: e.Name, Path: p, From: from, Version: strings.TrimSpace(first), Pinned: e.Version})
 		},
 	}
 }
