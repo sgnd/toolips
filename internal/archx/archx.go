@@ -1,4 +1,4 @@
-// Package archx reads zip, tar and tar.gz archives with the
+// Package archx reads and writes zip, tar and tar.gz archives with the
 // standard library. Every read keeps to caps (entries, unpacked bytes), so a
 // small archive cannot unpack to fill the disk, and every name is checked
 // before it is used: Extract writes only inside its folder, through os.Root.
