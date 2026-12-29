@@ -177,6 +177,15 @@ exists unpacked/pack/photo.png unpacked/pack/sums.txt
 run 8 false OUTPUT_EXISTS archive extract pack.tar.gz --to-dir unpacked
 run 2 false ARCHIVE_INVALID archive list sums.txt
 run 0 true - file hash photo.png --key-file password.txt
+mkdir -p tree/sub
+cp photo.png tree/a.png
+cp photo.png tree/sub/b.png
+run 0 true - file show photo.png
+run 0 true - file list tree --recursive --duplicates
+run 0 true - file compare tree/a.png photo.png
+run 0 true - file move tree/a.png tree/c.png
+exists tree/c.png
+run 8 false OUTPUT_EXISTS file move tree/c.png tree/sub/b.png
 run 0 true - security secret create --bytes 16 --count 2
 run 0 true - security uuid create --version 7
 run 0 true - text encode "hello world"

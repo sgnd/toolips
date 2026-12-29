@@ -193,7 +193,11 @@ command line.
 - `toolips engine test`: Run the engine that commands use and print its version
 - `toolips engine uninstall`: Remove an engine that Toolips installed
 - `toolips file check`: Compare files with a list of checksums
+- `toolips file compare`: Compare two files byte by byte
 - `toolips file hash`: Print the checksum of files
+- `toolips file list`: List a folder, or find files with the same content
+- `toolips file move`: Move or rename a file or folder, never onto an existing one
+- `toolips file show`: Show what files hold by their first bytes, with size, mode and time
 - `toolips image barcode create`: Make a Code 128 or EAN-13 barcode picture
 - `toolips image chart create`: Draw a bar, line or pie chart from CSV as SVG or PNG
 - `toolips image color convert`: Write a colour as hex, RGB, HSL and CMYK
