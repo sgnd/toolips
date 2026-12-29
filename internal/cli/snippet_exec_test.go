@@ -115,7 +115,11 @@ func startWatch(t *testing.T, dir string, extra ...string) (*exec.Cmd, *bytes.Bu
 }
 
 // --watch runs the snippet on a new file only, not on the files that were
-// there, and ends at --timeout with its results.
+// there, and ends at --timeout with its results. The watch runs in text
+// mode, which reports each step on stderr as it ends. A watch that starts
+// late on a busy computer may take a new file for one that was there, or
+// reach --timeout before a step ran: the test then writes a file with a
+// new name, or runs the watch again with twice the time.
 func TestSnippetExecWatchRunsOnNewFiles(t *testing.T) {
 	work := execSetup(t)
 	inbox := filepath.Join(work, "inbox")
@@ -124,20 +128,68 @@ func TestSnippetExecWatchRunsOnNewFiles(t *testing.T) {
 	if code := runCaptured(t, []string{"snippet", "create", "sums", "--step", "file hash", "-o", "json"}); code != 0 {
 		t.Fatal(code)
 	}
-	c, stdout := startWatch(t, inbox, "--timeout", "4s")
-	time.Sleep(1500 * time.Millisecond)
-	_ = os.WriteFile(filepath.Join(inbox, "new.txt"), []byte("abc"), 0o644)
-	if err := c.Wait(); err != nil {
-		t.Fatalf("watch: %v %s", err, stdout)
+	for limit := 5 * time.Second; limit <= 40*time.Second; limit *= 2 {
+		stdout, ran := watchUntilTimeout(t, inbox, limit)
+		if !ran {
+			continue
+		}
+		steps := strings.Count(stdout, " toolips file hash ")
+		if steps < 1 || strings.Contains(stdout, "old.txt") || strings.Count(stdout, string(filepath.Separator)+"new-") != steps ||
+			!strings.Contains(stdout, fmt.Sprintf("until --timeout; ran on %d files", steps)) {
+			t.Errorf("watch result: %s", stdout)
+		}
+		return
 	}
-	var env map[string]any
-	if err := json.Unmarshal(stdout.Bytes(), &env); err != nil {
-		t.Fatalf("%v: %s", err, stdout)
+	t.Fatal("no watch ran a step, with up to 40 s")
+}
+
+// watchUntilTimeout watches dir in text mode until limit, writes a new
+// file every 3 seconds until a step ran, and returns what the watch
+// answered and whether a step ran.
+func watchUntilTimeout(t *testing.T, dir string, limit time.Duration) (string, bool) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
-	data := dataOf(env)
-	steps, _ := data["steps"].([]any)
-	if data["files"] != float64(1) || len(steps) != 1 || !strings.HasSuffix(steps[0].(map[string]any)["input"].(string), "new.txt") {
-		t.Errorf("watch result: %v", data)
+	c := exec.Command(self, "snippet", "exec", "sums", "--watch", dir, "--timeout", limit.String(), "-o", "text")
+	var stdout bytes.Buffer
+	c.Stdout = &stdout
+	stderr, err := c.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ran := make(chan struct{})
+	go func() {
+		sc := bufio.NewScanner(stderr)
+		once := false
+		for sc.Scan() {
+			if !once && strings.Contains(sc.Text(), " toolips file hash ") {
+				once = true
+				close(ran)
+			}
+		}
+	}()
+	done := make(chan error, 1)
+	go func() { done <- c.Wait() }()
+	stepRan := false
+	for i := 0; ; i++ {
+		if !stepRan {
+			_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("new-%d.txt", i)), []byte("abc"), 0o644)
+		}
+		select {
+		case <-ran:
+			stepRan, ran = true, nil
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("watch: %v %s", err, stdout.String())
+			}
+			return stdout.String(), stepRan
+		case <-time.After(3 * time.Second):
+		}
 	}
 }
 

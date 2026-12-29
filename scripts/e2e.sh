@@ -13,9 +13,6 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 exe=$(go env GOEXE)
-# A lookup at a closed local UDP port is refused where the system reports a
-# closed port, and times out on Windows, which does not.
-if [ "$(go env GOOS)" = windows ]; then dead_dns="7 false HOST_TIMEOUT"; else dead_dns="4 false HOST_UNREACHABLE"; fi
 bin=$work/toolips$exe
 check=$work/e2e$exe
 (cd "$root" && CGO_ENABLED=0 go build -o "$bin" ./cmd/toolips && go build -o "$check" ./scripts/e2e)
@@ -359,13 +356,9 @@ run 2 false USAGE number unit convert '5 km' kg
 run 0 true - agent skill install --project
 exists .claude/skills/toolips/SKILL.md .agents/skills/toolips/SKILL.md
 
-# Network commands: a refused URL, or a closed port on this computer.
+# Network commands: a refused URL, or a closed TCP port on this computer.
 run 2 false USAGE network http show ftp://127.0.0.1/
 run 4 false HOST_UNREACHABLE network tls check 127.0.0.1 --port 1 --timeout 5s
-# shellcheck disable=SC2086 # three words on purpose
-run $dead_dns network dns show example.invalid --server 127.0.0.1:1 --timeout 5s
-# shellcheck disable=SC2086 # three words on purpose
-run $dead_dns network email check example.invalid --server 127.0.0.1:1 --timeout 5s
 run 4 false HOST_UNREACHABLE network domain list example.invalid --api http://127.0.0.1:1/
 
 # The network commands of batch 2, against a DNS server of a test zone and
@@ -373,7 +366,10 @@ run 4 false HOST_UNREACHABLE network domain list example.invalid --api http://12
 # 120 seconds.
 start_helper servers 120
 servers_pid=$helper_pid
-read -r dns_addr smtp_addr web_addr <"$work/servers"
+read -r dns_addr smtp_addr web_addr fail_dns <"$work/servers"
+# A DNS server that answers SERVFAIL: the same answer on every system.
+run 4 false HOST_UNREACHABLE network dns show example.invalid --server "$fail_dns" --timeout 1m
+run 4 false HOST_UNREACHABLE network email check example.invalid --server "$fail_dns" --timeout 1m
 # The name servers of the zone are 127.0.0.1 on port 53: they do not answer
 # here, and dns check states that in its problems and succeeds.
 run 0 true - network dns check example.test --server "$dns_addr" --timeout 2s
@@ -547,7 +543,11 @@ run 0 true - config set pretty true
 run 0 true - config get pretty
 run 2 false USAGE config set yes true
 run 0 true - config set pretty false
-ls "$work/home/.config/toolips/snippets/gray.json" "$work/home/Library/Application Support/toolips/snippets/gray.json" "$work/home/AppData/toolips/snippets/gray.json" 2>/dev/null | grep -q gray.json || { echo "e2e: FAIL: the snippet is not in the test config folder" >&2; exit 1; }
+found=
+for f in "$work/home/.config/toolips/snippets/gray.json" "$work/home/Library/Application Support/toolips/snippets/gray.json" "$work/home/AppData/toolips/snippets/gray.json"; do
+	[ -e "$f" ] && found=1
+done
+[ -n "$found" ] || { echo "e2e: FAIL: the snippet is not in the test config folder" >&2; exit 1; }
 
 # Engines: nothing downloads here. An agent without --yes is refused, a dry
 # run fetches nothing, and the media commands refuse a --to they cannot

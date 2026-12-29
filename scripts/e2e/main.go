@@ -6,7 +6,7 @@
 //	e2e silent SECONDS                   # listen on TCP and UDP on 127.0.0.1 and never answer, for SECONDS; print "TCP_ADDR UDP_ADDR" first
 //	e2e certs DIR                        # write the fixed test certificates and keys into DIR: leaf.pem, chain.pem, leaf.key, other.key
 //	e2e pdfs DIR                         # write the test PDF of pdftest.Sample into DIR as sample.pdf
-//	e2e servers SECONDS                  # a DNS server of the test zone, a mail server and a web site on 127.0.0.1, for SECONDS; print "DNS_ADDR SMTP_ADDR WEB_ADDR" first
+//	e2e servers SECONDS                  # a DNS server of the test zone, a mail server, a web site and a DNS server that answers SERVFAIL on 127.0.0.1, for SECONDS; print "DNS_ADDR SMTP_ADDR WEB_ADDR FAILING_DNS_ADDR" first
 package main
 
 import (
@@ -85,9 +85,9 @@ func certs(dir string) error {
 }
 
 // servers runs the test zone of netxtest (example.test with two name
-// servers, missing.test that does not exist), its small mail server and a
-// small web site on this computer for d, and prints the three addresses on
-// one line first.
+// servers, missing.test that does not exist), its small mail server, a
+// small web site and a DNS server that answers SERVFAIL on this computer
+// for d, and prints the four addresses on one line first.
 func servers(d time.Duration, stdout io.Writer) error {
 	dnsAddr, stopDNS, err := netxtest.Start(netxtest.Zone{NSCount: 2, Serial: 1})
 	if err != nil {
@@ -101,7 +101,12 @@ func servers(d time.Duration, stdout io.Writer) error {
 	defer stopSMTP()
 	web := httptest.NewServer(webSite())
 	defer web.Close()
-	if _, err := fmt.Fprintln(stdout, dnsAddr, smtpAddr, web.Listener.Addr()); err != nil {
+	failAddr, stopFail, err := netxtest.StartFailing()
+	if err != nil {
+		return fmt.Errorf("the failing DNS server: %w", err)
+	}
+	defer stopFail()
+	if _, err := fmt.Fprintln(stdout, dnsAddr, smtpAddr, web.Listener.Addr(), failAddr); err != nil {
 		return err
 	}
 	time.Sleep(d)

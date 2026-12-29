@@ -117,3 +117,21 @@ func listenBoth() (net.PacketConn, net.Listener, error) {
 	}
 	return nil, nil, fmt.Errorf("no local port free for both UDP and TCP: %w", errors.Join(errs...))
 }
+
+// StartFailing starts a DNS server on a free local UDP port that answers
+// every question with SERVFAIL: a lookup that fails at once, the same way
+// on every system. (A closed port is not that: whether the system reports
+// it, and how fast, depends on the system and its load.)
+func StartFailing() (string, func(), error) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		return "", nil, err
+	}
+	srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetRcode(q, dns.RcodeServerFailure)
+		_ = w.WriteMsg(m)
+	})}
+	go func() { _ = srv.ActivateAndServe() }()
+	return pc.LocalAddr().String(), func() { _ = srv.Shutdown() }, nil
+}

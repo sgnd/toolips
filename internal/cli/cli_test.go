@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/miekg/dns"
+	"github.com/sgnd/toolips/internal/netx/netxtest"
 	"github.com/sgnd/toolips/internal/out"
 	"github.com/sgnd/toolips/internal/pdfx"
 	"golang.org/x/image/bmp"
@@ -741,24 +741,16 @@ func TestPDFEditSheets(t *testing.T) {
 	}
 }
 
-// failingDNS is a DNS server on this computer that answers every question
-// with SERVFAIL: a lookup that fails at once, the same way on every system.
-// (A closed port is not that: whether the system reports it, and how fast,
-// depends on the system and its load.)
+// failingDNS is a local DNS server that answers every question with
+// SERVFAIL (netxtest.StartFailing).
 func failingDNS(t *testing.T) string {
 	t.Helper()
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	addr, stop, err := netxtest.StartFailing()
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
-		m := new(dns.Msg)
-		m.SetRcode(q, dns.RcodeServerFailure)
-		_ = w.WriteMsg(m)
-	})}
-	go func() { _ = srv.ActivateAndServe() }()
-	t.Cleanup(func() { _ = srv.Shutdown() })
-	return pc.LocalAddr().String()
+	t.Cleanup(stop)
+	return addr
 }
 
 // TestDNSShowCLI covers the command's wiring and its error mapping. What the
