@@ -372,7 +372,7 @@ func TestListReadsTheTree(t *testing.T) {
 }
 
 // topNames is the closed list of names at the top level (spec 2.2). A new
-// top name needs the owner's yes.
+// top name is a product decision, made apart from code changes.
 var topNames = []string{
 	"list", "config", "update", "version", "schema", "completion",
 	"document", "image", "video", "audio", "archive", "file", "data", "text",
