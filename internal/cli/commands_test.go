@@ -327,8 +327,8 @@ func TestAgentDetection(t *testing.T) {
 	}
 }
 
-// A TLS server the system does not trust gives TLS_FAILED; one nobody
-// listens on gives HOST_UNREACHABLE.
+// A TLS server the system does not trust gives TLS_FAILED and still shows
+// its certificate; one nobody listens on gives HOST_UNREACHABLE.
 func TestTLSFailureCodes(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()
@@ -337,6 +337,17 @@ func TestTLSFailureCodes(t *testing.T) {
 	e, _ := env["error"].(map[string]any)
 	if code != out.ExitUnreachable || e["code"] != "TLS_FAILED" {
 		t.Errorf("untrusted certificate: exit %d, error %v", code, e)
+	}
+	// The certificate it sent is shown, and the message says why it is not
+	// trusted, in plain words.
+	d := dataOf(env)
+	if d["untrusted"] != true || d["not_after"] == nil || d["issuer"] == nil || !strings.Contains(e["message"].(string), "self-signed, or a private CA") {
+		t.Errorf("untrusted certificate: data %v, error %v", d, e)
+	}
+	code, so, se := runTextErr(t, []string{"network", "tls", "check", host, "--port", port, "--timeout", "5s"})
+	if code != out.ExitUnreachable || !strings.Contains(so, "NOT TRUSTED  valid ") || !strings.Contains(so, "issuer  ") ||
+		strings.Contains(se, "check the host, the port and the network") || !strings.Contains(se, "own CA") {
+		t.Errorf("untrusted certificate text: exit %d, stdout:\n%s\nstderr:\n%s", code, so, se)
 	}
 	code, env = runFailure(t, []string{"network", "tls", "check", "127.0.0.1", "--port", closedPort(t), "--timeout", "2s", "-o", "json"})
 	if e, _ := env["error"].(map[string]any); code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {

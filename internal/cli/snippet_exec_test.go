@@ -366,13 +366,19 @@ type watchLoop struct {
 	err   *out.Error
 }
 
-// startWatchLoop starts the loop with the given tick.
-func startWatchLoop(t *testing.T, tick time.Duration, res *execOut) *watchLoop {
+// startWatchLoop starts the loop with the given tick. after is the rest of
+// the step's script, run after it adds its line; without it the step
+// answers ok.
+func startWatchLoop(t *testing.T, tick time.Duration, res *execOut, after ...string) *watchLoop {
 	t.Helper()
 	jsonPrinter(t)
 	w := &watchLoop{dir: t.TempDir(), lines: filepath.Join(t.TempDir(), "runs")}
 	// The step adds the size of its input ($3) to the file of lines.
-	runAs(t, script(t, "wc -c < \"$3\" | tr -d ' ' >> '"+w.lines+"'"))
+	answer := []string{`echo '{"ok":true,"command":"file.hash","data":{}}'`}
+	if len(after) > 0 {
+		answer = after
+	}
+	runAs(t, script(t, "wc -c < \"$3\" | tr -d ' ' >> '"+w.lines+"'\n"+strings.Join(answer, "\n")))
 	old := watchInterval
 	watchInterval = tick
 	t.Cleanup(func() { watchInterval = old })
@@ -425,6 +431,21 @@ func TestWatchRunsOnEachReadyFile(t *testing.T) {
 	w.stop()
 	if total := w.runs(); got != 2 || w.err != nil || res.Files != total || len(res.Steps) != total {
 		t.Errorf("ran %d, files %d, steps %d, %v; want 2 and %d", got, res.Files, len(res.Steps), w.err, total)
+	}
+}
+
+// A step that fails on a watched file does not stop the watch, but the
+// watch ends with that error and counts the file as failed: the run is not
+// ok.
+func TestWatchEndsWithTheFirstFailure(t *testing.T) {
+	res := &execOut{}
+	w := startWatchLoop(t, 50*time.Millisecond, res, `echo '{"ok":false,"command":"file.hash","error":{"code":"READ_FAILED","message":"cannot read it","exit":1}}'`, "exit 1")
+	w.try(t, 1, func(i int) {
+		_ = os.WriteFile(filepath.Join(w.dir, fmt.Sprintf("bad-%d.txt", i)), []byte("a"), 0o644)
+	})
+	w.stop()
+	if w.err == nil || w.err.Code != "READ_FAILED" || res.Failed < 1 || res.Failed != res.Files {
+		t.Errorf("error %v, failed %d of %d files; want READ_FAILED on every file", w.err, res.Failed, res.Files)
 	}
 }
 

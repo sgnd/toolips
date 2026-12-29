@@ -92,13 +92,19 @@ func (d dnsCheckOut) Text() string {
 		b.WriteString("\n")
 	}
 	fmt.Fprintf(&b, "  DNSSEC: %d DNSKEY, %d DS, validated by the resolver %t\n", d.DNSSEC.DNSKEY, d.DNSSEC.DS, d.DNSSEC.Validated)
-	problemsText(&b, d.Problems)
+	problemsText(&b, d.Problems, false)
 	return b.String()
 }
 
-func problemsText(b *strings.Builder, problems []string) {
+// problemsText lists the problems a check found. The clean verdict "no
+// problems found" is written only when the check ran to its end: a run that
+// failed (failed is true) or skipped work never says it, so text above an
+// error never reads as a pass.
+func problemsText(b *strings.Builder, problems []string, failed bool) {
 	if len(problems) == 0 {
-		b.WriteString("no problems found\n")
+		if !failed {
+			b.WriteString("no problems found\n")
+		}
 		return
 	}
 	for _, p := range problems {
@@ -549,16 +555,16 @@ refuses a step of the test, or does not speak SMTP, is SMTP_FAILED (exit 5).`,
 			o.Host = strings.Trim(host, "[]")
 			o.Addr = net.JoinHostPort(o.Host, port)
 			if g.dryRun {
-				return done(cmd, smtpOut{netx.SMTPTest{Host: o.Host, Address: o.Addr, Extensions: []string{}, Problems: []string{}}, true})
+				return done(cmd, smtpOut{t: netx.SMTPTest{Host: o.Host, Address: o.Addr, Extensions: []string{}, Problems: []string{}}, dry: true})
 			}
 			res, err := netx.TestSMTP(context.Background(), o)
 			if errors.Is(err, netx.ErrSMTP) {
-				return softFail(cmd, smtpOut{res, false}, out.E(out.CodeSMTPFailed, "check the host and the port: is it a mail server?", "%v", err))
+				return softFail(cmd, smtpOut{t: res, failed: true}, out.E(out.CodeSMTPFailed, "check the host and the port: is it a mail server?", "%v", err))
 			}
 			if err != nil {
-				return softFail(cmd, smtpOut{res, false}, netErr(cmd, err, out.CodeHostUnreachable, "check the host, the port and the network; many networks block port 25", err.Error()))
+				return softFail(cmd, smtpOut{t: res, failed: true}, netErr(cmd, err, out.CodeHostUnreachable, "check the host, the port and the network; many networks block port 25", err.Error()))
 			}
-			return done(cmd, smtpOut{res, false})
+			return done(cmd, smtpOut{t: res})
 		},
 	}
 	fl := cmd.Flags()
@@ -574,8 +580,9 @@ refuses a step of the test, or does not speak SMTP, is SMTP_FAILED (exit 5).`,
 }
 
 type smtpOut struct {
-	t   netx.SMTPTest
-	dry bool
+	t      netx.SMTPTest
+	dry    bool
+	failed bool // the test stopped on an error: no clean verdict
 }
 
 func (s smtpOut) MarshalJSON() ([]byte, error) { return marshalNoEscape(s.t) }
@@ -602,6 +609,6 @@ func (s smtpOut) Text() string {
 	if t.Sent != "" {
 		fmt.Fprintf(&b, "  sent: %s\n", t.Sent)
 	}
-	problemsText(&b, t.Problems)
+	problemsText(&b, t.Problems, s.failed)
 	return b.String()
 }

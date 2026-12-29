@@ -65,6 +65,17 @@ with the problems found; it does not fail the check, so read its problems.`,
 	return cmd
 }
 
+// unchecked counts the signatures that could not be checked in full here.
+func unchecked(sigs []pdfx.Signature) int {
+	n := 0
+	for _, s := range sigs {
+		if s.Status == "unknown" {
+			n++
+		}
+	}
+	return n
+}
+
 type checkFile struct {
 	File  string `json:"file"`
 	Valid bool   `json:"valid"`
@@ -89,7 +100,13 @@ func (r checkOut) Text() string {
 		}
 		f := r.Files[next]
 		next++
-		fmt.Fprintf(&b, "%s  valid PDF, %s, %s\n", out.SafeText(f.File), count(len(f.Warnings), "warning"), count(len(f.Signatures), "signature"))
+		sigs := count(len(f.Signatures), "signature")
+		if n := unchecked(f.Signatures); n > 0 {
+			// "valid PDF" is the file's structure; say plainly that a
+			// signature was not checked in full, so it never reads as valid.
+			sigs += fmt.Sprintf(" (%d not checked in full: read its problems)", n)
+		}
+		fmt.Fprintf(&b, "%s  valid PDF, %s, %s\n", out.SafeText(f.File), count(len(f.Warnings), "warning"), sigs)
 		for _, w := range f.Warnings {
 			fmt.Fprintf(&b, "  warning   %s\n", out.SafeText(w))
 		}

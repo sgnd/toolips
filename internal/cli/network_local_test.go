@@ -260,6 +260,59 @@ func TestEmailTest(t *testing.T) {
 	}
 }
 
+// A mail server test that stops on an error never prints "no problems
+// found": not for a server that is no mail server, one that cannot be
+// reached, nor a TLS handshake (--tls) that fails.
+func TestEmailTestFailureHasNoCleanVerdict(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args func() []string
+		code int
+		err  string
+	}{
+		{"not a mail server", func() []string { return []string{"--port", smtpServer(t, "HTTP/1.1 400 Bad Request")} }, 5, "SMTP_FAILED"},
+		{"a closed port", func() []string { return []string{"--port", closedPort(t)} }, 4, "HOST_UNREACHABLE"},
+		{"--tls on a plain server", func() []string { return []string{"--port", plainServer(t), "--tls", "--timeout", "2s"} }, 5, "SMTP_FAILED"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			code, so, se := runTextErr(t, append([]string{"network", "email", "test", "127.0.0.1"}, c.args()...))
+			if code != c.code || strings.Contains(so, "no problems found") || !strings.Contains(se, c.err) {
+				t.Errorf("exit %d, stdout:\n%s\nstderr:\n%s\nwant exit %d, %s and no clean verdict", code, so, se, c.code, c.err)
+			}
+			code, env := runFailure(t, append([]string{"network", "email", "test", "127.0.0.1", "-o", "json"}, c.args()...))
+			if code != c.code || env["ok"] != false || errOf(env)["code"] != c.err {
+				t.Errorf("json: exit %d, envelope %v", code, env)
+			}
+		})
+	}
+}
+
+// plainServer accepts connections and answers each first line with a line
+// that is not TLS.
+func plainServer(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				_, _ = c.Write([]byte("220 plain text, no TLS\r\n"))
+				_, _ = bufio.NewReader(c).ReadString('\n')
+			}()
+		}
+	}()
+	_, p, _ := net.SplitHostPort(l.Addr().String())
+	return p
+}
+
 // No message is sent without --send, --sender and --recipient together,
 // and an agent needs --yes; the stops come before any connection.
 func TestEmailTestSendStops(t *testing.T) {

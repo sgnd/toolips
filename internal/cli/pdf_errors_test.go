@@ -23,7 +23,8 @@ func lockedPDF(t *testing.T) string {
 }
 
 // A PDF that needs a password is not an invalid PDF. Every command that reads
-// PDFs says so with the password code and says how to unlock it.
+// PDFs says so with the password code and says how to unlock it; pdf show
+// shows what it can without it (TestPDFShowLocked).
 func TestLockedPDFIsAPasswordError(t *testing.T) {
 	locked := lockedPDF(t)
 	o := filepath.Join(t.TempDir(), "o.pdf")
@@ -38,7 +39,6 @@ func TestLockedPDFIsAPasswordError(t *testing.T) {
 		{"document", "pdf", "merge", locked, other, "--to", o},
 		{"document", "pdf", "split", locked, "--to-dir", filepath.Join(t.TempDir(), "s")},
 		{"document", "pdf", "edit", locked, "--number", "--to", o},
-		{"document", "pdf", "show", locked},
 	} {
 		code, env := runFailure(t, append(args, "-o", "json"))
 		e := errOf(env)

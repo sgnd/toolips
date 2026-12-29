@@ -274,6 +274,9 @@ func (p *Printer) stderr() io.Writer {
 func (p *Printer) printErr(e *Error) {
 	w := p.stderr()
 	fmt.Fprintf(w, "Error: %s\n", SafeText(e.Message))
+	if e.Suggestion != "" {
+		fmt.Fprintf(w, "Did you mean %q?\n", SafeText(e.Suggestion))
+	}
 	if e.Hint != "" {
 		fmt.Fprintf(w, "Hint: %s\n", SafeText(e.Hint))
 	}

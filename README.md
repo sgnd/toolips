@@ -204,7 +204,7 @@ use [AGENTS.md](AGENTS.md).
 | `web page read` | A web page as Markdown: its main content with headings, lists, links, images, code and tables; scripts, styles and forms left out; the text starts with a comment that names the page |
 | `web page extract` | The title, description, language, canonical link, Open Graph values, headings, links and images of a web page |
 | `web page check` | One page as a search engine and a browser see it: status and time, title and description length, h1 headings, lang, viewport, images without alt, http resources on an https page, noindex, and on https three security headers; follows no link |
-| `web site list` | The pages of one host, from its sitemap or else its links, one request at a time, keeping to robots.txt; more than 20 pages (`--max-pages`, at most 1000) needs `--yes` from an agent |
+| `web site list` | The pages of one host, from its sitemap or else its links, one request at a time, keeping to robots.txt; more than 20 pages (`--max-pages`, at most 1000) needs `--yes` from an agent; a page that fails (status 400 or more, no answer, another host) is a problem and ends in `HTTP_DENIED` (exit 5) |
 | `document word convert` | A Word, OpenDocument or RTF document (`.docx`, `.doc`, `.odt`, `.rtf`) to PDF, DOCX, ODT or RTF, the format of the `--to` extension, through LibreOffice (experimental) |
 | `document sheet convert` | An Excel or OpenDocument spreadsheet (`.xlsx`, `.xls`, `.ods`) to PDF (every sheet), XLSX or ODS, through LibreOffice (experimental) |
 | `document slide convert` | A PowerPoint or OpenDocument presentation (`.pptx`, `.ppt`, `.odp`) to PDF (one page per slide), PPTX or ODP, through LibreOffice (experimental) |
@@ -308,6 +308,12 @@ code has one exit code:
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | timeout | `HOST_TIMEOUT` (a host or DNS server did not answer in time), `QUERY_TIMEOUT` (a query ran past its `--timeout`), `RUN_WAIT_TIMEOUT` (a long run still goes on after `--wait`; come back with `--attach ID`) |
 | 8 | output exists | `OUTPUT_EXISTS` |
+
+A compare command (`image compare`, `file compare`, `data json compare`,
+`data yaml compare`, `data csv compare`, `time compare`) gives exit 0 when
+its inputs differ: the difference is its answer, in `data.same` and the
+changes, not a failure. A check command fails when the check fails:
+`file check` on a changed file is `HASH_MISMATCH` (exit 1).
 
 A mistake in the arguments or flags is `USAGE`, before any work. A file
 that cannot be read is `READ_FAILED` and one that cannot be written is
@@ -424,8 +430,14 @@ script, and fails when one is over.
    rm -rf ~/.claude/skills/toolips ~/.agents/skills/toolips
    ```
 
-   For an install with `--project`, run the same line without `~/` in that
-   project folder. On Windows the folders are in `%USERPROFILE%`.
+   An install with `--project` wrote the same folders inside that project
+   folder; run this there:
+
+   ```sh
+   rm -rf .claude/skills/toolips .agents/skills/toolips
+   ```
+
+   On Windows the folders are in `%USERPROFILE%`.
 3. Remove the folder `toolips` in your config folder. It holds your
    snippets (subfolder `snippets`), settings (file `config.json`), the
    engines you installed (subfolder `engines`) and the logs and answers of
