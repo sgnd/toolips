@@ -196,6 +196,9 @@ func (c *capReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// maxTrailing is the most bytes read from xz after the end of a tar.
+const maxTrailing = 1 << 20
+
 // unxz runs xz -dc on in, without a shell, and hands its output to read.
 func unxz(in io.Reader, xz string, read func(io.Reader) error) error {
 	c := exec.Command(xz, "-dc")
@@ -208,7 +211,16 @@ func unxz(in io.Reader, xz string, read func(io.Reader) error) error {
 		return err
 	}
 	rerr := read(outp)
-	_, _ = io.Copy(io.Discard, outp)
+	if rerr == nil {
+		// The tar ends with padding; more than that after its end is not
+		// unpacked, and xz is stopped instead of run to the end.
+		if n, _ := io.CopyN(io.Discard, outp, maxTrailing+1); n > maxTrailing {
+			rerr = fmt.Errorf("%w: data after the end of the package's files", ErrArchive)
+		}
+	}
+	if rerr != nil {
+		_ = c.Process.Kill()
+	}
 	werr := c.Wait()
 	if rerr != nil {
 		return rerr

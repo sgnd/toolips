@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -295,5 +296,35 @@ func TestSkippedEntriesCountAgainstTheBudget(t *testing.T) {
 	err := unpackTar(bytes.NewReader(tarOf(t, []entry{{name: "usr/share/big", body: big}, {name: "opt/lo/a", body: "a"}})), "opt/lo/", t.TempDir(), &small)
 	if !errors.Is(err, ErrArchive) {
 		t.Errorf("a large skipped entry: %v, want ErrArchive", err)
+	}
+}
+
+func TestXZIsStoppedWhenReadingEnds(t *testing.T) {
+	xz, err := exec.LookPath("xz")
+	if err != nil {
+		t.Skip("no xz")
+	}
+	c := exec.Command(xz, "-zc")
+	c.Stdin = bytes.NewReader(make([]byte, 4*maxTrailing))
+	packed, err := c.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A read that stops with an error: that error, and xz is not drained.
+	stop := errors.New("stop")
+	if err := unxz(bytes.NewReader(packed), xz, func(io.Reader) error { return stop }); !errors.Is(err, stop) {
+		t.Errorf("stopped read: %v", err)
+	}
+	// A read that ends with more than maxTrailing bytes left: refused.
+	err = unxz(bytes.NewReader(packed), xz, func(r io.Reader) error { _, err := io.CopyN(io.Discard, r, 10); return err })
+	if !errors.Is(err, ErrArchive) {
+		t.Errorf("trailing data: %v, want ErrArchive", err)
+	}
+	// A little padding after the end is fine.
+	c = exec.Command(xz, "-zc")
+	c.Stdin = bytes.NewReader(make([]byte, 1024))
+	small, _ := c.Output()
+	if err := unxz(bytes.NewReader(small), xz, func(io.Reader) error { return nil }); err != nil {
+		t.Errorf("padding: %v", err)
 	}
 }

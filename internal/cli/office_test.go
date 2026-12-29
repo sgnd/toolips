@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -66,7 +67,7 @@ PATH=/usr/bin:/bin
 printf '%s\n' "$@" > "$SOFFICE_LOG"
 for a; do case "$prev" in --outdir) out="$a";; --convert-to) ext="${a%%:*}";; esac; prev="$a"; last="$a"; done
 case "$last" in *bad*) echo "Error: source file could not be loaded" >&2; exit 1;; *empty*) exit 0;; esac
-name="${last##*/}"; name="$(printf '%b' "$(printf '%s' "${name%.*}" | sed 's/%/\\x/g')")"
+name="${last##*/}"; name="$(printf '%s' "${name%.*}" | sed 's/%20/ /g; s/%23/#/g')"
 echo "converted" > "$out/$name.$ext"
 `
 	if err := os.WriteFile(filepath.Join(dir, "soffice"), []byte(script), 0o700); err != nil {
@@ -115,7 +116,7 @@ func TestOfficeConvertArgumentList(t *testing.T) {
 	if filepath.Dir(got[12]) != filepath.Join(dir, "out") {
 		t.Errorf("--outdir %q is not a private folder beside the output", got[12])
 	}
-	prof := strings.TrimPrefix(got[0], "-env:UserInstallation=file://")
+	prof := profilePath(t, got[0])
 	if _, err := os.Stat(prof); err == nil {
 		t.Errorf("the profile %s is still there", prof)
 	}
@@ -136,8 +137,8 @@ func TestOfficeProfileTurnsMacrosAndLinksOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := strings.TrimPrefix(arg, "-env:UserInstallation=file://")
-	b, err := os.ReadFile(filepath.Join(filepath.FromSlash(dir), "user", "registrymodifications.xcu"))
+	dir := profilePath(t, arg)
+	b, err := os.ReadFile(filepath.Join(dir, "user", "registrymodifications.xcu"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +150,7 @@ func TestOfficeProfileTurnsMacrosAndLinksOff(t *testing.T) {
 		}
 	}
 	drop()
-	if _, err := os.Stat(filepath.FromSlash(dir)); err == nil {
+	if _, err := os.Stat(dir); err == nil {
 		t.Error("drop left the profile")
 	}
 }
@@ -226,4 +227,19 @@ func TestOfficeConvertWithRealLibreOffice(t *testing.T) {
 	if code, env := runFailure(t, []string{"document", "word", "convert", fake, "--to", filepath.Join(dir, "fake.pdf"), "-o", "json"}); code != 1 || errCode(env) != "COMMAND_FAILED" {
 		t.Errorf("renamed HTML: exit %d, %v", code, env)
 	}
+}
+
+// profilePath is the folder of soffice's -env:UserInstallation argument;
+// on Windows the URL path /C:/x is the folder C:\x.
+func profilePath(t *testing.T, arg string) string {
+	t.Helper()
+	u, err := url.Parse(strings.TrimPrefix(arg, "-env:UserInstallation="))
+	if err != nil || u.Scheme != "file" {
+		t.Fatalf("profile argument %q: %v", arg, err)
+	}
+	p := u.Path
+	if len(p) > 2 && p[0] == '/' && p[2] == ':' {
+		p = p[1:]
+	}
+	return filepath.FromSlash(p)
 }
