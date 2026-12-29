@@ -90,3 +90,26 @@ func TestArchiveExtractReplaceStop(t *testing.T) {
 		t.Fatalf("with --yes: exit %d %v", code, env)
 	}
 }
+
+// A target folder that is a symlink is refused, so files cannot land
+// where a planted link points.
+func TestArchiveExtractRefusesALinkedTarget(t *testing.T) {
+	arc := writeZip(t, "a.txt")
+	elsewhere := t.TempDir()
+	link := filepath.Join(filepath.Dir(arc), "in")
+	if err := os.Symlink(elsewhere, link); err != nil {
+		t.Skip(err)
+	}
+	for _, args := range [][]string{
+		{"archive", "extract", arc, "-o", "json"},
+		{"archive", "extract", arc, "--to-dir", link, "-o", "json"},
+	} {
+		code, env := runFailure(t, args)
+		if code != 2 || errOf(env)["code"] != "USAGE" {
+			t.Fatalf("%v: exit %d %v", args, code, env)
+		}
+	}
+	if ents, _ := os.ReadDir(elsewhere); len(ents) != 0 {
+		t.Fatalf("wrote %v through the link", ents)
+	}
+}

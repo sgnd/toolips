@@ -146,12 +146,7 @@ func Create(w io.Writer, format string, inputs []string) (entries int, skipped [
 // and nothing is written. Links and special entries are left out: skipped
 // names them. The caps of Walk hold.
 func Convert(file string, w io.Writer, format string) (entries int, skipped []string, err error) {
-	if err := Walk(file, func(e Entry, _ io.Reader) error {
-		if !Safe(e) {
-			return fmt.Errorf("%w: %q", ErrUnsafe, e.Name)
-		}
-		return nil
-	}); err != nil {
+	if err := CheckAll(file); err != nil {
 		return 0, nil, err
 	}
 	aw, err := newWriter(w, format)
@@ -169,7 +164,7 @@ func Convert(file string, w io.Writer, format string) (entries int, skipped []st
 			// archive/zip fails an entry whose content is not the size it
 			// states, and a tar entry is the size of its header, so the size
 			// written is the size read.
-			return aw.add(name, false, e.exec, e.Bytes, e.Modified, r)
+			return aw.add(name, false, e.Mode&0o100 != 0, e.Bytes, e.Modified, r)
 		}
 		skipped = append(skipped, e.Name)
 		return nil

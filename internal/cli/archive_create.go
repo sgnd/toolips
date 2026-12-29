@@ -71,7 +71,7 @@ folder it packs.`,
 			}
 			note := fmt.Sprintf("packed %s", entryCount(n))
 			if len(skipped) > 0 {
-				note += "; not packed (links and special files): " + out.SafeText(strings.Join(skipped, ", "))
+				note += "; not packed (links and special files): " + strings.Join(skipped, ", ")
 			}
 			return done(cmd, newFilesOut([]string{to}, note))
 		},
@@ -127,7 +127,7 @@ is ENGINE_MISSING: Toolips has no 7-Zip engine yet.
 			}
 			note := fmt.Sprintf("wrote %s", entryCount(n))
 			if len(skipped) > 0 {
-				note += "; left out (links and special entries): " + out.SafeText(strings.Join(skipped, ", "))
+				note += "; left out (links and special entries): " + strings.Join(skipped, ", ")
 			}
 			return done(cmd, newFilesOut([]string{to}, note))
 		},
