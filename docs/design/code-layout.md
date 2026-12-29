@@ -12,6 +12,7 @@
 | `internal/textx` | base64, base32, hex, URL and HTML encoding and decoding |
 | `internal/datax` | JSON, YAML and CSV through one ordered value tree; nesting and alias limits |
 | `internal/filex` | Staged writes: an output file or folder appears whole or not at all |
+| `internal/enginex` | Engines (ffmpeg): the pinned builds, download with size and SHA-256 check before unpacking, where an engine is found |
 | `internal/procx` | Whether an AI agent started Toolips: agent variables and the processes above it |
 
 Rules:

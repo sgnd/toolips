@@ -77,6 +77,7 @@ instead.
 - `toolips config get`: Print one setting
 - `toolips config set`: Set one setting
 - `toolips config show`: Show every setting and the file they are kept in
+- `toolips audio convert`: Convert audio, or the sound of a video, to MP3, M4A, WAV, FLAC or Ogg
 - `toolips data csv check`: Check that a file is valid CSV, listing every bad row
 - `toolips data csv compare`: List the differences between two CSV files
 - `toolips data csv convert`: Convert CSV to JSON or YAML
@@ -134,6 +135,9 @@ instead.
 - `toolips document pdf show`: Show pages, size, details and encryption of PDFs
 - `toolips document pdf split`: Split a PDF into smaller files
 - `toolips document pdf strip`: Remove metadata, annotations, scripts and empty pages from a PDF
+- `toolips engine install`: Download and check an engine such as ffmpeg, after asking once
+- `toolips engine list`: List the engines Toolips can install and where each is found
+- `toolips engine uninstall`: Remove an engine that Toolips installed
 - `toolips file check`: Compare files with a list of checksums
 - `toolips file hash`: Print the checksum of files
 - `toolips image barcode create`: Make a Code 128 or EAN-13 barcode picture
@@ -192,6 +196,7 @@ instead.
 - `toolips time convert`: Write a time in another zone or form
 - `toolips time cron show`: Say when a cron schedule runs, and list its next runs
 - `toolips time show`: Show a time in several zones, with its Unix time
+- `toolips video convert`: Convert a video to MP4, MKV, WebM, MOV, AVI or GIF
 - `toolips video subtitle convert`: Convert subtitles between SRT and WebVTT
 - `toolips video subtitle edit`: Shift or stretch the times of subtitles
 - `toolips web page check`: Check the title, headings, images and headers of a web page
