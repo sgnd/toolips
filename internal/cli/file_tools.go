@@ -160,7 +160,8 @@ func fileList() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: fmt.Sprintf(`List the entries of a folder: name, type (file, folder, symlink or other),
 size and time, in name order. --recursive goes into every folder below;
-symlinks are listed, never followed. Names that start with a dot are left
+symlinks are listed, never followed; a symlink to a folder given as FOLDER
+is followed, that one only. Names that start with a dot are left
 out unless --all is given. Up to %d entries.
 
 --duplicates lists only groups of files with the same content: files of
@@ -175,12 +176,20 @@ copies anywhere below.`, maxListed),
 			} else if !fi.IsDir() {
 				return out.Usage("%s is not a folder; use `toolips file show` for a file", root)
 			}
+			// A symlink to a folder named as the argument is followed, that
+			// once; links below are listed, never followed.
+			walkRoot := root
+			if fi, err := os.Lstat(root); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+				if walkRoot, err = filepath.EvalSymlinks(root); err != nil {
+					return out.E(out.CodeReadFailed, "check the link", "%v", err)
+				}
+			}
 			res := fileListOut{Folder: root, Entries: []listEntry{}}
-			err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			err := filepath.WalkDir(walkRoot, func(p string, d fs.DirEntry, err error) error {
 				if err != nil {
 					return err
 				}
-				if p == root {
+				if p == walkRoot {
 					return nil
 				}
 				if !all && strings.HasPrefix(d.Name(), ".") {
@@ -196,7 +205,7 @@ copies anywhere below.`, maxListed),
 				if len(res.Entries) >= maxListed {
 					return out.E(out.CodeInputTooLarge, "list a smaller folder", "%s holds more than %d entries", root, maxListed)
 				}
-				rel, _ := filepath.Rel(root, p)
+				rel, _ := filepath.Rel(walkRoot, p)
 				e := listEntry{Name: filepath.ToSlash(rel), Type: entryType(fi.Mode()), Bytes: fi.Size(), Modified: fi.ModTime().UTC()}
 				if e.Type == "folder" {
 					e.Bytes = 0
@@ -215,7 +224,7 @@ copies anywhere below.`, maxListed),
 			}
 			res.Count = len(res.Entries)
 			if dups {
-				g, err := duplicates(root, res.Entries)
+				g, err := duplicates(walkRoot, res.Entries)
 				if err != nil {
 					return out.E(out.CodeReadFailed, "check that the files can be read", "%v", err)
 				}

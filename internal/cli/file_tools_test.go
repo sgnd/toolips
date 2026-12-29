@@ -59,6 +59,17 @@ func TestFileList(t *testing.T) {
 	if len(g) != 1 || len(g[0].(map[string]any)["files"].([]any)) != 3 {
 		t.Fatalf("duplicates: %v", dataOf(env))
 	}
+	link := filepath.Join(t.TempDir(), "link")
+	if os.Symlink(d, link) == nil {
+		_, env = runFailure(t, []string{"file", "list", link, "--recursive", "-o", "json"})
+		if dataOf(env)["count"] != float64(4) {
+			t.Fatalf("a link to the folder: %v", dataOf(env))
+		}
+		_, env = runFailure(t, []string{"file", "list", link, "--recursive", "--duplicates", "-o", "json"})
+		if g, _ := dataOf(env)["duplicates"].([]any); len(g) != 1 {
+			t.Fatalf("duplicates through a link: %v", dataOf(env))
+		}
+	}
 	if code, env := runFailure(t, []string{"file", "list", filepath.Join(d, "a.txt"), "-o", "json"}); code != 2 || errOf(env)["code"] != "USAGE" {
 		t.Fatalf("a file: exit %d %v", code, env)
 	}
