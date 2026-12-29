@@ -143,8 +143,15 @@ func Start(command, self string, args []string) (Run, *exec.Cmd, error) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return Run{}, nil, err
 	}
-	c, err := spawn(dir, r.ID, self, args)
+	// The record is there before the child starts, which needs it; the PID
+	// follows. A record with PID 0 is a run that is starting.
+	err = writeRecord(dir, r)
+	var c *exec.Cmd
 	if err == nil {
+		c, err = spawn(dir, r.ID, self, args)
+	}
+	if err == nil {
+		afterSpawn()
 		r.PID = c.Process.Pid
 		if err = writeRecord(dir, r); err != nil {
 			_ = c.Process.Kill()
@@ -156,6 +163,10 @@ func Start(command, self string, args []string) (Run, *exec.Cmd, error) {
 	}
 	return r, c, nil
 }
+
+// afterSpawn runs between the start of the child and the record of its
+// PID. Tests replace it to widen that window.
+var afterSpawn = func() {}
 
 func spawn(dir, id, self string, args []string) (*exec.Cmd, error) {
 	var files []*os.File
@@ -182,14 +193,23 @@ func spawn(dir, id, self string, args []string) (*exec.Cmd, error) {
 	return c, c.Start()
 }
 
+// writeRecord writes run.json whole or not at all: a new file, renamed
+// over the old one.
 func writeRecord(dir string, r Run) error {
-	f, err := create(dir, "run.json")
+	tmp := filepath.Join(dir, "run.json.new")
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
 	b, _ := json.Marshal(r)
 	_, err = f.Write(b)
-	return errors.Join(err, f.Close())
+	if err = errors.Join(err, f.Close()); err == nil {
+		err = os.Rename(tmp, filepath.Join(dir, "run.json"))
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
 }
 
 // Look reads run id and its state.
@@ -312,21 +332,18 @@ func RemoveRun(id string) error {
 	return os.RemoveAll(dir)
 }
 
-// Stop sends SIGTERM to the child of run id, only while the run's lock is
+// Stop sends SIGTERM to the process group of the child of run id (the
+// child leads it, and the engine is in it), only while the run's lock is
 // held: the lock is held by that child alone, and a live process keeps its
-// PID, so the PID names that child and no other process. The child removes
-// its unfinished output and ends with CANCELLED. A run that ended already
-// is left as it is.
+// PID and its group's ID, so they name that run and nothing else. The child
+// removes its unfinished output and ends with CANCELLED. A run that ended
+// already, or is still starting (no PID yet), is left as it is.
 func Stop(id string) (Run, error) {
 	r, err := Look(id)
-	if err != nil || !r.Alive() {
+	if err != nil || !r.Alive() || r.PID <= 0 {
 		return r, err
 	}
-	p, err := os.FindProcess(r.PID)
-	if err == nil {
-		err = terminate(p)
-	}
-	return r, err
+	return r, terminate(r.PID)
 }
 
 // Child is the run of a process that a long run started, open for the

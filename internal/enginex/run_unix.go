@@ -42,7 +42,8 @@ func held(path string) bool {
 // hang-up or Ctrl-C there does not reach it after the starter answered.
 func detach(c *exec.Cmd) { c.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
 
-func terminate(p *os.Process) error { return p.Signal(syscall.SIGTERM) }
+// terminate sends SIGTERM to the process group that pid leads.
+func terminate(pid int) error { return syscall.Kill(-pid, syscall.SIGTERM) }
 
 // keepLockFromEngine closes the run's lock (fd 3) in any program the child
 // starts, so only the child holds it.

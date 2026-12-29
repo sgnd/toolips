@@ -110,3 +110,37 @@ func TestRunStatesAndPrune(t *testing.T) {
 		t.Errorf("stop of an ended run: %v", err)
 	}
 }
+
+// The child finds its record when it starts, however late the starter
+// records the PID: here the starter waits until the child has ended.
+func TestRunRecordIsThereBeforeTheChild(t *testing.T) {
+	root := tempRuns(t)
+	script := filepath.Join(t.TempDir(), "child")
+	body := "#!/bin/sh\n[ -e '" + root + "'/\"$" + RunEnv + "\"/run.json ] && echo found\n"
+	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := afterSpawn
+	t.Cleanup(func() { afterSpawn = old })
+	afterSpawn = func() {
+		ents, _ := os.ReadDir(root)
+		for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			if len(ents) == 1 && !held(filepath.Join(root, ents[0].Name(), "lock")) {
+				return
+			}
+			ents, _ = os.ReadDir(root)
+		}
+	}
+	r, c, err := Start("test", script, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Wait()
+	stdout, _, err := Answer(r.ID)
+	if err != nil || string(stdout) != "found\n" {
+		t.Errorf("the child did not find its record: %q %v", stdout, err)
+	}
+	if got, _ := Look(r.ID); got.PID != c.Process.Pid {
+		t.Errorf("record PID %d, want %d", got.PID, c.Process.Pid)
+	}
+}
