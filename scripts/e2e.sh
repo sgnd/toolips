@@ -186,6 +186,12 @@ run 0 true - file compare tree/a.png photo.png
 run 0 true - file move tree/a.png tree/c.png
 exists tree/c.png
 run 8 false OUTPUT_EXISTS file move tree/c.png tree/sub/b.png
+printf 'e2e words\n' >pass.txt
+run 0 true - file encrypt photo.png --passphrase-file pass.txt --to photo.png.age
+run 0 true - file decrypt photo.png.age --passphrase-file pass.txt --to photo-dec.png
+run 0 true - file compare photo.png photo-dec.png
+run 4 false PASSWORD_WRONG file decrypt photo.png.age --passphrase-file sums.txt --to never.png
+run 2 false USAGE file encrypt photo.png --to x.age
 run 0 true - security secret create --bytes 16 --count 2
 run 0 true - security uuid create --version 7
 run 0 true - text encode "hello world"

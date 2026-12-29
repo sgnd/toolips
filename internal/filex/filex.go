@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/sgnd/toolips/internal/fsx"
 	"sync"
 	"time"
 )
@@ -171,6 +173,10 @@ func ensureParent(path string) error {
 // every case, also while a panic passes through. An error on a path inside
 // the folder names outFile, the file that was meant.
 func Stage(outFile string, write func(tmp string) error) error {
+	return stage(outFile, write, os.Rename)
+}
+
+func stage(outFile string, write func(tmp string) error, place func(tmp, outFile string) error) error {
 	if err := ensureParent(outFile); err != nil {
 		return err
 	}
@@ -187,7 +193,7 @@ func Stage(outFile string, write func(tmp string) error) error {
 		}
 		return err
 	}
-	return locked(func() error { return os.Rename(tmp, outFile) })
+	return locked(func() error { return place(tmp, outFile) })
 }
 
 // Write is Stage for a writer: write puts the whole file into w. The file
@@ -204,6 +210,59 @@ func Write(outFile string, perm fs.FileMode, write func(w io.Writer) error) erro
 		}
 		return err
 	})
+}
+
+// WriteNew is Write for an output that must not exist: the finished file
+// reaches outFile only through a rename that refuses an existing file, so a
+// file that appears there while write runs is kept (an error that
+// errors.Is fs.ErrExist). On a drive whose rename cannot refuse (exFAT,
+// some network drives) a hard link, which refuses too, is tried; when
+// neither works the error is ErrNoSafePlace and nothing is written.
+func WriteNew(outFile string, perm fs.FileMode, write func(w io.Writer) error) error {
+	return stage(outFile, func(tmp string) error {
+		f, err := openTracked(tmp, perm)
+		if err != nil {
+			return err
+		}
+		err = write(f)
+		if cerr := closeTracked(f); err == nil {
+			err = cerr
+		}
+		if err == nil {
+			BeforePlace()
+		}
+		return err
+	}, placeNew)
+}
+
+// ErrNoSafePlace is a drive on which a file can be placed only by a rename
+// that would replace an existing one.
+var ErrNoSafePlace = errors.New("this drive cannot place a file without the risk of replacing one; use --overwrite or another drive")
+
+// BeforePlace runs when a WriteNew file is written and about to be placed.
+// Tests make a file appear at the output there.
+var BeforePlace = func() {}
+
+// moveNew and linkNew are the two ways placeNew tries; tests replace them.
+var (
+	moveNew = fsx.Move
+	linkNew = os.Link
+)
+
+func placeNew(tmp, outFile string) error {
+	err := moveNew(tmp, outFile)
+	if err == nil || errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	lerr := linkNew(tmp, outFile)
+	if lerr == nil {
+		_ = os.Remove(tmp)
+		return nil
+	}
+	if errors.Is(lerr, fs.ErrExist) {
+		return lerr
+	}
+	return fmt.Errorf("%w (%s: rename: %v; link: %v)", ErrNoSafePlace, outFile, err, lerr)
 }
 
 // openTracked creates the file path for Write and records it, so Cancel can
