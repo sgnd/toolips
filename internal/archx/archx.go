@@ -1,7 +1,7 @@
 // Package archx reads zip, tar and tar.gz archives with the
 // standard library. Every read keeps to caps (entries, unpacked bytes), so a
 // small archive cannot unpack to fill the disk, and every name is checked
-// before it is used.
+// before it is used: Extract writes only inside its folder, through os.Root.
 package archx
 
 import (
@@ -51,6 +51,7 @@ type Entry struct {
 	Bytes    int64     `json:"bytes"`
 	Modified time.Time `json:"modified_at"`
 	Link     string    `json:"link,omitempty"`
+	exec     bool      // the owner may run it
 }
 
 // FormatOf is the format the name of an archive to write says, or "".
@@ -150,7 +151,7 @@ func walkZip(r io.ReaderAt, size int64, c *capped, fn func(Entry, io.Reader) err
 		if trimDot(zf.Name) == "" {
 			continue
 		}
-		e := Entry{Name: trimDot(zf.Name), Type: "file", Bytes: int64(zf.UncompressedSize64), Modified: zf.Modified.UTC()}
+		e := Entry{Name: trimDot(zf.Name), Type: "file", Bytes: int64(zf.UncompressedSize64), Modified: zf.Modified.UTC(), exec: zf.Mode()&0o100 != 0}
 		switch m := zf.Mode(); {
 		case m.IsDir():
 			e.Type, e.Bytes = "folder", 0
@@ -214,7 +215,7 @@ func walkTar(r io.Reader, c *capped, fn func(Entry, io.Reader) error) error {
 		if trimDot(h.Name) == "" {
 			continue
 		}
-		e := Entry{Name: trimDot(h.Name), Type: "other", Modified: h.ModTime.UTC(), Link: h.Linkname}
+		e := Entry{Name: trimDot(h.Name), Type: "other", Modified: h.ModTime.UTC(), Link: h.Linkname, exec: h.Mode&0o100 != 0}
 		switch h.Typeflag {
 		case tar.TypeReg:
 			e.Type, e.Bytes = "file", h.Size
