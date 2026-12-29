@@ -2,6 +2,13 @@
 
 All notable changes to Toolips are listed here.
 
+## Unreleased
+
+### Added
+
+- `file show`, `list`, `compare` and `move` (experimental). `show` names what a file holds by its first bytes, never its name, with a MIME type, size, mode and time; symlinks are shown, not followed. `list` lists a folder (`--recursive`, `--all` for dot names) and with `--duplicates` groups files with the same content (same size, then SHA-256). `compare` gives the offset of the first byte that differs. `move` renames a file or folder and never replaces what is at the new path: the system call refuses it (`renameat2` with no-replace on Linux, `renamex_np` with exclusive on macOS, `MoveFileEx` without replace on Windows), so nothing that appears there in the meantime is lost; other systems and moves to another disk are refused.
+- New flags in the shared dictionary: `--recursive`, `--all`.
+
 ## v1.4.0 - 2026-12-29
 
 ### Experimental commands
