@@ -186,8 +186,9 @@ func TestSafe(t *testing.T) {
 		{Entry{Name: "a/b.txt", Type: "file"}, true},
 		{Entry{Name: "a/", Type: "folder"}, true},
 		{Entry{Name: "a//b", Type: "file"}, false},
-		{Entry{Name: "C:/x", Type: "file"}, filepath.Separator == '/'},
-		{Entry{Name: "a/l", Type: "symlink", Link: "../b"}, true},
+		{Entry{Name: "C:/x", Type: "file"}, false},
+		{Entry{Name: "a/l", Type: "symlink", Link: "../b"}, false},
+		{Entry{Name: "a/l", Type: "symlink", Link: "b/c"}, true},
 		{Entry{Name: "a/l", Type: "symlink", Link: "../../b"}, false},
 		{Entry{Name: "l", Type: "symlink", Link: ""}, false},
 	} {

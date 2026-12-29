@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/sgnd/toolips/internal/archx"
 )
 
 // writeZip writes a zip of the names, each holding its own name.
@@ -116,5 +118,39 @@ func TestArchiveErrors(t *testing.T) {
 		if code != tc.exit || errOf(env)["code"] != tc.code {
 			t.Errorf("%v: exit %d %v, want %s", tc.args, code, errOf(env), tc.code)
 		}
+	}
+}
+
+// The hint names the file quoted for a shell.
+func TestArchiveHintQuotesTheName(t *testing.T) {
+	e := archiveErr(archx.ErrUnsafe, "a b;rm x.zip")
+	if !strings.Contains(e.Hint, "`toolips archive check 'a b;rm x.zip'`") {
+		t.Fatalf("hint %q", e.Hint)
+	}
+}
+
+// check lists set-id files and devices under special, and the mode in list.
+func TestArchiveCheckSpecial(t *testing.T) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, h := range []*tar.Header{{Name: "suid", Typeflag: tar.TypeReg, Mode: 0o4755}, {Name: "fifo", Typeflag: tar.TypeFifo, Mode: 0o644}} {
+		if err := tw.WriteHeader(h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "s.tar")
+	if err := os.WriteFile(p, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, env := runFailure(t, []string{"archive", "check", p, "-o", "json"})
+	if sp, _ := dataOf(env)["special"].([]any); code != 0 || len(sp) != 2 {
+		t.Fatalf("exit %d %v", code, env)
+	}
+	_, env = runFailure(t, []string{"archive", "list", p, "-o", "json"})
+	if e, _ := dataOf(env)["entries"].([]any); len(e) != 2 || e[0].(map[string]any)["mode"] != "4755" {
+		t.Fatalf("list %v", dataOf(env))
 	}
 }

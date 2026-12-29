@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -51,6 +53,30 @@ type Entry struct {
 	Bytes    int64     `json:"bytes"`
 	Modified time.Time `json:"modified_at"`
 	Link     string    `json:"link,omitempty"`
+	Mode     Mode      `json:"mode"` // permission and setuid, setgid, sticky bits
+}
+
+// Mode is the Unix mode bits of an entry; JSON and text show it in octal.
+type Mode uint32
+
+func (m Mode) String() string { return fmt.Sprintf("%04o", uint32(m)) }
+
+// MarshalText writes the mode in octal, such as "0755".
+func (m Mode) MarshalText() ([]byte, error) { return []byte(m.String()), nil }
+
+// zipMode is the Unix mode bits of a zip entry's mode.
+func zipMode(m fs.FileMode) Mode {
+	b := uint32(m.Perm())
+	if m&fs.ModeSetuid != 0 {
+		b |= 0o4000
+	}
+	if m&fs.ModeSetgid != 0 {
+		b |= 0o2000
+	}
+	if m&fs.ModeSticky != 0 {
+		b |= 0o1000
+	}
+	return Mode(b)
 }
 
 // FormatOf is the format the name of an archive to write says, or "".
@@ -68,19 +94,53 @@ func FormatOf(name string) string {
 }
 
 // Safe says whether an entry's name stays inside the folder it is unpacked
-// in: relative, without "..", without a backslash or a drive name. A link's
-// target must stay inside too, read from the link's own folder.
+// in, on every system: relative, without "..", a backslash, a colon, a
+// control character or a name Windows keeps for devices. A symlink's target
+// must be relative and hold no "..", a hardlink's target must be a safe
+// name. Safe looks at one entry; Checker also sees links that earlier
+// entries made.
 func Safe(e Entry) bool {
 	if !local(e.Name) {
 		return false
 	}
 	switch e.Type {
 	case "symlink":
-		return e.Link != "" && !path.IsAbs(e.Link) && local(path.Join(path.Dir(e.Name), e.Link))
+		return e.Link != "" && !path.IsAbs(e.Link) && !slices.Contains(strings.Split(e.Link, "/"), "..") && local(path.Join(path.Dir(e.Name), e.Link))
 	case "hardlink":
 		return local(trimDot(e.Link))
 	}
 	return true
+}
+
+// Checker judges the entries of one archive in order. On top of Safe, an
+// entry is unsafe when a folder of its path is a link an earlier entry
+// made, or when it is a link to such a link: a tool that writes links would
+// follow them.
+type Checker struct{ links map[string]bool }
+
+// Safe reports whether e is safe, and records e when it is a link.
+func (c *Checker) Safe(e Entry) bool {
+	if c.links == nil {
+		c.links = map[string]bool{}
+	}
+	name := strings.TrimSuffix(e.Name, "/")
+	ok := Safe(e)
+	for d := path.Dir(name); ok && d != "."; d = path.Dir(d) {
+		ok = !c.links[d]
+	}
+	if e.Type == "symlink" || e.Type == "hardlink" {
+		if e.Type == "symlink" && c.links[path.Join(path.Dir(name), e.Link)] {
+			ok = false
+		}
+		c.links[name] = true
+	}
+	return ok
+}
+
+// Special says whether an entry is a device, a FIFO or the like, or a
+// file with the setuid, setgid or sticky bit.
+func Special(e Entry) bool {
+	return e.Type == "other" || e.Mode&0o7000 != 0
 }
 
 // trimDot drops the "./" that tar puts before names when it packs ".".
@@ -96,7 +156,32 @@ func trimDot(name string) string {
 
 func local(name string) bool {
 	name = strings.TrimSuffix(name, "/")
-	return name != "" && !strings.Contains(name, `\`) && filepath.IsLocal(filepath.FromSlash(name)) && path.Clean(name) == name
+	if name == "" || strings.ContainsAny(name, `\:`) || !filepath.IsLocal(filepath.FromSlash(name)) || path.Clean(name) != name {
+		return false
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	for _, part := range strings.Split(name, "/") {
+		if strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") || reserved(part) {
+			return false
+		}
+	}
+	return true
+}
+
+// reserved says whether Windows keeps the name for a device, with any
+// extension: CON, PRN, AUX, NUL, COM0-9, LPT0-9.
+func reserved(part string) bool {
+	base, _, _ := strings.Cut(strings.ToUpper(part), ".")
+	base = strings.TrimRight(base, " ")
+	switch base {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+		return true
+	}
+	return len(base) == 4 && (strings.HasPrefix(base, "COM") || strings.HasPrefix(base, "LPT")) && base[3] >= '0' && base[3] <= '9'
 }
 
 // Walk calls fn with each entry of the archive at file, in order, and a
@@ -138,7 +223,52 @@ func Walk(file string, fn func(Entry, io.Reader) error) error {
 	return ErrInvalid
 }
 
+// MaxDirBytes is the largest zip central directory read. Tests lower it.
+var MaxDirBytes int64 = 64 << 20
+
+// zipDir reads the entry count and central directory size that the end
+// record of a zip states (the zip64 record when it has one), so a zip past
+// the caps is refused before its directory is read into memory. A zip whose
+// end record is not found is left to archive/zip.
+func zipDir(r io.ReaderAt, size int64) (entries uint64, dirBytes uint64, err error) {
+	tail := int64(65535 + 22)
+	if tail > size {
+		tail = size
+	}
+	b := make([]byte, tail)
+	if _, err := r.ReadAt(b, size-tail); err != nil && err != io.EOF {
+		return 0, 0, err
+	}
+	i := bytes.LastIndex(b, []byte("PK\x05\x06"))
+	if i < 0 || len(b)-i < 22 {
+		return 0, 0, nil
+	}
+	entries, dirBytes = uint64(binary.LittleEndian.Uint16(b[i+10:])), uint64(binary.LittleEndian.Uint32(b[i+12:]))
+	if entries != 0xffff && dirBytes != 0xffffffff || i < 20 || !bytes.HasPrefix(b[i-20:], []byte("PK\x06\x07")) {
+		return entries, dirBytes, nil
+	}
+	off := int64(binary.LittleEndian.Uint64(b[i-20+8:]))
+	rec := make([]byte, 56)
+	if off < 0 || off > size-56 {
+		return 0, 0, fmt.Errorf("%w: zip64 end record out of the file", ErrInvalid)
+	}
+	if _, err := r.ReadAt(rec, off); err != nil || !bytes.HasPrefix(rec, []byte("PK\x06\x06")) {
+		return 0, 0, fmt.Errorf("%w: no zip64 end record", ErrInvalid)
+	}
+	return binary.LittleEndian.Uint64(rec[32:]), binary.LittleEndian.Uint64(rec[40:]), nil
+}
+
 func walkZip(r io.ReaderAt, size int64, c *capped, fn func(Entry, io.Reader) error) error {
+	n, dir, err := zipDir(r, size)
+	if err != nil {
+		return err
+	}
+	if n > uint64(MaxEntries) {
+		return fmt.Errorf("%w: more than %d entries", ErrTooLarge, MaxEntries)
+	}
+	if dir > uint64(MaxDirBytes) {
+		return fmt.Errorf("%w: a zip directory over %d MiB", ErrTooLarge, MaxDirBytes>>20)
+	}
 	z, err := zip.NewReader(r, size)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -150,7 +280,7 @@ func walkZip(r io.ReaderAt, size int64, c *capped, fn func(Entry, io.Reader) err
 		if trimDot(zf.Name) == "" {
 			continue
 		}
-		e := Entry{Name: trimDot(zf.Name), Type: "file", Bytes: int64(zf.UncompressedSize64), Modified: zf.Modified.UTC()}
+		e := Entry{Name: trimDot(zf.Name), Type: "file", Bytes: int64(zf.UncompressedSize64), Modified: zf.Modified.UTC(), Mode: zipMode(zf.Mode())}
 		switch m := zf.Mode(); {
 		case m.IsDir():
 			e.Type, e.Bytes = "folder", 0
@@ -184,6 +314,9 @@ func walkZip(r io.ReaderAt, size int64, c *capped, fn func(Entry, io.Reader) err
 	return nil
 }
 
+// maxLink is the longest link target read.
+const maxLink = 4096
+
 // readLink reads the target of a zip symlink, which is its content.
 func readLink(zf *zip.File) (string, error) {
 	rc, err := zf.Open()
@@ -191,9 +324,13 @@ func readLink(zf *zip.File) (string, error) {
 		return "", fmt.Errorf("%w: %s: %v", ErrInvalid, zf.Name, err)
 	}
 	defer rc.Close()
-	b, err := io.ReadAll(io.LimitReader(rc, 4096))
+	// Reading to the end checks the entry's checksum.
+	b, err := io.ReadAll(io.LimitReader(rc, maxLink+1))
 	if err != nil {
 		return "", fmt.Errorf("%w: %s: %v", ErrInvalid, zf.Name, err)
+	}
+	if len(b) > maxLink {
+		return "", fmt.Errorf("%w: %s: link target longer than %d bytes", ErrInvalid, zf.Name, maxLink)
 	}
 	return string(b), nil
 }
@@ -214,7 +351,7 @@ func walkTar(r io.Reader, c *capped, fn func(Entry, io.Reader) error) error {
 		if trimDot(h.Name) == "" {
 			continue
 		}
-		e := Entry{Name: trimDot(h.Name), Type: "other", Modified: h.ModTime.UTC(), Link: h.Linkname}
+		e := Entry{Name: trimDot(h.Name), Type: "other", Modified: h.ModTime.UTC(), Link: h.Linkname, Mode: Mode(h.Mode & 0o7777)}
 		switch h.Typeflag {
 		case tar.TypeReg:
 			e.Type, e.Bytes = "file", h.Size
