@@ -161,32 +161,65 @@ func TestSnippetExecWatchStopsOnCtrlC(t *testing.T) {
 }
 
 // Under --watch . an input whose name starts with a dash reaches the step
-// as a file path.
+// as a file path. The watch runs in text mode, which reports each step on
+// stderr as it ends: the test waits for that line instead of a fixed time,
+// and writes a file with a new name when the watch took an earlier one for
+// a file that was already there (the watch may start late on a busy
+// computer).
 func TestSnippetExecWatchPassesPaths(t *testing.T) {
 	work := execSetup(t)
 	if code := runCaptured(t, []string{"snippet", "create", "sums", "--step", "file hash", "-o", "json"}); code != 0 {
 		t.Fatal(code)
 	}
 	t.Chdir(work)
-	c, stdout := startWatch(t, ".", "--timeout", "4s")
-	time.Sleep(1500 * time.Millisecond)
-	_ = os.WriteFile(filepath.Join(work, "--overwrite"), []byte("abc"), 0o644)
-	if err := c.Wait(); err != nil {
-		t.Fatalf("watch: %v %s", err, stdout)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
-	var env map[string]any
-	if err := json.Unmarshal(stdout.Bytes(), &env); err != nil {
-		t.Fatalf("%v: %s", err, stdout)
+	c := exec.Command(self, "snippet", "exec", "sums", "--watch", ".", "-o", "text")
+	stderr, err := c.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
 	}
-	steps, _ := dataOf(env)["steps"].([]any)
-	if len(steps) != 1 {
-		t.Fatalf("steps: %v", env)
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
 	}
-	st := steps[0].(map[string]any)
-	args := st["args"].([]any)
-	last, _ := args[len(args)-1].(string)
-	if st["ok"] != true || !filepath.IsAbs(last) || filepath.Base(last) != "--overwrite" {
-		t.Errorf("step %v", st)
+	t.Cleanup(func() { _ = c.Process.Kill(); _ = c.Wait() })
+	lines := make(chan string, 16)
+	go func() {
+		sc := bufio.NewScanner(stderr)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+		close(lines)
+	}()
+	var step string
+	deadline := time.After(time.Minute)
+	for i := 0; step == ""; i++ {
+		_ = os.WriteFile(filepath.Join(work, fmt.Sprintf("--overwrite-%d", i)), []byte("abc"), 0o644)
+		next := time.After(3 * time.Second)
+	wait:
+		for {
+			select {
+			case l, ok := <-lines:
+				if !ok {
+					t.Fatal("the watch ended")
+				}
+				if strings.Contains(l, " toolips file hash ") {
+					step = l
+					break wait
+				}
+			case <-next:
+				break wait
+			case <-deadline:
+				t.Fatal("no step ran in a minute")
+			}
+		}
+	}
+	f := strings.Fields(step)
+	last := f[len(f)-1]
+	if f[0] != "ok" || !filepath.IsAbs(last) || !strings.HasPrefix(filepath.Base(last), "--overwrite-") {
+		t.Errorf("step %q", step)
 	}
 }
 

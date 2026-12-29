@@ -91,12 +91,12 @@ func certs(dir string) error {
 func servers(d time.Duration, stdout io.Writer) error {
 	dnsAddr, stopDNS, err := netxtest.Start(netxtest.Zone{NSCount: 2, Serial: 1})
 	if err != nil {
-		return err
+		return fmt.Errorf("the DNS server: %w", err)
 	}
 	defer stopDNS()
 	smtpAddr, stopSMTP, err := netxtest.StartSMTP()
 	if err != nil {
-		return err
+		return fmt.Errorf("the mail server: %w", err)
 	}
 	defer stopSMTP()
 	web := httptest.NewServer(webSite())

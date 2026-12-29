@@ -3,6 +3,8 @@
 package netxtest
 
 import (
+	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -82,21 +84,36 @@ func Serve(t testing.TB, z Zone) string {
 }
 
 // Start starts z on a free local port over UDP and TCP, and returns its
-// address and the function that stops it.
+// address and the function that stops it. A port free for UDP may be taken
+// for TCP (by another program, or a range Windows keeps for itself), so a
+// few ports are tried.
 func Start(z Zone) (string, func(), error) {
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	pc, l, err := listenBoth()
 	if err != nil {
 		return "", nil, err
 	}
 	addr := pc.LocalAddr().String()
-	l, err := net.Listen("tcp", addr)
-	if err != nil {
-		pc.Close()
-		return "", nil, err
-	}
 	udp := &dns.Server{PacketConn: pc, Handler: z}
 	tcp := &dns.Server{Listener: l, Handler: z}
 	go func() { _ = udp.ActivateAndServe() }()
 	go func() { _ = tcp.ActivateAndServe() }()
 	return addr, func() { _ = udp.Shutdown(); _ = tcp.Shutdown() }, nil
+}
+
+// listenBoth listens on one local port over UDP and TCP.
+func listenBoth() (net.PacketConn, net.Listener, error) {
+	var errs []error
+	for range 20 {
+		pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+		if err != nil {
+			return nil, nil, err
+		}
+		l, err := net.Listen("tcp", pc.LocalAddr().String())
+		if err == nil {
+			return pc, l, nil
+		}
+		pc.Close()
+		errs = append(errs, err)
+	}
+	return nil, nil, fmt.Errorf("no local port free for both UDP and TCP: %w", errors.Join(errs...))
 }

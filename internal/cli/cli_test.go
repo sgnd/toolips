@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"hash/crc32"
@@ -12,15 +13,15 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"context"
+	"github.com/miekg/dns"
 	"github.com/sgnd/toolips/internal/out"
 	"github.com/sgnd/toolips/internal/pdfx"
 	"golang.org/x/image/bmp"
-	"strconv"
 )
 
 func TestExecuteVersionList(t *testing.T) {
@@ -740,30 +741,33 @@ func TestPDFEditSheets(t *testing.T) {
 	}
 }
 
-// deadDNSAnswer is what a lookup at a closed local UDP port answers: a
-// refusal where the system reports one, and a timeout on Windows, which does
-// not report a closed UDP port to the socket.
-func deadDNSAnswer() (int, string) {
-	if runtime.GOOS == "windows" {
-		return out.ExitTimeout, "HOST_TIMEOUT"
+// failingDNS is a DNS server on this computer that answers every question
+// with SERVFAIL: a lookup that fails at once, the same way on every system.
+// (A closed port is not that: whether the system reports it, and how fast,
+// depends on the system and its load.)
+func failingDNS(t *testing.T) string {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-	return out.ExitUnreachable, "HOST_UNREACHABLE"
+	srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetRcode(q, dns.RcodeServerFailure)
+		_ = w.WriteMsg(m)
+	})}
+	go func() { _ = srv.ActivateAndServe() }()
+	t.Cleanup(func() { _ = srv.Shutdown() })
+	return pc.LocalAddr().String()
 }
 
 // TestDNSShowCLI covers the command's wiring and its error mapping. What the
 // records mean is tested in secx (TestCheckDNS) with a fake resolver.
 func TestDNSShowCLI(t *testing.T) {
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := pc.LocalAddr().String()
-	pc.Close() // nothing listens there now
-
-	code, env := runFailure(t, []string{"network", "dns", "show", "example.test", "--server", addr, "--timeout", "2s", "-o", "json"})
+	code, env := runFailure(t, []string{"network", "dns", "show", "example.test", "--server", failingDNS(t), "--timeout", "1m", "-o", "json"})
 	e, _ := env["error"].(map[string]any)
-	if wantExit, wantCode := deadDNSAnswer(); code != wantExit || e["code"] != wantCode {
-		t.Errorf("dead server: exit %d error %v, want exit %d %s", code, e, wantExit, wantCode)
+	if code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
+		t.Errorf("failing server: exit %d error %v, want exit 4 HOST_UNREACHABLE", code, e)
 	}
 	data, _ := env["data"].(map[string]any)
 	if data["domain"] != "example.test" {

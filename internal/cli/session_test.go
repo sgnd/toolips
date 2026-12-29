@@ -158,10 +158,16 @@ func TestLongRunAttachAfterTimeout(t *testing.T) {
 }
 
 // One engine runs at a time: a second run is queued until the first ends.
+// "running" is said as soon as a run's child holds its own lock, before it
+// takes the one engine place; so the test waits for the first engine to
+// work, or the second run could take that place first.
 func TestLongRunsQueueBehindTheHeavyOne(t *testing.T) {
 	gate := longRunSetup(t)
 	first := startTimedOut(t, filepath.Join(t.TempDir(), "a.mp3"))
-	waitFor(t, "the first run to start", func() bool { return runState(t, first) == enginex.StateRunning })
+	waitFor(t, "the first engine to work", func() bool {
+		s, _, _ := enginex.ReadLog(first, 0)
+		return strings.Contains(s, "fake ffmpeg working")
+	})
 	second := startTimedOut(t, filepath.Join(t.TempDir(), "b.mp3"))
 	waitFor(t, "the second run to queue", func() bool { return runState(t, second) == enginex.StateQueued })
 	openGate(t, gate)

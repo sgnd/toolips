@@ -77,6 +77,32 @@ runin() {
 	echo "ok  toolips $* -o json <$in"
 }
 
+# start_helper NAME SECONDS: start the helper's NAME for SECONDS in the
+# background, wait until it printed its addresses (one full line in
+# $work/NAME), and set helper_pid. A helper that ends first, or prints
+# nothing in 120 seconds (a slow first start of a new program on a busy
+# runner), fails the walk with its own error, which names the server.
+start_helper() {
+	: >"$work/$1"
+	"$check" "$1" "$2" >"$work/$1" 2>"$work/$1.err" &
+	helper_pid=$!
+	waited=0
+	until [ "$(($(wc -l <"$work/$1")))" -ge 1 ]; do
+		if ! kill -0 "$helper_pid" 2>/dev/null; then
+			echo "e2e: FAIL: the $1 helper ended before it listened:" >&2
+			cat "$work/$1.err" >&2
+			exit 1
+		fi
+		if [ "$waited" -ge 1200 ]; then
+			echo "e2e: FAIL: the $1 helper printed no addresses in 120 seconds" >&2
+			cat "$work/$1.err" >&2
+			exit 1
+		fi
+		sleep 0.1
+		waited=$((waited + 1))
+	done
+}
+
 # exists FILE...: each FILE was written and is not empty.
 exists() {
 	for f in "$@"; do
@@ -345,14 +371,9 @@ run 4 false HOST_UNREACHABLE network domain list example.invalid --api http://12
 # The network commands of batch 2, against a DNS server of a test zone and
 # a mail server and a web site that the helper runs on this computer for
 # 120 seconds.
-"$check" servers 120 >"$work/servers" &
-servers_pid=$!
-tries=0
-while [ ! -s "$work/servers" ] && [ "$tries" -lt 20 ]; do
-	sleep 1
-	tries=$((tries + 1))
-done
-read -r dns_addr smtp_addr web_addr <"$work/servers" || { echo "e2e: FAIL: the test servers did not start" >&2; exit 1; }
+start_helper servers 120
+servers_pid=$helper_pid
+read -r dns_addr smtp_addr web_addr <"$work/servers"
 # The name servers of the zone are 127.0.0.1 on port 53: they do not answer
 # here, and dns check states that in its problems and succeeds.
 run 0 true - network dns check example.test --server "$dns_addr" --timeout 2s
@@ -390,14 +411,9 @@ kill "$servers_pid" 2>/dev/null || true
 
 # A host that takes the connection or the question and never answers:
 # HOST_TIMEOUT (exit 7). The helper holds its two addresses for 60 seconds.
-"$check" silent 60 >"$work/silent" &
-silent_pid=$!
-tries=0
-while [ ! -s "$work/silent" ] && [ "$tries" -lt 20 ]; do
-	sleep 1
-	tries=$((tries + 1))
-done
-read -r silent_tcp silent_udp <"$work/silent" || { echo "e2e: FAIL: the silent host did not start" >&2; exit 1; }
+start_helper silent 60
+silent_pid=$helper_pid
+read -r silent_tcp silent_udp <"$work/silent"
 run 7 false HOST_TIMEOUT network tls check 127.0.0.1 --port "${silent_tcp##*:}" --timeout 2s
 run 7 false HOST_TIMEOUT network dns show example.invalid --server "$silent_udp" --timeout 2s
 run 7 false HOST_TIMEOUT network email check example.invalid --server "$silent_udp" --timeout 2s
