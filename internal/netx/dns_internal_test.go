@@ -18,9 +18,9 @@ import (
 func serveDNS(t *testing.T, z netxtest.Zone) string {
 	t.Helper()
 	addr := netxtest.Serve(t, z)
-	old := nsPort
-	_, nsPort, _ = net.SplitHostPort(addr)
-	t.Cleanup(func() { nsPort = old })
+	old := NSPort
+	_, NSPort, _ = net.SplitHostPort(addr)
+	t.Cleanup(func() { NSPort = old })
 	return addr
 }
 

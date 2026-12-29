@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -69,10 +70,21 @@ func TestStableDataFieldsV14(t *testing.T) {
 		"a.xhtml", `<html><body><h1>Start</h1><p>Words here.</p></body></html>`)
 	bookmarks := writeText(t, "b.json", `{"bookmarks": [{"title": "Start", "page": 1}]}`)
 	form := writeText(t, "v.json", `{"name": "Grace Hopper", "agree": true}`)
+	// The name servers of the zone (127.0.0.1) are asked on the fake's port,
+	// so the answer does not depend on a DNS server of the machine.
 	dns := netxtest.Serve(t, netxtest.Zone{NSCount: 2, Serial: 3, Signed: true})
+	oldNSPort := netx.NSPort
+	_, netx.NSPort, _ = net.SplitHostPort(dns)
+	t.Cleanup(func() { netx.NSPort = oldNSPort })
 	web, _ := webSite(t, true)
 	smtp := smtpServer(t, "220 test.example ESMTP")
+	// ip list and port list ask only a port this test listens on, never the
+	// ports the machine happens to have open.
 	open := listener(t)
+	openPort, _ := strconv.Atoi(open)
+	oldSweep := netx.SweepPorts
+	netx.SweepPorts = []int{openPort}
+	t.Cleanup(func() { netx.SweepPorts = oldSweep })
 
 	cases := [][]string{
 		{"document", "pdf", "check", pdf},
@@ -103,7 +115,7 @@ func TestStableDataFieldsV14(t *testing.T) {
 		{"image", "color", "extract", png},
 		{"network", "dns", "check", "example.test", "--server", dns, "--timeout", "500ms"},
 		{"network", "domain", "check", "example.test", "--server", dns},
-		{"network", "ip", "list", "127.0.0.0/30", "--yes", "--timeout", "300ms"},
+		{"network", "ip", "list", "127.0.0.1/32", "--yes", "--timeout", "300ms"},
 		{"network", "port", "list", "127.0.0.1", "--ports", open},
 		{"network", "route", "show", "127.0.0.1"},
 		{"network", "email", "read", eml},

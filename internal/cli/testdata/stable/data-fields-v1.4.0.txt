@@ -251,12 +251,10 @@ network dns check	ns[] object
 network dns check	ns[].addresses array
 network dns check	ns[].addresses[] string
 network dns check	ns[].authoritative bool
-network dns check	ns[].error string
 network dns check	ns[].host string
 network dns check	ns[].serial number
 network dns check	ns[].transfer_open bool
 network dns check	problems array
-network dns check	problems[] string
 network dns check	server string
 network domain check	available string
 network domain check	domain string
@@ -272,6 +270,7 @@ network ip list	devices array
 network ip list	devices[] object
 network ip list	devices[].address string
 network ip list	devices[].open array
+network ip list	devices[].open[] number
 network ip list	network array
 network ip list	network[] string
 network ip list	range string
