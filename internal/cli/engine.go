@@ -253,7 +253,7 @@ func engineTest() *cobra.Command {
 	return &cobra.Command{
 		Long: `Run the copy of an engine that commands use (the one Toolips installed
 and checked first, else the one on PATH) and print its version. It runs
-the program with -version only: it reads no file and downloads nothing.
+the program with its version flag only: it reads no file and downloads nothing.
 Without either copy it is ENGINE_MISSING (exit 3); a copy that does not
 run is COMMAND_FAILED (exit 1).`,
 		Args: cobra.ExactArgs(1),
@@ -271,7 +271,16 @@ run is COMMAND_FAILED (exit 1).`,
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), engineVersionTimeout)
 			defer cancel()
-			c := exec.CommandContext(ctx, p, "-hide_banner", "-version")
+			vargs := e.VersionArgs
+			if e.Name == "libreoffice" { // its own profile, so the user's is never touched
+				profile, drop, err := newOfficeProfile()
+				if err != nil {
+					return out.E(out.CodeWriteFailed, "check the temporary folder", "%v", err)
+				}
+				defer drop()
+				vargs = []string{profile, "--headless", "--version"}
+			}
+			c := exec.CommandContext(ctx, p, vargs...)
 			var stdout bytes.Buffer
 			c.Stdout = &limitWriter{w: &stdout, n: 16 << 10}
 			if err := c.Run(); err != nil {

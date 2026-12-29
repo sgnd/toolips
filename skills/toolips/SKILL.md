@@ -157,6 +157,7 @@ command line.
 - `toolips document pdf bookmark list`: List the bookmarks of a PDF
 - `toolips document pdf check`: Check that PDFs follow the specification and their signatures hold
 - `toolips document pdf compress`: Make a PDF smaller
+- `toolips document pdf convert`: Convert a PDF to an editable Word or OpenDocument file
 - `toolips document pdf crop`: Cut a margin off the pages of a PDF
 - `toolips document pdf decrypt`: Remove the password from a PDF
 - `toolips document pdf edit`: Add a watermark or page numbers, or put pages on sheets
@@ -175,6 +176,9 @@ command line.
 - `toolips document pdf show`: Show pages, size, details and encryption of PDFs
 - `toolips document pdf split`: Split a PDF into smaller files
 - `toolips document pdf strip`: Remove metadata, annotations, scripts and empty pages from a PDF
+- `toolips document sheet convert`: Convert an Excel or OpenDocument spreadsheet to PDF or the other
+- `toolips document slide convert`: Convert a PowerPoint or OpenDocument presentation to PDF or the other
+- `toolips document word convert`: Convert a Word, OpenDocument or RTF document to PDF or another of them
 - `toolips engine install`: Download and check an engine such as ffmpeg, after asking once
 - `toolips engine list`: List the engines Toolips can install and where each is found
 - `toolips engine test`: Run the engine that commands use and print its version

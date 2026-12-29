@@ -56,8 +56,12 @@ func (m mediaOut) Text() string {
 }
 
 // findFFmpeg is the ffmpeg to run, or ENGINE_MISSING.
-func findFFmpeg() (engineUsed, error) {
-	e, err := enginex.Lookup("ffmpeg")
+func findFFmpeg() (engineUsed, error) { return findEngine("ffmpeg") }
+
+// findEngine is the copy of the engine called name to run, or
+// ENGINE_MISSING.
+func findEngine(name string) (engineUsed, error) {
+	e, err := enginex.Lookup(name)
 	if err == nil {
 		p, from, err := enginex.Find(e)
 		if err != nil {
@@ -67,7 +71,7 @@ func findFFmpeg() (engineUsed, error) {
 			return engineUsed{Name: e.Name, Path: p, From: from}, nil
 		}
 	}
-	return engineUsed{}, out.E(out.CodeEngineMissing, engineInstallHint("ffmpeg"), "this command needs ffmpeg, and none is installed")
+	return engineUsed{}, out.E(out.CodeEngineMissing, engineInstallHint(name), "this command needs %s, and none is installed", name)
 }
 
 // ffmpegArgs is every ffmpeg argument list: the protocol and format lists

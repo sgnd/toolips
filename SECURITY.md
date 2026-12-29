@@ -57,7 +57,15 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
   `-protocol_whitelist file`), and reads only single media files
   (`-format_whitelist`), never a playlist or list of other files. The
   installed, checked copy runs before one on PATH, and the answer names
-  which ran. The engines folder must be a real folder, yours, and not
+  which ran. LibreOffice runs with no shell, headless, with a new empty
+  profile per run in which macros are off, links are not updated and
+  linked content is blocked; the input is read with the import filter of
+  its extension only, and soffice writes only into a private staging
+  folder. Its install mounts the checked disk image read-only (macOS) or
+  takes files from the checked Debian packages (Linux, through `xz -dc`)
+  without running any installer or package script; a link or path that
+  leaves the engine folder is refused. LibreOffice's font library may keep
+  a font cache in `~/.cache/fontconfig`. The engines folder must be a real folder, yours, and not
   writable by others, or nothing in it is run or replaced (`WRITE_FAILED`). A PDF password is read from a file or
   stdin (`--password-file`), and a token for `security jwt show` from a file
   or stdin, and an HMAC key from `--key-file`, never from the command line.

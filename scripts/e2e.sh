@@ -522,6 +522,13 @@ run 2 false USAGE video extract photo.png --start 1 --end 2 --to frame.png
 run 3 false INPUT_NOT_FOUND video show missing.mov
 run 2 false USAGE audio compress photo.png --bitrate 8 --to small.mp3
 run 2 false USAGE audio trim photo.png --start 1:75 --to part.mp3
+# The Office commands refuse an input they do not read before they look
+# for LibreOffice.
+run 6 false CONFIRM_REQUIRED engine install libreoffice
+run 2 false USAGE document word convert photo.png --to photo.pdf
+run 2 false USAGE document sheet convert photo.png --to photo.pdf
+run 2 false USAGE document slide convert photo.png --to photo.pdf
+run 2 false USAGE document pdf convert photo.png --to photo.docx
 
 # Every command of the schema ran.
 "$check" missing "$work/schema.json" "$seen" || { echo "e2e: FAIL: the commands above were not run" >&2; exit 1; }
