@@ -470,16 +470,10 @@ func TestDNSShowAndEmailCheckShapes(t *testing.T) {
 }
 
 func TestEmailCheckCLIFailsLikeDNSShow(t *testing.T) {
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := pc.LocalAddr().String()
-	pc.Close()
-	code, env := runFailure(t, []string{"network", "email", "check", "example.test", "--server", addr, "--timeout", "2s", "-o", "json"})
+	code, env := runFailure(t, []string{"network", "email", "check", "example.test", "--server", failingDNS(t), "--timeout", "1m", "-o", "json"})
 	e, _ := env["error"].(map[string]any)
-	if wantExit, wantCode := deadDNSAnswer(); code != wantExit || e["code"] != wantCode {
-		t.Errorf("exit %d error %v, want exit %d %s", code, e, wantExit, wantCode)
+	if code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
+		t.Errorf("exit %d error %v, want exit 4 HOST_UNREACHABLE", code, e)
 	}
 }
 
