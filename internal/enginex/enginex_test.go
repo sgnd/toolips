@@ -195,12 +195,13 @@ func TestFindPrefersTheInstalledCopy(t *testing.T) {
 	p := filepath.Join(root, "tool", e.FileName())
 	_ = os.MkdirAll(filepath.Dir(p), 0o700)
 	_ = os.WriteFile(p, []byte("x"), 0o700)
-	lookPath = func(string) (string, error) { return "/usr/bin/tool", nil }
+	onPath := filepath.Join(t.TempDir(), "bin", "tool") // absolute on every system
+	lookPath = func(string) (string, error) { return onPath, nil }
 	if got, from, _ := Find(e); got != p || from != FromInstalled {
 		t.Fatalf("Find = %q, %q; want the installed copy first", got, from)
 	}
 	_ = os.Remove(p)
-	if got, from, _ := Find(e); got != "/usr/bin/tool" || from != FromPath {
+	if got, from, _ := Find(e); got != onPath || from != FromPath {
 		t.Fatalf("Find = %q, %q; want PATH as fallback", got, from)
 	}
 }
