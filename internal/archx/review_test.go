@@ -157,3 +157,41 @@ func TestLongZipLinkTarget(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// A directory whose record count wraps the 16-bit field of the end record
+// is refused before archive/zip reads it, and so is one past the cap.
+func TestZipCountThatWraps(t *testing.T) {
+	dirOf := func(records int, stated uint16) string {
+		var b bytes.Buffer
+		b.WriteString("PK\x03\x04")
+		b.Write(make([]byte, 26))
+		start := b.Len()
+		le := binary.LittleEndian
+		for i := 0; i < records; i++ {
+			h := make([]byte, 47)
+			copy(h, "PK\x01\x02")
+			le.PutUint16(h[28:], 1)
+			h[46] = 'a'
+			b.Write(h)
+		}
+		end := make([]byte, 22)
+		copy(end, "PK\x05\x06")
+		le.PutUint16(end[10:], stated)
+		le.PutUint32(end[12:], uint32(b.Len()-start))
+		b.Write(end)
+		p := filepath.Join(t.TempDir(), "w.zip")
+		if err := os.WriteFile(p, b.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	none := func(Entry, io.Reader) error { return nil }
+	if err := Walk(dirOf(65537, 1), none); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("wrapped count: %v", err)
+	}
+	defer func(e int) { MaxEntries = e }(MaxEntries)
+	MaxEntries = 100
+	if err := Walk(dirOf(101, 101%65536), none); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("counted past the cap: %v", err)
+	}
+}

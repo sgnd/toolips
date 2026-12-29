@@ -230,36 +230,67 @@ var MaxDirBytes int64 = 64 << 20
 // record of a zip states (the zip64 record when it has one), so a zip past
 // the caps is refused before its directory is read into memory. A zip whose
 // end record is not found is left to archive/zip.
-func zipDir(r io.ReaderAt, size int64) (entries uint64, dirBytes uint64, err error) {
+func zipDir(r io.ReaderAt, size int64) (entries, dirBytes uint64, end int64, zip64 bool, err error) {
 	tail := int64(65535 + 22)
 	if tail > size {
 		tail = size
 	}
 	b := make([]byte, tail)
 	if _, err := r.ReadAt(b, size-tail); err != nil && err != io.EOF {
-		return 0, 0, err
+		return 0, 0, 0, false, err
 	}
 	i := bytes.LastIndex(b, []byte("PK\x05\x06"))
 	if i < 0 || len(b)-i < 22 {
-		return 0, 0, nil
+		return 0, 0, 0, false, nil
 	}
+	end = size - tail + int64(i)
 	entries, dirBytes = uint64(binary.LittleEndian.Uint16(b[i+10:])), uint64(binary.LittleEndian.Uint32(b[i+12:]))
 	if entries != 0xffff && dirBytes != 0xffffffff || i < 20 || !bytes.HasPrefix(b[i-20:], []byte("PK\x06\x07")) {
-		return entries, dirBytes, nil
+		return entries, dirBytes, end, false, nil
 	}
 	off := int64(binary.LittleEndian.Uint64(b[i-20+8:]))
 	rec := make([]byte, 56)
 	if off < 0 || off > size-56 {
-		return 0, 0, fmt.Errorf("%w: zip64 end record out of the file", ErrInvalid)
+		return 0, 0, 0, false, fmt.Errorf("%w: zip64 end record out of the file", ErrInvalid)
 	}
 	if _, err := r.ReadAt(rec, off); err != nil || !bytes.HasPrefix(rec, []byte("PK\x06\x06")) {
-		return 0, 0, fmt.Errorf("%w: no zip64 end record", ErrInvalid)
+		return 0, 0, 0, false, fmt.Errorf("%w: no zip64 end record", ErrInvalid)
 	}
-	return binary.LittleEndian.Uint64(rec[32:]), binary.LittleEndian.Uint64(rec[40:]), nil
+	return binary.LittleEndian.Uint64(rec[32:]), binary.LittleEndian.Uint64(rec[40:]), off, true, nil
+}
+
+// countDir counts the directory records in the dirBytes before end, up to
+// MaxEntries, and checks the count against the one the end record states:
+// archive/zip compares a classic count only modulo 65536, so a directory
+// of a million records could pass as 16,960.
+func countDir(r io.ReaderAt, stated, dirBytes uint64, end int64, zip64 bool) error {
+	start := end - int64(dirBytes)
+	if start < 0 {
+		return fmt.Errorf("%w: the zip directory starts before the file", ErrInvalid)
+	}
+	br := bufio.NewReader(io.NewSectionReader(r, start, int64(dirBytes)))
+	h := make([]byte, 46)
+	var n uint64
+	for {
+		if _, err := io.ReadFull(br, h); err != nil || !bytes.HasPrefix(h, []byte("PK\x01\x02")) {
+			break
+		}
+		if n++; n > uint64(MaxEntries) {
+			return fmt.Errorf("%w: more than %d entries", ErrTooLarge, MaxEntries)
+		}
+		skip := int64(binary.LittleEndian.Uint16(h[28:])) + int64(binary.LittleEndian.Uint16(h[30:])) + int64(binary.LittleEndian.Uint16(h[32:]))
+		if _, err := br.Discard(int(skip)); err != nil {
+			break
+		}
+	}
+	if zip64 && n != stated || !zip64 && n%65536 != stated || !zip64 && n != stated && stated != 0xffff {
+		return fmt.Errorf("%w: the zip directory holds %d entries, its end record states %d", ErrInvalid, n, stated)
+	}
+	return nil
 }
 
 func walkZip(r io.ReaderAt, size int64, c *capped, fn func(Entry, io.Reader) error) error {
-	n, dir, err := zipDir(r, size)
+	n, dir, end, zip64, err := zipDir(r, size)
 	if err != nil {
 		return err
 	}
@@ -268,6 +299,11 @@ func walkZip(r io.ReaderAt, size int64, c *capped, fn func(Entry, io.Reader) err
 	}
 	if dir > uint64(MaxDirBytes) {
 		return fmt.Errorf("%w: a zip directory over %d MiB", ErrTooLarge, MaxDirBytes>>20)
+	}
+	if end > 0 {
+		if err := countDir(r, n, dir, end, zip64); err != nil {
+			return err
+		}
 	}
 	z, err := zip.NewReader(r, size)
 	if err != nil {
