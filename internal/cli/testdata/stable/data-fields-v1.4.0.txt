@@ -1,0 +1,769 @@
+document pdf check	document array
+document pdf check	document[] string
+document pdf check	files array
+document pdf check	files[] object
+document pdf check	files[].file string
+document pdf check	files[].signatures array
+document pdf check	files[].valid bool
+document pdf check	files[].warnings array
+document pdf check	files[].warnings[] string
+document pdf check	results array
+document pdf check	results[] object
+document pdf check	results[].document string
+document pdf check	results[].ok bool
+document pdf resize	count number
+document pdf resize	document array
+document pdf resize	document[] string
+document pdf resize	files array
+document pdf resize	files[] string
+document pdf crop	count number
+document pdf crop	document array
+document pdf crop	document[] string
+document pdf crop	files array
+document pdf crop	files[] string
+document pdf strip	count number
+document pdf strip	document array
+document pdf strip	document[] string
+document pdf strip	files array
+document pdf strip	files[] string
+document pdf strip	removed object
+document pdf strip	removed.annotations number
+document pdf strip	removed.empty_pages array
+document pdf strip	removed.empty_pages[] number
+document pdf strip	removed.metadata bool
+document pdf strip	removed.scripts number
+document pdf image list	count number
+document pdf image list	document array
+document pdf image list	document[] string
+document pdf image list	images array
+document pdf image list	images[] object
+document pdf image list	images[].bits number
+document pdf image list	images[].bytes number
+document pdf image list	images[].color_space string
+document pdf image list	images[].filter string
+document pdf image list	images[].height number
+document pdf image list	images[].name string
+document pdf image list	images[].object number
+document pdf image list	images[].page number
+document pdf image list	images[].width number
+document pdf bookmark list	bookmarks array
+document pdf bookmark list	bookmarks[] object
+document pdf bookmark list	bookmarks[].children array
+document pdf bookmark list	bookmarks[].children[] object
+document pdf bookmark list	bookmarks[].children[].page number
+document pdf bookmark list	bookmarks[].children[].title string
+document pdf bookmark list	bookmarks[].page number
+document pdf bookmark list	bookmarks[].title string
+document pdf bookmark list	document array
+document pdf bookmark list	document[] string
+document pdf bookmark edit	count number
+document pdf bookmark edit	document array
+document pdf bookmark edit	document[] string
+document pdf bookmark edit	files array
+document pdf bookmark edit	files[] string
+document pdf attachment list	attachments array
+document pdf attachment list	attachments[] object
+document pdf attachment list	attachments[].bytes number
+document pdf attachment list	attachments[].description string
+document pdf attachment list	attachments[].name string
+document pdf attachment list	count number
+document pdf attachment list	document array
+document pdf attachment list	document[] string
+document pdf attachment extract	count number
+document pdf attachment extract	document array
+document pdf attachment extract	document[] string
+document pdf attachment extract	files array
+document pdf attachment extract	files[] string
+document pdf form show	count number
+document pdf form show	document array
+document pdf form show	document[] string
+document pdf form show	fields array
+document pdf form show	fields[] object
+document pdf form show	fields[].default any
+document pdf form show	fields[].id string
+document pdf form show	fields[].locked bool
+document pdf form show	fields[].name string
+document pdf form show	fields[].pages array
+document pdf form show	fields[].pages[] number
+document pdf form show	fields[].type string
+document pdf form show	fields[].value any
+document pdf form edit	count number
+document pdf form edit	document array
+document pdf form edit	document[] string
+document pdf form edit	files array
+document pdf form edit	files[] string
+document pdf form edit	set array
+document pdf form edit	set[] string
+document markdown convert	bytes number
+document markdown convert	document array
+document markdown convert	document[] string
+document markdown convert	files array
+document markdown convert	files[] string
+document markdown convert	format string
+document markdown convert	from string
+document markdown format	bytes number
+document markdown format	document array
+document markdown format	document[] string
+document markdown format	format string
+document markdown format	text string
+document html read	document array
+document html read	document[] string
+document html read	headings array
+document html read	headings[] object
+document html read	headings[].level number
+document html read	headings[].text string
+document html read	images array
+document html read	images[] object
+document html read	images[].alt string
+document html read	images[].src string
+document html read	links array
+document html read	links[] object
+document html read	links[].site bool
+document html read	links[].text string
+document html read	links[].url string
+document html read	meta object
+document html read	meta.canonical string
+document html read	meta.description string
+document html read	meta.lang string
+document html read	meta.open_graph object
+document html read	meta.robots string
+document html read	meta.title string
+document html read	meta.viewport string
+document html read	url string
+document html read	words number
+document html convert	bytes number
+document html convert	document array
+document html convert	document[] string
+document html convert	files array
+document html convert	files[] string
+document html convert	format string
+document html convert	from string
+document html format	bytes number
+document html format	document array
+document html format	document[] string
+document html format	format string
+document html format	text string
+document mail read	attachments array
+document mail read	attachments[] object
+document mail read	attachments[].name string
+document mail read	attachments[].size number
+document mail read	attachments[].type string
+document mail read	authentication array
+document mail read	date string
+document mail read	dkim array
+document mail read	document array
+document mail read	document[] string
+document mail read	from string
+document mail read	kind string
+document mail read	message_id string
+document mail read	notes array
+document mail read	parts number
+document mail read	received array
+document mail read	subject string
+document mail read	text string
+document mail read	text_from string
+document mail read	to string
+document mail extract	count number
+document mail extract	document array
+document mail extract	document[] string
+document mail extract	files array
+document mail extract	files[] string
+document ebook read	authors array
+document ebook read	authors[] string
+document ebook read	chapters array
+document ebook read	chapters[] object
+document ebook read	chapters[].heading string
+document ebook read	chapters[].path string
+document ebook read	chapters[].words number
+document ebook read	document array
+document ebook read	document[] string
+document ebook read	epub_version string
+document ebook read	title string
+image compare	different_percent number
+image compare	different_pixels number
+image compare	image array
+image compare	image[] string
+image compare	max_difference number
+image compare	pixels number
+image compare	same bool
+image compare	same_size bool
+image compare	size_a string
+image compare	size_b string
+image compare	threshold number
+image qr read	image array
+image qr read	image[] string
+image qr read	level string
+image qr read	mask number
+image qr read	text string
+image qr read	version number
+image barcode create	count number
+image barcode create	files array
+image barcode create	files[] string
+image icon create	count number
+image icon create	files array
+image icon create	files[] string
+image icon create	image array
+image icon create	image[] string
+image chart create	count number
+image chart create	files array
+image chart create	files[] string
+image chart create	image array
+image chart create	image[] string
+image color convert	alpha number
+image color convert	cmyk object
+image color convert	cmyk.c number
+image color convert	cmyk.k number
+image color convert	cmyk.m number
+image color convert	cmyk.y number
+image color convert	cmyk_text string
+image color convert	css object
+image color convert	css.hsl string
+image color convert	css.rgb string
+image color convert	hex string
+image color convert	hsl object
+image color convert	hsl.h number
+image color convert	hsl.l number
+image color convert	hsl.s number
+image color convert	rgb object
+image color convert	rgb.b number
+image color convert	rgb.g number
+image color convert	rgb.r number
+image color extract	colors array
+image color extract	colors[] object
+image color extract	colors[].hex string
+image color extract	colors[].rgb object
+image color extract	colors[].rgb.b number
+image color extract	colors[].rgb.g number
+image color extract	colors[].rgb.r number
+image color extract	colors[].share number
+image color extract	image array
+image color extract	image[] string
+image color extract	pixels_counted number
+network dns check	dnssec object
+network dns check	dnssec.dnskey number
+network dns check	dnssec.ds number
+network dns check	dnssec.validated bool
+network dns check	domain string
+network dns check	network array
+network dns check	network[] string
+network dns check	ns array
+network dns check	ns[] object
+network dns check	ns[].addresses array
+network dns check	ns[].addresses[] string
+network dns check	ns[].authoritative bool
+network dns check	ns[].host string
+network dns check	ns[].serial number
+network dns check	ns[].transfer_open bool
+network dns check	problems array
+network dns check	server string
+network domain check	available string
+network domain check	domain string
+network domain check	method string
+network domain check	network array
+network domain check	network[] string
+network domain check	note string
+network domain check	ns array
+network domain check	ns[] string
+network domain check	server string
+network ip list	asked number
+network ip list	devices array
+network ip list	devices[] object
+network ip list	devices[].address string
+network ip list	devices[].open array
+network ip list	devices[].open[] number
+network ip list	network array
+network ip list	network[] string
+network ip list	range string
+network port list	address string
+network port list	asked number
+network port list	closed number
+network port list	host string
+network port list	network array
+network port list	network[] string
+network port list	open array
+network port list	open[] object
+network port list	open[].port number
+network port list	silent number
+network route show	address string
+network route show	hops array
+network route show	hops[] object
+network route show	hops[].address string
+network route show	hops[].hop number
+network route show	hops[].loss_percent number
+network route show	hops[].lost number
+network route show	hops[].rtt_ms array
+network route show	hops[].rtt_ms[] number
+network route show	host string
+network route show	network array
+network route show	network[] string
+network route show	reached bool
+network email read	authentication array
+network email read	authentication[] object
+network email read	authentication[].detail string
+network email read	authentication[].method string
+network email read	authentication[].result string
+network email read	authentication[].server string
+network email read	dkim array
+network email read	from string
+network email read	kind string
+network email read	network array
+network email read	network[] string
+network email read	notes array
+network email read	notes[] string
+network email read	received array
+network email read	received[] object
+network email read	received[].by string
+network email read	received[].date string
+network email read	received[].from string
+network email read	received[].with string
+network email read	reply_to string
+network email read	subject string
+network email test	address string
+network email test	banner string
+network email test	extensions array
+network email test	extensions[] string
+network email test	host string
+network email test	network array
+network email test	network[] string
+network email test	problems array
+network email test	problems[] string
+network email test	starttls bool
+web page read	markdown string
+web page read	title string
+web page read	url string
+web page read	web array
+web page read	web[] string
+web page extract	headings array
+web page extract	headings[] object
+web page extract	headings[].level number
+web page extract	headings[].text string
+web page extract	images array
+web page extract	images[] object
+web page extract	images[].alt string
+web page extract	images[].no_alt bool
+web page extract	images[].src string
+web page extract	links array
+web page extract	links[] object
+web page extract	links[].site bool
+web page extract	links[].text string
+web page extract	links[].url string
+web page extract	meta object
+web page extract	meta.canonical string
+web page extract	meta.description string
+web page extract	meta.lang string
+web page extract	meta.open_graph object
+web page extract	meta.open_graph.og:title string
+web page extract	meta.robots string
+web page extract	meta.title string
+web page extract	meta.viewport string
+web page extract	url string
+web page extract	web array
+web page extract	web[] string
+web page check	bytes number
+web page check	canonical string
+web page check	description string
+web page check	elapsed_ms number
+web page check	h1 number
+web page check	images number
+web page check	images_without_alt number
+web page check	insecure_resources number
+web page check	lang string
+web page check	links number
+web page check	problems array
+web page check	problems[] string
+web page check	redirects array
+web page check	status number
+web page check	title string
+web page check	url string
+web page check	web array
+web page check	web[] string
+web site list	disallowed number
+web site list	not_listed number
+web site list	pages array
+web site list	pages[] object
+web site list	pages[].url string
+web site list	problems array
+web site list	requests number
+web site list	robots_txt bool
+web site list	site string
+web site list	source string
+web site list	web array
+web site list	web[] string
+security password check	algorithm string
+security password check	match bool
+security password hash	algorithm string
+security password hash	hash string
+security certificate show	certificates array
+security certificate show	certificates[] object
+security certificate show	certificates[].ca bool
+security certificate show	certificates[].days_left number
+security certificate show	certificates[].dns_names array
+security certificate show	certificates[].dns_names[] string
+security certificate show	certificates[].emails array
+security certificate show	certificates[].expired bool
+security certificate show	certificates[].ip_addresses array
+security certificate show	certificates[].issuer string
+security certificate show	certificates[].key_algorithm string
+security certificate show	certificates[].key_bits number
+security certificate show	certificates[].not_after string
+security certificate show	certificates[].not_before string
+security certificate show	certificates[].not_yet_valid bool
+security certificate show	certificates[].self_signed bool
+security certificate show	certificates[].serial string
+security certificate show	certificates[].sha256 string
+security certificate show	certificates[].signature_algorithm string
+security certificate show	certificates[].subject string
+security certificate show	certificates[].uris array
+security certificate show	format string
+security certificate show	keys array
+security certificate show	security array
+security certificate show	security[] string
+security certificate check	checks array
+security certificate check	checks[] object
+security certificate check	checks[].detail string
+security certificate check	checks[].name string
+security certificate check	checks[].ok bool
+security certificate check	ok bool
+security certificate check	security array
+security certificate check	security[] string
+security certificate convert	bytes number
+security certificate convert	certificate_count number
+security certificate convert	files array
+security certificate convert	files[] string
+security certificate convert	format string
+security certificate convert	from string
+security certificate convert	key_included bool
+security certificate convert	security array
+security certificate convert	security[] string
+text edit	bytes number
+text edit	lines_in number
+text edit	lines_out number
+text edit	replaced_count number
+text edit	text string
+text query	match_count number
+text query	matches array
+text query	matches[] object
+text query	matches[].column number
+text query	matches[].groups array
+text query	matches[].groups[] string
+text query	matches[].line number
+text query	matches[].text string
+text query	pattern string
+text query	truncated bool
+text split	mode string
+text split	part_count number
+text split	parts array
+text split	parts[] object
+text split	parts[].bytes number
+text split	parts[].index number
+text split	parts[].lines number
+text split	parts[].text string
+text create	items array
+text create	items[] string
+text create	kind string
+text create	words number
+video subtitle convert	bytes number
+video subtitle convert	cue_count number
+video subtitle convert	dropped_count number
+video subtitle convert	format string
+video subtitle convert	from string
+video subtitle convert	text string
+video subtitle convert	video array
+video subtitle convert	video[] string
+video subtitle edit	bytes number
+video subtitle edit	cue_count number
+video subtitle edit	dropped_count number
+video subtitle edit	format string
+video subtitle edit	from string
+video subtitle edit	text string
+video subtitle edit	video array
+video subtitle edit	video[] string
+time show	unix number
+time show	unix_ms number
+time show	zones array
+time show	zones[] object
+time show	zones[].abbreviation string
+time show	zones[].day_of_year number
+time show	zones[].dst bool
+time show	zones[].iso_week string
+time show	zones[].offset string
+time show	zones[].time string
+time show	zones[].weekday string
+time show	zones[].zone string
+time convert	format string
+time convert	time array
+time convert	time[] string
+time convert	times array
+time convert	times[] object
+time convert	times[].text string
+time convert	times[].zone string
+time compare	calendar object
+time compare	calendar.days number
+time compare	calendar.hours number
+time compare	calendar.minutes number
+time compare	calendar.months number
+time compare	calendar.negative bool
+time compare	calendar.seconds number
+time compare	calendar.years number
+time compare	calendar_text string
+time compare	elapsed string
+time compare	elapsed_ms number
+time compare	from string
+time compare	same bool
+time compare	time array
+time compare	time[] string
+time compare	to string
+time cron show	description string
+time cron show	next array
+time cron show	next[] string
+time cron show	run_count number
+time cron show	schedule string
+time cron show	since string
+time cron show	time array
+time cron show	time[] string
+time cron show	zone string
+number convert	binary string
+number convert	decimal string
+number convert	hex string
+number convert	number array
+number convert	number[] string
+number convert	octal string
+number convert	read_as string
+number convert	roman string
+number unit convert	conversions array
+number unit convert	conversions[] object
+number unit convert	conversions[].text string
+number unit convert	conversions[].unit string
+number unit convert	conversions[].value number
+number unit convert	kind string
+number unit convert	number array
+number unit convert	number[] string
+number unit convert	unit string
+number unit convert	value number
+data json show	bytes number
+data json show	data array
+data json show	data[] string
+data json show	depth number
+data json show	format string
+data json show	keys array
+data json show	keys[] string
+data json show	kind_counts object
+data json show	kind_counts.array number
+data json show	kind_counts.bool number
+data json show	kind_counts.null number
+data json show	kind_counts.number number
+data json show	kind_counts.object number
+data json show	kind_counts.string number
+data json show	length number
+data json show	top string
+data json show	value_count number
+data json query	data array
+data json query	data[] string
+data json query	format string
+data json query	match_count number
+data json query	matches array
+data json query	matches[] object
+data json query	matches[].path string
+data json query	matches[].value string
+data json query	query string
+data json compare	change_count number
+data json compare	changes array
+data json compare	changes[] object
+data json compare	changes[].change string
+data json compare	changes[].new any
+data json compare	changes[].old string
+data json compare	changes[].path string
+data json compare	data array
+data json compare	data[] string
+data json compare	format string
+data json compare	same bool
+data json create	bytes number
+data json create	data array
+data json create	data[] string
+data json create	format string
+data json create	seed string
+data json create	text string
+data yaml format	bytes number
+data yaml format	data array
+data yaml format	data[] string
+data yaml format	format string
+data yaml format	text string
+data yaml check	bytes number
+data yaml check	data array
+data yaml check	data[] string
+data yaml check	format string
+data yaml check	valid bool
+data yaml compare	change_count number
+data yaml compare	changes array
+data yaml compare	changes[] object
+data yaml compare	changes[].change string
+data yaml compare	changes[].new string
+data yaml compare	changes[].path string
+data yaml compare	data array
+data yaml compare	data[] string
+data yaml compare	format string
+data yaml compare	same bool
+data xml format	bytes number
+data xml format	data array
+data xml format	data[] string
+data xml format	format string
+data xml format	text string
+data xml check	bytes number
+data xml check	data array
+data xml check	data[] string
+data xml check	format string
+data xml check	valid bool
+data xml convert	bytes number
+data xml convert	data array
+data xml convert	data[] string
+data xml convert	format string
+data xml convert	from string
+data xml convert	text string
+data xml query	data array
+data xml query	data[] string
+data xml query	format string
+data xml query	match_count number
+data xml query	matches array
+data xml query	matches[] object
+data xml query	matches[].text string
+data xml query	query string
+data toml format	bytes number
+data toml format	data array
+data toml format	data[] string
+data toml format	format string
+data toml format	text string
+data toml check	bytes number
+data toml check	data array
+data toml check	data[] string
+data toml check	format string
+data toml check	valid bool
+data toml convert	bytes number
+data toml convert	data array
+data toml convert	data[] string
+data toml convert	format string
+data toml convert	from string
+data toml convert	text string
+data csv format	bytes number
+data csv format	data array
+data csv format	data[] string
+data csv format	format string
+data csv format	text string
+data csv check	bad_row_count number
+data csv check	bad_rows array
+data csv check	bytes number
+data csv check	columns number
+data csv check	data array
+data csv check	data[] string
+data csv check	format string
+data csv check	rows number
+data csv check	valid bool
+data csv edit	bytes number
+data csv edit	data array
+data csv edit	data[] string
+data csv edit	format string
+data csv edit	text string
+data csv split	data array
+data csv split	data[] string
+data csv split	files array
+data csv split	files[] string
+data csv split	part_count number
+data csv split	rows number
+data csv compare	change_count number
+data csv compare	changes array
+data csv compare	changes[] object
+data csv compare	changes[].change string
+data csv compare	changes[].column string
+data csv compare	changes[].new string
+data csv compare	changes[].old string
+data csv compare	changes[].row string
+data csv compare	data array
+data csv compare	data[] string
+data csv compare	format string
+data csv compare	key string
+data csv compare	same bool
+data csv create	bytes number
+data csv create	data array
+data csv create	data[] string
+data csv create	format string
+data csv create	seed string
+data csv create	text string
+snippet create	file string
+snippet create	name string
+snippet create	snippet array
+snippet create	snippet[] string
+snippet create	steps array
+snippet create	steps[] object
+snippet create	steps[].args array
+snippet create	steps[].args[] string
+snippet create	steps[].command string
+snippet create	steps[].tier string
+snippet create	tier string
+snippet edit	file string
+snippet edit	name string
+snippet edit	snippet array
+snippet edit	snippet[] string
+snippet edit	steps array
+snippet edit	steps[] object
+snippet edit	steps[].args array
+snippet edit	steps[].args[] string
+snippet edit	steps[].command string
+snippet edit	steps[].tier string
+snippet edit	tier string
+snippet exec	snippet string
+snippet exec	steps array
+snippet exec	steps[] object
+snippet exec	steps[].args array
+snippet exec	steps[].args[] string
+snippet exec	steps[].command string
+snippet exec	steps[].data object
+snippet exec	steps[].exit number
+snippet exec	steps[].input string
+snippet exec	steps[].ok bool
+snippet exec	tier string
+snippet list	count number
+snippet list	snippets array
+snippet list	snippets[] object
+snippet list	snippets[].file string
+snippet list	snippets[].name string
+snippet list	snippets[].steps array
+snippet list	snippets[].steps[] object
+snippet list	snippets[].steps[].args array
+snippet list	snippets[].steps[].args[] string
+snippet list	snippets[].steps[].command string
+snippet list	snippets[].steps[].tier string
+snippet list	snippets[].tier string
+snippet show	file string
+snippet show	name string
+snippet show	snippet array
+snippet show	snippet[] string
+snippet show	steps array
+snippet show	steps[] object
+snippet show	steps[].args array
+snippet show	steps[].args[] string
+snippet show	steps[].command string
+snippet show	steps[].tier string
+snippet show	tier string
+snippet rename	from string
+snippet rename	name string
+snippet rename	note string
+snippet rename	snippet array
+snippet rename	snippet[] string
+snippet remove	name string
+snippet remove	note string
+snippet remove	snippet array
+snippet remove	snippet[] string
+config set	default string
+config set	key string
+config set	set bool
+config set	value string
+config get	default string
+config get	key string
+config get	set bool
+config get	value string
+config show	file string
+config show	settings array
+config show	settings[] object
+config show	settings[].default string
+config show	settings[].key string
+config show	settings[].set bool
+config show	settings[].value string

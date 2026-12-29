@@ -26,9 +26,9 @@ const (
 	maxNSAddrs     = 2
 )
 
-// nsPort is the port the name servers of a domain are asked on; tests
+// NSPort is the port the name servers of a domain are asked on; tests
 // point it at a local server.
-var nsPort = "53"
+var NSPort = "53"
 
 // ErrNoServer is a system whose DNS resolver cannot be read (no
 // /etc/resolv.conf, as on Windows): the caller names one with --server.
@@ -182,7 +182,7 @@ func askNameServer(ctx context.Context, domain, server, host string, timeout tim
 	}
 	var last error
 	for _, a := range ns.Addresses {
-		addr := net.JoinHostPort(a, nsPort)
+		addr := net.JoinHostPort(a, NSPort)
 		r, err := exchange(ctx, addr, domain, dns.TypeSOA, false, false, timeout)
 		if err != nil {
 			last = err
