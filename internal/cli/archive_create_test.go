@@ -80,3 +80,33 @@ func TestArchiveConvert(t *testing.T) {
 		}
 	}
 }
+
+// Another spelling of the input folder (case, a symlink) is still the
+// input: the archive is not written inside it.
+func TestArchiveCreateSeesOtherSpellings(t *testing.T) {
+	d := t.TempDir()
+	pack := filepath.Join(d, "pack")
+	if err := os.MkdirAll(pack, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pack, "a.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var cases [][]string
+	if _, err := os.Stat(filepath.Join(d, "Pack")); err == nil {
+		cases = append(cases, []string{filepath.Join(d, "Pack"), filepath.Join(pack, "self.zip")})
+	}
+	link := filepath.Join(d, "link")
+	if os.Symlink(pack, link) == nil {
+		cases = append(cases, []string{pack, filepath.Join(link, "sub", "self.zip")})
+	}
+	if len(cases) == 0 {
+		t.Skip("case-sensitive file system and no symlinks")
+	}
+	for _, c := range cases {
+		code, env := runFailure(t, []string{"archive", "create", c[0], "--to", c[1], "-o", "json"})
+		if code != 2 || errOf(env)["code"] != "USAGE" {
+			t.Errorf("%v: exit %d %v", c, code, env)
+		}
+	}
+}

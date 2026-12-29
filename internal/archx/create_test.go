@@ -124,3 +124,22 @@ func TestSevenZipNeedsTheEngine(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// create leaves out names its own check would refuse, with what is under them.
+func TestCreateSkipsUnsafeNames(t *testing.T) {
+	d := t.TempDir()
+	for _, p := range []string{"CON/x.txt", "a:b", "ok.txt"} {
+		full := filepath.Join(d, "in", filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, nil, 0o600); err != nil {
+			t.Skip(err) // a name this system cannot hold
+		}
+	}
+	var buf bytes.Buffer
+	n, skipped, err := Create(&buf, Zip, []string{filepath.Join(d, "in")})
+	if err != nil || n != 2 || !slices.Equal(skipped, []string{"in/CON", "in/a:b"}) {
+		t.Fatalf("%d %v %v", n, skipped, err)
+	}
+}

@@ -82,8 +82,8 @@ func newWriter(w io.Writer, format string) (*writer, error) {
 // Create writes the files and folders of inputs into w as an archive of
 // format. Each input is an entry under its last name; a folder brings
 // everything under it, in name order. A symlink is not followed and not
-// packed, nor is anything that is not a file or a folder: skipped names
-// them. So no name holds ".." or starts with "/". The archive must not be
+// packed, nor is anything that is not a file or a folder, nor a name that
+// Safe refuses on some system: skipped names them. So no name holds ".." or starts with "/". The archive must not be
 // written inside an input folder; the caller checks that.
 func Create(w io.Writer, format string, inputs []string) (entries int, skipped []string, err error) {
 	seen := map[string]bool{}
@@ -120,6 +120,15 @@ func Create(w io.Writer, format string, inputs []string) (entries int, skipped [
 				skipped = append(skipped, name)
 				return nil
 			}
+			// A name that archive check calls unsafe on some system (CON,
+			// a:b) is left out, with what is under it.
+			if !Safe(Entry{Name: name, Type: "file"}) {
+				skipped = append(skipped, name)
+				if fi.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 			if entries++; entries > MaxEntries {
 				return fmt.Errorf("%w: more than %d entries", ErrTooLarge, MaxEntries)
 			}
@@ -153,7 +162,13 @@ func Convert(file string, w io.Writer, format string) (entries int, skipped []st
 	if err != nil {
 		return 0, nil, err
 	}
+	// The second pass checks again, so a file swapped between the passes
+	// is caught too.
+	var c Checker
 	err = Walk(file, func(e Entry, r io.Reader) error {
+		if !c.Safe(e) {
+			return fmt.Errorf("%w: %q", ErrUnsafe, e.Name)
+		}
 		name := strings.TrimSuffix(e.Name, "/")
 		switch e.Type {
 		case "folder":

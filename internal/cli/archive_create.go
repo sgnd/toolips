@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -35,15 +36,8 @@ folder it packs.`,
 			if err := requireFiles(args); err != nil {
 				return err
 			}
-			absTo, err := filepath.Abs(to)
-			if err != nil {
-				return out.Usage("%v", err)
-			}
-			for _, in := range args {
-				absIn, err := filepath.Abs(in)
-				if err == nil && strings.HasPrefix(absTo, absIn+string(filepath.Separator)) {
-					return out.Usage("--to %s is inside %s, which it would pack; write it elsewhere", to, in)
-				}
+			if in := insideInput(to, args); in != "" {
+				return out.Usage("--to %s is inside %s, which it would pack; write it elsewhere", to, in)
 			}
 			if err := refuseOverwrite(cmd, to); err != nil {
 				return err
@@ -53,7 +47,7 @@ folder it packs.`,
 			}
 			var n int
 			var skipped []string
-			err = filex.Write(to, filex.Mode, func(w io.Writer) error {
+			err := filex.Write(to, filex.Mode, func(w io.Writer) error {
 				var err error
 				n, skipped, err = archx.Create(w, format, args)
 				return err
@@ -79,6 +73,39 @@ folder it packs.`,
 	addTo(cmd)
 	addOverwrite(cmd)
 	return cmd
+}
+
+// insideInput is the input folder that holds the file to, or "". It walks
+// up from the folder of to and compares each folder with each input as the
+// same file, so another spelling (case on macOS and Windows, a symlink)
+// is caught too.
+func insideInput(to string, inputs []string) string {
+	var ins []os.FileInfo
+	for _, in := range inputs {
+		fi, err := os.Stat(in)
+		if err != nil || !fi.IsDir() {
+			fi = nil
+		}
+		ins = append(ins, fi)
+	}
+	dir, err := filepath.Abs(filepath.Dir(to))
+	if err != nil {
+		return ""
+	}
+	for {
+		if fi, err := os.Stat(dir); err == nil {
+			for i, in := range ins {
+				if in != nil && os.SameFile(fi, in) {
+					return inputs[i]
+				}
+			}
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return ""
+		}
+		dir = up
+	}
 }
 
 func archiveConvert() *cobra.Command {
