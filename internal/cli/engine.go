@@ -125,6 +125,8 @@ func installError(e enginex.Engine, err error) error {
 		return out.E(out.CodeCommandFailed, "nothing was kept; report it as a bug in Toolips", "%s: %v", e.Name, err)
 	case errors.As(err, &he), errors.Is(err, enginex.ErrRedirect):
 		return out.E(out.CodeHTTPDenied, "nothing was kept; try again later", "downloading %s: %v", e.Name, err)
+	case errors.Is(err, enginex.ErrNetwork):
+		return out.E(out.CodeHostUnreachable, "nothing was kept; check the network connection and run it again", "downloading %s: %v", e.Name, err)
 	case isTimeout(err):
 		return out.E(out.CodeHostTimeout, "nothing was kept; try again on a faster connection", "downloading %s: %v", e.Name, err)
 	case errors.As(err, &ue):
