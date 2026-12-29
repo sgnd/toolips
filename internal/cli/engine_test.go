@@ -271,3 +271,35 @@ func TestEngineCommandsRefuseAnOpenEnginesFolder(t *testing.T) {
 		}
 	}
 }
+
+// The ffmpeg argument list is pinned: both whitelists come before -i, and
+// the input is a file: path, so a name that starts with "-" is a file.
+func TestMediaConvertArgumentList(t *testing.T) {
+	noFFmpeg(t)
+	fakeFFmpeg(t)
+	dir := t.TempDir()
+	in := filepath.Join(dir, "-y.mov")
+	if err := os.WriteFile(in, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		kind, ext string
+		extra     []string
+	}{{"video", ".mp4", nil}, {"audio", ".mp3", []string{"-vn"}}} {
+		to := filepath.Join(dir, "out"+c.ext)
+		// The input is given as a relative name that starts with "-", after --.
+		t.Chdir(dir)
+		code, env := runFailure(t, []string{c.kind, "convert", "--to", to, "-o", "json", "--", "-y.mov"})
+		if code != 0 {
+			t.Fatalf("%s: exit %d, %v", c.kind, code, env)
+		}
+		b, _ := os.ReadFile(to)
+		got := strings.Fields(string(b))
+		want := append([]string{"-hide_banner", "-nostdin", "-loglevel", "error",
+			"-protocol_whitelist", "file", "-format_whitelist", mediaFormats, "-i", "file:" + in}, c.extra...)
+		want = append(want, "-y")
+		if len(got) != len(want)+1 || strings.Join(got[:len(want)], " ") != strings.Join(want, " ") || !strings.HasPrefix(got[len(want)], "file:") {
+			t.Errorf("%s: ffmpeg got\n%q\nwant\n%q then file:<staged output>", c.kind, got, want)
+		}
+	}
+}
