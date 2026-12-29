@@ -12,6 +12,12 @@ Every command added in this release is experimental: the list is in the README s
 - Its flags, its output and its error codes may still change before it is called stable, in the next minor release at the latest. A script or agent that relies on one should pin the Toolips version.
 - A bug in it counts like a bug in any other command: report it and it gets fixed.
 
+### Now stable
+
+The 84 commands that were experimental in v1.3.0 are now stable, as the v1.3.0 notes promised: the `data json`, `yaml`, `xml`, `toml` and `csv` commands added then, `text edit`, `query`, `split` and `create`, `video subtitle convert` and `edit`, `time` and `number`, `security password` and `certificate`, the `document pdf` commands added then (`check`, `resize`, `crop`, `strip`, `image list`, `bookmark`, `attachment`, `form`), `document markdown`, `html`, `mail` and `ebook`, `network dns check`, `domain check`, `ip list`, `port list`, `route show`, `email read` and `email test`, `web page` and `web site list`, `image compare`, `qr read`, `barcode create`, `icon create`, `chart create` and `color`, and `snippet` and `config`. The full list is in the README section "Stability". Until v2.0.0 each keeps its name, each of its flags keeps its name and meaning, and each field of its `-o json` answer keeps its name and type; its error codes keep their meaning and exit code. Their help no longer ends with the experimental sentence. A test runs each of them on local files and pins every field of its `data`, nested ones too, with its JSON type.
+
+The README command table no longer marks `data json format`, `check` and `convert`, `data yaml convert` and `data csv convert` experimental: they have been stable since v1.3.0.
+
 ### Added
 
 - `engine install`, `list` and `uninstall` (experimental): an outside program that some commands run, downloaded only on `engine install NAME`, one at a time, after one yes (an agent needs `--yes`). The size and SHA-256 of each build are pinned in Toolips and checked before the program is unpacked or made executable; a download that differs is `HASH_MISMATCH` and nothing is kept. Only https, redirects only to the pinned hosts. Engines live in the folder `engines` of Toolips' own folder.
