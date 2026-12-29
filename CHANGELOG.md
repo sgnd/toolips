@@ -11,6 +11,10 @@ All notable changes to Toolips are listed here.
 - New flags in the shared dictionary: `--recursive`, `--all`, `--passphrase-file`, `--recipient-file`, `--identity-file`.
 - New modules: `filippo.io/age` v1.4.0 and `filippo.io/hpke` v0.4.0 (both BSD-3-Clause).
 
+### Fixed
+
+- README, Uninstall: step 4 said Toolips keeps no cache or log, untrue since v1.4.0. Step 3 now names everything in the folder `toolips`: `snippets`, `config.json`, `engines` and `runs`. A docs test holds the README to the names the code writes.
+
 ## v1.4.0 - 2026-12-29
 
 ### Experimental commands
