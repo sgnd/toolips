@@ -542,7 +542,11 @@ func TestWatchStepCutOffIsNoFailure(t *testing.T) {
 	res := &execOut{}
 	started := filepath.Join(t.TempDir(), "started")
 	w := startWatchLoop(t, 50*time.Millisecond, res, "touch '"+started+"'", "exec sleep 30")
-	_ = os.WriteFile(filepath.Join(w.dir, "slow.txt"), []byte("a"), 0o644)
+	// A file written before the loop read the folder is never run on, so
+	// try writes new ones until a step starts.
+	w.try(t, 1, func(i int) {
+		_ = os.WriteFile(filepath.Join(w.dir, fmt.Sprintf("slow-%d.txt", i)), []byte("a"), 0o644)
+	})
 	waitFor(t, "the slow step to start", exists(started))
 	w.stop()
 	if w.err != nil || res.Failed != 0 || res.Stopped != 1 || res.Files != 1 {
