@@ -5,15 +5,20 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // zipOf is a zip archive holding the files named in files.
@@ -253,4 +258,104 @@ func TestEnginesFolderMustBeOwnAndPrivate(t *testing.T) {
 	if _, err := Install(context.Background(), e, b); !errors.Is(err, ErrUnsafeDir) {
 		t.Errorf("symlink: Install err = %v", err)
 	}
+}
+
+// cut writes the first half of body with the full length announced, then
+// resets the connection.
+func cut(t *testing.T, w http.ResponseWriter, body []byte) {
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body[:len(body)/2])
+	w.(http.Flusher).Flush()
+	conn, _, err := w.(http.Hijacker).Hijack()
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	if tc, ok := conn.(*tls.Conn); ok {
+		if tcp, ok := tc.NetConn().(*net.TCPConn); ok {
+			_ = tcp.SetLinger(0)
+		}
+	}
+	_ = conn.Close()
+}
+
+func TestDownloadGoesOnAfterABrokenConnection(t *testing.T) {
+	old := RetryDelay
+	RetryDelay = 0
+	t.Cleanup(func() { RetryDelay = old })
+	body := zipOf(t, map[string]string{"bin/tool": strings.Repeat("program ", 4096)})
+	for _, c := range []struct {
+		name      string
+		honour    bool // the server answers Range requests
+		breaks    int  // how many tries are cut
+		wantErr   error
+		wantRange bool // the client asked for a Range
+	}{
+		{"server takes Range", true, 1, nil, true},
+		{"server ignores Range", false, 2, nil, true},
+		{"every try breaks", true, maxAttempts, ErrNetwork, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var tries atomic.Int32
+			var ranged atomic.Bool
+			h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				n := tries.Add(1)
+				if r.Header.Get("Range") != "" {
+					ranged.Store(true)
+				}
+				if int(n) <= c.breaks {
+					cut(t, w, body)
+					return
+				}
+				if c.honour {
+					http.ServeContent(w, r, "a.zip", time.Time{}, bytes.NewReader(body))
+					return
+				}
+				_, _ = w.Write(body)
+			})
+			e, b, root := serve(t, h, body)
+			_, err := Install(context.Background(), e, b)
+			if !errors.Is(err, c.wantErr) {
+				t.Fatalf("err = %v, want %v", err, c.wantErr)
+			}
+			if ranged.Load() != c.wantRange {
+				t.Errorf("a Range request was sent: %v, want %v", ranged.Load(), c.wantRange)
+			}
+			if c.wantErr != nil {
+				if int(tries.Load()) != maxAttempts {
+					t.Errorf("%d tries, want %d", tries.Load(), maxAttempts)
+				}
+				noTrace(t, root)
+				return
+			}
+			if got, _ := os.ReadFile(filepath.Join(root, "tool", e.FileName())); string(got) != strings.Repeat("program ", 4096) {
+				t.Error("the installed program is not the archive's")
+			}
+		})
+	}
+}
+
+// A resumed download whose bytes differ from the pinned file is refused
+// by the hash of the whole file.
+func TestResumedDownloadIsCheckedWhole(t *testing.T) {
+	old := RetryDelay
+	RetryDelay = 0
+	t.Cleanup(func() { RetryDelay = old })
+	body := zipOf(t, map[string]string{"bin/tool": strings.Repeat("program ", 4096)})
+	other := append([]byte{}, body...)
+	other[len(other)-10] ^= 0xff
+	var tries atomic.Int32
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if tries.Add(1) == 1 {
+			cut(t, w, body)
+			return
+		}
+		http.ServeContent(w, r, "a.zip", time.Time{}, bytes.NewReader(other))
+	})
+	e, b, root := serve(t, h, body)
+	if _, err := Install(context.Background(), e, b); !errors.Is(err, ErrChecksum) {
+		t.Fatalf("err = %v, want ErrChecksum", err)
+	}
+	noTrace(t, root)
 }

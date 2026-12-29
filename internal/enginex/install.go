@@ -132,37 +132,62 @@ func Install(ctx context.Context, e Engine, b Build) (string, error) {
 	return filepath.Join(final, e.RunPath()), nil
 }
 
-// download writes the archive of b to dst and checks it: never more than
-// b.Size bytes are read, and the length and SHA-256 must be the pinned ones.
+// maxAttempts is how many times a download is tried when its connection
+// breaks; each later try asks for the rest of the file where the server
+// allows it.
+const maxAttempts = 4
+
+// RetryDelay is the wait before the second try; it grows with each try.
+// Tests set it to 0.
+var RetryDelay = time.Second
+
+// ErrNetwork is a connection that broke while the archive was read.
+var ErrNetwork = errors.New("the connection broke during the download")
+
+// netReader marks an error of reading the body as ErrNetwork, so it is
+// told apart from an error of writing the file.
+type netReader struct{ r io.Reader }
+
+func (n netReader) Read(p []byte) (int, error) {
+	k, err := n.r.Read(p)
+	if err != nil && err != io.EOF {
+		err = fmt.Errorf("%w: %v", ErrNetwork, err)
+	}
+	return k, err
+}
+
+// retryable says whether a try that failed with err may be tried again.
+func retryable(err error) bool {
+	var ue *url.Error
+	return errors.Is(err, ErrNetwork) || (errors.As(err, &ue) && !errors.Is(err, ErrRedirect))
+}
+
+// download writes the archive of b to dst and checks it. A broken
+// connection is tried again up to maxAttempts times, from the bytes
+// already written when the server answers a Range request, else from the
+// start. Never more than b.Size bytes are kept, and the whole file must
+// have the pinned length and SHA-256.
 func download(ctx context.Context, b Build, dst string) error {
 	c, err := client(b)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.URL, nil)
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "toolips")
-	resp, err := c.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return &HTTPError{Status: resp.StatusCode}
-	}
-	if resp.ContentLength > b.Size {
-		return ErrSize
-	}
-	f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, b.Size+1))
-	if cerr := f.Close(); err == nil {
-		err = cerr
+	defer f.Close()
+	var n int64
+	for attempt := 1; ; attempt++ {
+		n, err = fetch(ctx, c, b, f, n)
+		if err == nil || !retryable(err) || attempt == maxAttempts {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(RetryDelay * time.Duration(attempt)):
+		}
 	}
 	if err != nil {
 		return err
@@ -170,10 +195,62 @@ func download(ctx context.Context, b Build, dst string) error {
 	if n != b.Size {
 		return ErrSize
 	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, io.LimitReader(f, b.Size+1)); err != nil {
+		return err
+	}
 	if hex.EncodeToString(h.Sum(nil)) != strings.ToLower(b.SHA256) {
 		return ErrChecksum
 	}
 	return nil
+}
+
+// fetch makes one try: it asks for the bytes from have on and appends
+// them to f, or writes f again from the start when the server sends the
+// whole file. It returns how many bytes f holds.
+func fetch(ctx context.Context, c *http.Client, b Build, f *os.File, have int64) (int64, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.URL, nil)
+	if err != nil {
+		return have, err
+	}
+	req.Header.Set("User-Agent", "toolips")
+	if have > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return have, err
+	}
+	defer resp.Body.Close()
+	switch {
+	case have > 0 && resp.StatusCode == http.StatusPartialContent && strings.HasPrefix(resp.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", have)):
+	case resp.StatusCode == http.StatusOK:
+		if err := f.Truncate(0); err != nil {
+			return 0, err
+		}
+		have = 0
+	default:
+		return have, &HTTPError{Status: resp.StatusCode}
+	}
+	if resp.ContentLength > b.Size-have {
+		return have, ErrSize
+	}
+	if _, err := f.Seek(have, io.SeekStart); err != nil {
+		return have, err
+	}
+	k, err := io.Copy(f, io.LimitReader(netReader{resp.Body}, b.Size-have+1))
+	have += k
+	if err == nil && have > b.Size {
+		return have, ErrSize
+	}
+	if err == nil && have < b.Size {
+		// The answer ended whole but short: the file is not the pinned one.
+		return have, ErrSize
+	}
+	return have, err
 }
 
 // safeMember says whether name, a path inside a zip archive, stays inside
