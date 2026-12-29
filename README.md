@@ -241,6 +241,7 @@ use [AGENTS.md](AGENTS.md).
 | `data csv create` | Sample CSV rows from a JSON Schema of one row, as `data json create` makes values; `--count` (10 unless given), `--seed` (experimental) |
 | `archive list` | List the entries of an archive with their type, size and time; nothing is unpacked (experimental) |
 | `archive check` | Read an archive whole without writing: a damaged one is `ARCHIVE_INVALID`, an entry whose name or link leaves its folder is `ARCHIVE_UNSAFE`. Up to 100,000 entries and 4 GiB unpacked, counted while reading (experimental) |
+| `archive extract` | Unpack an archive into `--to-dir` (the archive's name without its extension unless given), never outside it: every entry is checked first, and an archive with one entry whose name or link leaves the folder is `ARCHIVE_UNSAFE` with nothing written. Links and devices are not written; a folder that holds files needs `--overwrite` (experimental) |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files, or their HMAC with `--key-file` |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
 | `engine install / list / test / uninstall` | Install, list, try or remove an outside program that some commands run (`test` runs the copy commands use and prints its version); the first is ffmpeg 9.1. `install` shows the version, source, size, SHA-256 and licence and asks once (an agent needs `--yes`); the size and SHA-256 are pinned in Toolips and checked before the program can run, or nothing is kept (`HASH_MISMATCH`). Builds: macOS and Linux on amd64 and arm64, Windows on amd64. The engines folder must be yours and writable by you only, or it is `WRITE_FAILED`. A command that needs an engine uses the installed, checked copy first and the one on PATH otherwise, names which ran in its answer, never downloads one, and without it is `ENGINE_MISSING` with the install line (experimental) |
@@ -360,7 +361,7 @@ get`, `set` and `show`. Experimental in the next release: `engine install`,
 `list`, `test` and `uninstall`, `status`, `video convert`, `compress`, `trim`,
 `extract` and `show`, and `audio convert`, `compress` and `trim`, and
 `document word convert`, `sheet convert`, `slide convert` and `pdf
-convert`, and `archive list` and `check`.
+convert`, and `archive list`, `check` and `extract`.
 
 ## Size and memory
 
