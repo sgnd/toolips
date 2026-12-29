@@ -62,8 +62,9 @@ It writes only those two files and sends nothing anywhere. It adds no guard
 hook, because Toolips holds no secrets to guard. Safe to run again, for
 example after an update: a changed file is kept as .bak.
 
-Only a person may install for the whole computer. An AI agent gets
-NEEDS_PERSON; it may use --project and --dry-run.`,
+Installing for the whole computer is for a person.
+` + personCheck + `
+An agent may use --project and --dry-run.`,
 		Example: `  toolips agent skill install             # for every project on this computer
   toolips agent skill install --project   # only for the folder you are in
   toolips agent skill install --dry-run   # show where it would go`,

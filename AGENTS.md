@@ -56,6 +56,10 @@ instead.
 7. Run `toolips agent skill install` only when the human asks: it writes the
    Toolips skill into their home folder, and an agent gets `NEEDS_PERSON`
    (exit 6); `--project` writes into the current folder and is allowed.
+   Toolips counts its caller as a person only when standard input is a
+   terminal, no agent variable it knows is set, and no agent program it knows
+   runs above it; do not give yourself a terminal or clear those variables
+   to pass it.
 8. Exit codes: 0 ok, 1 local failure, 2 invalid or usage, 3 not found,
    4 unreachable or wrong password, 5 denied or failed on the far side,
    6 approval needed, 7 timeout, 8 output exists. A host or DNS server
