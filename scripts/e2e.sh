@@ -166,6 +166,10 @@ run 0 true - security jwt show token.jwt
 mkdir pack
 cp photo.png sums.txt pack/
 tar -czf pack.tar.gz pack
+run 0 true - archive create pack --to packed.zip
+run 0 true - archive convert packed.zip --to packed.tar
+exists packed.zip packed.tar
+run 2 false USAGE archive create pack --to pack/self.zip
 run 0 true - archive list pack.tar.gz
 run 0 true - archive check pack.tar.gz
 run 0 true - archive extract pack.tar.gz --to-dir unpacked

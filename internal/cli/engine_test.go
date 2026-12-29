@@ -167,7 +167,9 @@ func TestMediaCommandsNeedFFmpeg(t *testing.T) {
 }
 
 // fakeFFmpeg puts on PATH an ffmpeg that writes its arguments to the output
-// file, or fails with a message when the input name holds "bad".
+// file, or fails with a message when the input is bad.mov. The match is
+// on the whole name: the hex name of a staging folder in the output path
+// may hold "bad".
 func fakeFFmpeg(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -176,7 +178,7 @@ func fakeFFmpeg(t *testing.T) {
 	dir := t.TempDir()
 	script := `#!/bin/sh
 for a; do last="$a"; done
-case "$*" in *bad*) echo "first line" >&2; echo "Invalid data found when processing input" >&2; exit 1;; esac
+case "$*" in *bad.mov*) echo "first line" >&2; echo "Invalid data found when processing input" >&2; exit 1;; esac
 echo "$@" > "${last#file:}"
 `
 	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte(script), 0o700); err != nil {
