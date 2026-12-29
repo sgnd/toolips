@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -134,6 +135,8 @@ func ffmpegWrite(cmd *cobra.Command, in string, formats []string, extra func(ext
 	})
 	var fe *ffmpegError
 	switch {
+	case handedOff(err):
+		return err
 	case errors.As(err, &fe):
 		return ffmpegFailed(fe)
 	case err != nil:
@@ -148,16 +151,27 @@ func (e *ffmpegError) Error() string { return "ffmpeg: " + e.last }
 
 // runFFmpeg runs bin with args, without a shell or terminal input, and
 // returns the first 64 KiB it wrote to stderr. A signal to Toolips reaches
-// it too.
+// it too. In a command it starts the long run instead (errDetached); in
+// the long run it waits for its turn and copies stderr to the run's log.
 func runFFmpeg(bin string, args []string) (string, error) {
 	return runFFmpegKeep(bin, args, 64<<10)
 }
 
 // runFFmpegKeep is runFFmpeg keeping the first keep bytes of stderr.
 func runFFmpegKeep(bin string, args []string, keep int) (string, error) {
+	if runChild == nil && longRuns {
+		return "", startRun()
+	}
 	c := exec.CommandContext(context.Background(), bin, args...)
 	var stderr bytes.Buffer
-	c.Stderr = &limitWriter{w: &stderr, n: keep}
+	var w io.Writer = &limitWriter{w: &stderr, n: keep}
+	if runChild != nil {
+		if err := runChild.Heavy(); err != nil {
+			return "", &ffmpegError{last: "waiting for the run before: " + err.Error()}
+		}
+		w = io.MultiWriter(w, runChild.Log())
+	}
+	c.Stderr = w
 	if err := c.Start(); err != nil {
 		return "", &ffmpegError{last: err.Error()}
 	}

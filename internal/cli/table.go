@@ -213,6 +213,7 @@ func init() {
 		{Type: "config", Verb: "set", Use: "KEY VALUE", Short: "Set one setting", Batch: 2, Experimental: true, Make: configSet},
 		{Type: "config", Verb: "show", Short: "Show every setting and the file they are kept in", Batch: 2, Experimental: true, Make: configShow},
 
+		{Verb: "status", Short: "List the long runs of engine commands and their state", Batch: 1, Experimental: true, Make: cmdStatus},
 		{Verb: "list", Short: "List the commands", Batch: 1, Make: cmdList},
 		{Verb: "version", Short: "Print the toolips version", Batch: 1, Make: cmdVersion},
 		{Verb: "schema", Use: "[TYPE [KIND [VERB]]]", Short: "Print every command with its flags and tier, as JSON", Batch: 1, Make: cmdSchema},
@@ -387,7 +388,7 @@ var tiers = map[string]tier{
 	"snippet list": tierRead, "snippet show": tierRead, "snippet rename": tierChange, "snippet remove": tierChange,
 	"config get": tierRead, "config set": tierChange, "config show": tierRead,
 
-	"list": tierRead, "version": tierRead, "schema": tierRead,
+	"list": tierRead, "status": tierRead, "version": tierRead, "schema": tierRead,
 }
 
 // tierOf is the tier of a command, and whether the table has one.
@@ -438,6 +439,9 @@ func buildTree(root *cobra.Command) {
 			parent = n
 		}
 		leaf := c.Make()
+		if c.Needs != "" {
+			addSession(leaf)
+		}
 		leaf.Use = strings.TrimSpace(words[len(words)-1] + " " + c.Use)
 		leaf.Short = c.Short
 		if leaf.Annotations == nil {

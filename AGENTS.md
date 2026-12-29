@@ -58,7 +58,9 @@ instead.
    6 approval needed, 7 timeout, 8 output exists. A host or DNS server
    that does not answer in time is `HOST_TIMEOUT` (exit 7): try again, or
    raise `--timeout`. A `data json query` or `data xml query` that runs
-   past its `--timeout` is `QUERY_TIMEOUT` (exit 7). `--yes` is for a person's yes: add it only after the
+   past its `--timeout` is `QUERY_TIMEOUT` (exit 7). A video or audio run
+   that goes on after `--wait` is `RUN_WAIT_TIMEOUT` (exit 7) with
+   `data.id`: run the `--attach ID` line of the hint to wait again. `--yes` is for a person's yes: add it only after the
    human agreed (for example to write a changed copy of a signed PDF:
    merge, split, compress, rotate, encrypt, edit, resize, crop, strip, or
    a page, bookmark or form change, after which no signature holds; to
