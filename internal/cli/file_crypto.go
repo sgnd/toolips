@@ -2,10 +2,13 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"filippo.io/age"
@@ -13,13 +16,15 @@ import (
 	"golang.org/x/term"
 
 	"github.com/sgnd/toolips/internal/filex"
+	"github.com/sgnd/toolips/internal/fsx"
 	"github.com/sgnd/toolips/internal/out"
 )
 
 // Limits on what the key and passphrase files may hold.
 const (
 	maxPassphrase    = 1024
-	maxKeyFileBytes  = 64 << 10
+	maxKeyFileBytes  = 1 << 20 // room for 100 post-quantum recipients (about 2 KB each) and comments
+	maxRecipientLine = 8 << 10
 	maxRecipients    = 100
 	encryptedFileExt = ".age"
 )
@@ -59,6 +64,45 @@ var readPassphraseTTY = func(confirm bool) (string, error) {
 	return p, nil
 }
 
+// beforePlace runs just before a finished result is moved to its name;
+// tests make a file appear there.
+var beforePlace = func() {}
+
+// writePrivate writes the result of write into a private staging folder
+// beside to, with mode 0600, and moves it to to only when write succeeded.
+// Without --overwrite the move is the system's no-replace rename, so a
+// file that appears at to while a long run goes on is never replaced.
+func writePrivate(cmd *cobra.Command, to string, write func(io.Writer) error) error {
+	dir, drop, err := filex.Scratch(to)
+	if err != nil {
+		return err
+	}
+	defer drop()
+	tmp := filepath.Join(dir, "result")
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	err = write(f)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	beforePlace()
+	if ow, _ := cmd.Flags().GetBool("overwrite"); ow {
+		return os.Rename(tmp, to)
+	}
+	if err := fsx.Move(tmp, to); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return out.E(out.CodeOutputExists, "to replace it, run "+rerun("--overwrite"), "%s appeared while the command ran; it was not replaced", to)
+		}
+		return err
+	}
+	return nil
+}
+
 func passphrase(cmd *cobra.Command, file string, confirm bool) (string, error) {
 	if file != "" {
 		return readSecretLine(cmd, file, "passphrase", "check the --passphrase-file path", maxPassphrase)
@@ -76,27 +120,35 @@ func readRecipients(paths []string) ([]age.Recipient, error) {
 		if err != nil {
 			return nil, out.E(out.CodeInputNotFound, "check the --recipient-file path", "%s: cannot open the recipient file", p)
 		}
-		sc := bufio.NewScanner(io.LimitReader(f, maxKeyFileBytes))
+		b, err := io.ReadAll(io.LimitReader(f, maxKeyFileBytes+1))
+		f.Close()
+		if err != nil {
+			return nil, out.E(out.CodeReadFailed, "check the --recipient-file path", "%s: %v", p, err)
+		}
+		if len(b) > maxKeyFileBytes {
+			return nil, out.E(out.CodeInputTooLarge, "split the recipients into several files", "%s is over %d KiB", p, maxKeyFileBytes>>10)
+		}
+		sc := bufio.NewScanner(bytes.NewReader(b))
+		sc.Buffer(make([]byte, 0, 4096), maxRecipientLine)
 		for n := 1; sc.Scan(); n++ {
 			line := strings.TrimSpace(sc.Text())
 			if line == "" || strings.HasPrefix(line, "#") {
 				continue
 			}
 			if !strings.HasPrefix(line, "age1pq1") {
-				f.Close()
 				return nil, out.Usage("%s line %d is not a post-quantum recipient (age1pq1...); make a key pair with `age-keygen -pq`", p, n)
 			}
 			r, err := age.ParseHybridRecipient(line)
 			if err != nil {
-				f.Close()
 				return nil, out.Usage("%s line %d: %v", p, n, err)
 			}
 			if rs = append(rs, r); len(rs) > maxRecipients {
-				f.Close()
-				return nil, out.Usage("more than %d recipients", maxRecipients)
+				return nil, out.Usage("the recipient files hold more than %d recipients; encrypt to fewer", maxRecipients)
 			}
 		}
-		f.Close()
+		if err := sc.Err(); err != nil {
+			return nil, out.Usage("%s: a line is over %d bytes, longer than any recipient", p, maxRecipientLine)
+		}
 	}
 	if len(rs) == 0 {
 		return nil, out.Usage("the recipient files hold no recipient")
@@ -109,7 +161,8 @@ func fileEncrypt() *cobra.Command {
 	var passFile string
 	cmd := &cobra.Command{
 		Long: `Encrypt a file in the age format (--to, FILE.age beside it unless given),
-written with mode 0600; the input is not changed.
+written with mode 0600; the input is not changed. Without --overwrite an
+existing file is never replaced, also one that appears while it runs.
 
 With --recipient-file, the file is encrypted to post-quantum public keys:
 each line an age1pq1... recipient (ML-KEM-768 with X25519). Make a key pair
@@ -163,7 +216,7 @@ key, which the recipients' keys or the passphrase protect.`,
 				return out.E(out.CodeReadFailed, "check that the file can be read", "%v", err)
 			}
 			defer in.Close()
-			err = filex.Write(to, 0o600, func(w io.Writer) error {
+			err = writePrivate(cmd, to, func(w io.Writer) error {
 				ew, err := age.Encrypt(w, rs...)
 				if err != nil {
 					return err
@@ -195,7 +248,7 @@ func fileDecrypt() *cobra.Command {
 		Long: `Decrypt an age file (--to, FILE without .age beside it unless given). The
 result is written through a private staging file and appears only when
 the whole file was decrypted and checked; it never replaces a file without
---overwrite, and gets mode 0600.
+--overwrite, also one that appears while it runs, and gets mode 0600.
 
 With --identity-file, the keys in that file (age-keygen output, the
 post-quantum AGE-SECRET-KEY-PQ-1... kind or the classic kind) are tried.
@@ -254,7 +307,7 @@ is written.`,
 				return out.E(out.CodeReadFailed, "check that the file can be read", "%v", err)
 			}
 			defer in.Close()
-			err = filex.Write(to, 0o600, func(w io.Writer) error {
+			err = writePrivate(cmd, to, func(w io.Writer) error {
 				r, err := age.Decrypt(in, ids...)
 				if err != nil {
 					return err

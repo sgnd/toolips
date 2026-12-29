@@ -179,3 +179,63 @@ func TestNoticesNameAge(t *testing.T) {
 		}
 	}
 }
+
+// A file that appears at the output while the command runs is never
+// replaced without --overwrite; with it, it is.
+func TestFileCryptoNeverReplacesAFileThatAppears(t *testing.T) {
+	d := t.TempDir()
+	src := writeIn(t, d, "a.txt", "plain")
+	pw := writeIn(t, d, "pw.txt", "words\n")
+	to := filepath.Join(d, "a.txt.age")
+	old := beforePlace
+	defer func() { beforePlace = old }()
+	beforePlace = func() { _ = os.WriteFile(to, []byte("theirs"), 0o600) }
+	code, env := runFailure(t, []string{"file", "encrypt", src, "--passphrase-file", pw, "-o", "json"})
+	if code != 8 || errOf(env)["code"] != "OUTPUT_EXISTS" {
+		t.Fatalf("encrypt: exit %d %v", code, env)
+	}
+	if got, _ := os.ReadFile(to); string(got) != "theirs" {
+		t.Fatalf("replaced: %q", got)
+	}
+	ents, _ := os.ReadDir(d)
+	if len(ents) != 3 {
+		t.Fatalf("left behind: %v", ents)
+	}
+	if code, env := runFailure(t, []string{"file", "encrypt", src, "--passphrase-file", pw, "--overwrite", "-o", "json"}); code != 0 {
+		t.Fatalf("--overwrite: exit %d %v", code, env)
+	}
+	beforePlace = func() {}
+	dec := filepath.Join(d, "dec.txt")
+	beforePlace = func() { _ = os.WriteFile(dec, []byte("theirs"), 0o600) }
+	if code, env := runFailure(t, []string{"file", "decrypt", to, "--passphrase-file", pw, "--to", dec, "-o", "json"}); code != 8 || errOf(env)["code"] != "OUTPUT_EXISTS" {
+		t.Fatalf("decrypt: exit %d %v", code, env)
+	}
+	if got, _ := os.ReadFile(dec); string(got) != "theirs" {
+		t.Fatalf("decrypt replaced: %q", got)
+	}
+}
+
+// Recipient files are read whole or refused: no silent cut.
+func TestRecipientFileLimits(t *testing.T) {
+	_, recipient := keyPair(t)
+	one, _ := os.ReadFile(recipient)
+	d := t.TempDir()
+	src := writeIn(t, d, "a.txt", "x")
+	run := func(name, body string) (int, map[string]any) {
+		p := writeIn(t, d, name, body)
+		return runFailure(t, []string{"file", "encrypt", src, "--recipient-file", p, "--to", filepath.Join(d, name+".age"), "-o", "json"})
+	}
+	if code, env := run("hundred.txt", strings.Repeat(string(one), 100)); code != 0 {
+		t.Fatalf("100 recipients: exit %d %v", code, env)
+	}
+	code, env := run("many.txt", strings.Repeat(string(one), 101))
+	if code != 2 || !strings.Contains(errOf(env)["message"].(string), "more than 100") {
+		t.Fatalf("101: exit %d %v", code, env)
+	}
+	if code, env := run("long.txt", strings.Repeat("x", 10_000)+"\n"); code != 2 || errOf(env)["code"] != "USAGE" {
+		t.Fatalf("long line: exit %d %v", code, env)
+	}
+	if code, env := run("big.txt", strings.Repeat("# filler line\n", 80_000)); code != 2 || errOf(env)["code"] != "INPUT_TOO_LARGE" {
+		t.Fatalf("big file: exit %d %v", code, env)
+	}
+}
