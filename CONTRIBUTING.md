@@ -194,12 +194,19 @@ not pushed. When the tap's check changes, change that script with it.
 
 The push uses a deploy key that can write to the tap only. Its private
 half is the secret `HOMEBREW_TAP_DEPLOY_KEY` of the environment
-`release`. Until that secret exists, the step writes a warning and does
-nothing else, so there is no formula, and the verify-release workflow
-skips its Homebrew check. Nobody edits the formula by hand. The workflow
-tries the clone and the push three times, each from a fresh clone; when
-all three fail, the release is out but the formula is not. The Scoop
-manifest comes first, so it is never held back by this step. Then, in a
+`release`. To check the key without a release, run the workflow
+[tap-key-check](.github/workflows/tap-key-check.yml) by hand (Actions,
+tap-key-check): one `git ls-remote` of the tap with that key; it reads
+only and fails when the secret is missing or does not open the tap.
+Until that secret exists, the step writes a warning and does nothing
+else, so there is no formula, and the verify-release workflow skips its
+Homebrew check. Once the tap has ever held `Formula/toolips.rb`, a
+missing formula fails that check instead. Nobody edits the formula by
+hand. The workflow tries the clone and the push three times, each from a
+fresh clone; when all three fail, the release is out but the formula is
+not. The Scoop manifest comes first, and this step runs also when the
+Scoop step failed, so neither holds the other back; the job still ends
+red when either failed. Then, in a
 clone of sgnd/homebrew-tap, write the formula with
 `scripts/homebrew-formula.sh vX.Y.Z checksums.txt >Formula/toolips.rb`
 from that release's `checksums.txt` and open a pull request on the tap,
