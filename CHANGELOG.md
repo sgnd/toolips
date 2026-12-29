@@ -11,6 +11,14 @@ All notable changes to Toolips are listed here.
 - New flags in the shared dictionary: `--recursive`, `--all`, `--passphrase-file`, `--recipient-file`, `--identity-file`.
 - New modules: `filippo.io/age` v1.4.0 and `filippo.io/hpke` v0.4.0 (both BSD-3-Clause).
 
+### Changed
+
+These change the exit code or result of stable commands; each corrects a wrong answer (details under Fixed):
+
+- `web site list` exits 5 (`HTTP_DENIED`) instead of 0 when a page or a named sitemap fails; the list still prints first.
+- `snippet exec --watch` ends with an error instead of ok when a step failed on a watched file.
+- `document pdf show` on a PDF that needs a password answers ok (exit 0, with `locked`) instead of `PDF_PASSWORD_WRONG` (exit 4).
+
 ### Fixed
 
 - A checking command no longer prints "no problems found" after a failure or skipped work. The clean verdict is now printed only when the check ran to its end; above an error there is none.
