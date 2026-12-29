@@ -9,7 +9,7 @@ hosted service, in separate private repositories.
 Toolips is built to do the jobs people upload files to websites for, on your
 own computer, so the file never leaves it: convert, compress, merge, split,
 trim and read PDFs, Office files, images, video, audio, archives, data and
-text. Today it works on PDFs, images, video, audio and Office files, makes QR codes, checks file hashes,
+text. Today it works on PDFs, images, video, audio, Office files and archives, makes QR codes, checks file hashes,
 converts JSON, YAML and CSV, encodes text, makes secrets and UUIDs, and looks
 up a host, a domain or a token; "Works today" lists every command.
 You and your AI agent use the same command. Every command that writes has a
@@ -61,6 +61,7 @@ The rows marked experimental may still change in the next minor release
 | Video and audio | `video convert`, `compress`, `trim`, `extract`, `show` and `audio convert`, `compress`, `trim` (ffmpeg), experimental. Local files only |
 | Office | `document word convert`, `sheet convert`, `slide convert` (to PDF or another format of their kind) and `document pdf convert` (PDF to DOCX or ODT), through LibreOffice, experimental. Macros never run |
 | Long runs | `status`, experimental. A `video`, `audio` or Office command that runs longer than `--wait` goes on in the background; `--attach ID` waits for it again, stops or removes it, and `status` lists the runs. On Windows these commands run in the foreground |
+| Archives | `archive list`, `check`, `extract`, `create`, `convert` for zip, tar and tar.gz, experimental. An entry whose name or link leaves its folder is refused, and `extract` writes nothing then |
 | Agents | `agent skill install` writes the Toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint. A command that takes several files answers one result per file, and one failure does not stop the others |
 | Built in | `list`, `version`, `schema`, `completion` |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux), Scoop (Windows) or the release page |
@@ -70,7 +71,7 @@ The rows marked experimental may still change in the next minor release
 | Step | Commands |
 |---|---|
 | Read documents | `document pdf read`, `document word read`, `document sheet read`: the text and tables of a PDF, a Word file or a spreadsheet |
-| Archives | `archive create`, `extract`, `list` for zip, tar, gz and zstd |
+| Archives | zstd (`.zst`, `.tar.zst`) for the `archive` commands |
 | Text | `text compare`, `show`, `convert` |
 | Data | `data csv show` |
 | Images | `image show`: what an image file holds, as `document pdf show` does for a PDF |

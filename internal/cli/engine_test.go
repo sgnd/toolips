@@ -167,7 +167,9 @@ func TestMediaCommandsNeedFFmpeg(t *testing.T) {
 }
 
 // fakeFFmpeg puts on PATH an ffmpeg that writes its arguments to the output
-// file, or fails with a message when the input name holds "bad".
+// file, or fails with a message when the input is bad.mov. The match is
+// on the whole name: the hex name of a staging folder in the output path
+// may hold "bad".
 func fakeFFmpeg(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -176,7 +178,7 @@ func fakeFFmpeg(t *testing.T) {
 	dir := t.TempDir()
 	script := `#!/bin/sh
 for a; do last="$a"; done
-case "$*" in *bad*) echo "first line" >&2; echo "Invalid data found when processing input" >&2; exit 1;; esac
+case "$*" in *bad.mov*) echo "first line" >&2; echo "Invalid data found when processing input" >&2; exit 1;; esac
 echo "$@" > "${last#file:}"
 `
 	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte(script), 0o700); err != nil {
@@ -301,5 +303,35 @@ func TestMediaConvertArgumentList(t *testing.T) {
 		if len(got) != len(want)+1 || strings.Join(got[:len(want)], " ") != strings.Join(want, " ") || !strings.HasPrefix(got[len(want)], "file:") {
 			t.Errorf("%s: ffmpeg got\n%q\nwant\n%q then file:<staged output>", c.kind, got, want)
 		}
+	}
+}
+
+// A connection that keeps breaking is a network error with a hint about
+// the connection, not about the folder.
+func TestEngineInstallBrokenConnectionIsANetworkError(t *testing.T) {
+	root, _ := fakeEngine(t)
+	old := enginex.RetryDelay
+	enginex.RetryDelay = 0
+	t.Cleanup(func() { enginex.RetryDelay = old })
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100000")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(make([]byte, 1000))
+		w.(http.Flusher).Flush()
+		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+			_ = conn.Close()
+		}
+	}))
+	t.Cleanup(srv.Close)
+	enginex.Transport = srv.Client().Transport
+	enginex.Catalogue[0].Builds[0].URL = srv.URL + "/tool.zip"
+	enginex.Catalogue[0].Builds[0].Size = 100000
+	code, env := runFailure(t, []string{"engine", "install", "tool", "--yes", "-o", "json"})
+	hint, _ := env["error"].(map[string]any)["hint"].(string)
+	if code != 4 || errCode(env) != "HOST_UNREACHABLE" || !strings.Contains(hint, "network connection") || strings.Contains(hint, "folder") {
+		t.Fatalf("exit %d, %v", code, env)
+	}
+	if ents, _ := os.ReadDir(root); len(ents) != 0 {
+		t.Fatalf("a failed install left %d entries", len(ents))
 	}
 }
