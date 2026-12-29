@@ -45,31 +45,32 @@ func reserved(name string, exit int) Code {
 func Catalogue() []Code { return append([]Code(nil), catalogue...) }
 
 var (
-	CodeUsage           = def("USAGE", ExitInvalid)
-	CodePDFInvalid      = def("PDF_INVALID", ExitInvalid)
-	CodePDFTooLarge     = def("PDF_TOO_LARGE", ExitInvalid)
-	CodeImageInvalid    = def("IMAGE_INVALID", ExitInvalid)
-	CodeFormatNotSupp   = def("FORMAT_UNSUPPORTED", ExitInvalid)
-	CodeQRTooLong       = def("QR_TOO_LONG", ExitInvalid)
-	CodeJWTInvalid      = def("JWT_INVALID", ExitInvalid)
-	CodeSumFileInvalid  = def("SUM_FILE_INVALID", ExitInvalid)
-	CodeEncodingBad     = def("ENCODING_INVALID", ExitInvalid)         // text that is not valid in the encoding `text decode` was given
-	CodeInputTooLarge   = def("INPUT_TOO_LARGE", ExitInvalid)          // a text or data input, key or password over its limit
-	CodeJSONInvalid     = def("JSON_INVALID", ExitInvalid)             // input that is not one valid JSON value
-	CodeYAMLInvalid     = def("YAML_INVALID", ExitInvalid)             // input that is not valid YAML
-	CodeCSVInvalid      = def("CSV_INVALID", ExitInvalid)              // input that is not valid CSV, or a header that names a column twice
-	CodeXMLInvalid      = def("XML_INVALID", ExitInvalid)              // input that is not one well-formed XML document
-	CodeTOMLInvalid     = def("TOML_INVALID", ExitInvalid)             // input that is not valid TOML
-	CodeDataComplex     = def("DATA_TOO_COMPLEX", ExitInvalid)         // data nested too deep, or YAML aliases that expand too far
-	CodeDataUnsupp      = def("DATA_UNSUPPORTED", ExitInvalid)         // data the target format cannot hold, or input a reader does not take
-	CodeSubtitleInvalid = def("SUBTITLE_INVALID", ExitInvalid)         // input that is not a valid SubRip or WebVTT file
-	CodeCertInvalid     = def("CERTIFICATE_INVALID", ExitInvalid)      // input that holds no certificate or key that can be read
-	CodeCertCheckFailed = def("CERTIFICATE_CHECK_FAILED", ExitInvalid) // a check of `security certificate check` that failed: dates, chain or host
-	CodeCertKeyMismatch = def("CERTIFICATE_KEY_MISMATCH", ExitInvalid) // a private key that does not belong to its certificate
-	CodePasswordHashBad = def("PASSWORD_HASH_INVALID", ExitInvalid)    // a hash that is not a bcrypt or Argon2id hash that can be read
-	CodePDFSignatureBad = def("PDF_SIGNATURE_INVALID", ExitInvalid)    // a digital signature of a PDF that does not match its bytes or certificate
-	CodeArchiveInvalid  = def("ARCHIVE_INVALID", ExitInvalid)          // a zip, tar or tar.gz that is damaged, cut short, or no archive
-	CodeArchiveUnsafe   = def("ARCHIVE_UNSAFE", ExitInvalid)           // an archive entry whose name or link leaves the archive's folder
+	CodeUsage            = def("USAGE", ExitInvalid)
+	CodePDFInvalid       = def("PDF_INVALID", ExitInvalid)
+	CodePDFTooLarge      = def("PDF_TOO_LARGE", ExitInvalid)
+	CodeImageInvalid     = def("IMAGE_INVALID", ExitInvalid)
+	CodeFormatNotSupp    = def("FORMAT_UNSUPPORTED", ExitInvalid)
+	CodeQRTooLong        = def("QR_TOO_LONG", ExitInvalid)
+	CodeJWTInvalid       = def("JWT_INVALID", ExitInvalid)
+	CodeSumFileInvalid   = def("SUM_FILE_INVALID", ExitInvalid)
+	CodeEncodingBad      = def("ENCODING_INVALID", ExitInvalid)         // text that is not valid in the encoding `text decode` was given
+	CodeInputTooLarge    = def("INPUT_TOO_LARGE", ExitInvalid)          // a text or data input, key or password over its limit
+	CodeJSONInvalid      = def("JSON_INVALID", ExitInvalid)             // input that is not one valid JSON value
+	CodeYAMLInvalid      = def("YAML_INVALID", ExitInvalid)             // input that is not valid YAML
+	CodeCSVInvalid       = def("CSV_INVALID", ExitInvalid)              // input that is not valid CSV, or a header that names a column twice
+	CodeXMLInvalid       = def("XML_INVALID", ExitInvalid)              // input that is not one well-formed XML document
+	CodeTOMLInvalid      = def("TOML_INVALID", ExitInvalid)             // input that is not valid TOML
+	CodeDataComplex      = def("DATA_TOO_COMPLEX", ExitInvalid)         // data nested too deep, or YAML aliases that expand too far
+	CodeDataUnsupp       = def("DATA_UNSUPPORTED", ExitInvalid)         // data the target format cannot hold, or input a reader does not take
+	CodeSubtitleInvalid  = def("SUBTITLE_INVALID", ExitInvalid)         // input that is not a valid SubRip or WebVTT file
+	CodeCertInvalid      = def("CERTIFICATE_INVALID", ExitInvalid)      // input that holds no certificate or key that can be read
+	CodeCertCheckFailed  = def("CERTIFICATE_CHECK_FAILED", ExitInvalid) // a check of `security certificate check` that failed: dates, chain or host
+	CodeCertKeyMismatch  = def("CERTIFICATE_KEY_MISMATCH", ExitInvalid) // a private key that does not belong to its certificate
+	CodePasswordHashBad  = def("PASSWORD_HASH_INVALID", ExitInvalid)    // a hash that is not a bcrypt or Argon2id hash that can be read
+	CodePDFSignatureBad  = def("PDF_SIGNATURE_INVALID", ExitInvalid)    // a digital signature of a PDF that does not match its bytes or certificate
+	CodeArchiveInvalid   = def("ARCHIVE_INVALID", ExitInvalid)          // a zip, tar or tar.gz that is damaged, cut short, or no archive
+	CodeArchiveUnsafe    = def("ARCHIVE_UNSAFE", ExitInvalid)           // an archive entry whose name or link leaves the archive's folder
+	CodeEncryptedInvalid = def("ENCRYPTED_FILE_INVALID", ExitInvalid)   // an age file that is damaged, changed or not an age file
 
 	CodeInputNotFound  = def("INPUT_NOT_FOUND", ExitNotFound)
 	CodeDomainNotFound = def("DOMAIN_NOT_FOUND", ExitNotFound)

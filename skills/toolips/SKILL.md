@@ -194,6 +194,8 @@ command line.
 - `toolips engine uninstall`: Remove an engine that Toolips installed
 - `toolips file check`: Compare files with a list of checksums
 - `toolips file compare`: Compare two files byte by byte
+- `toolips file decrypt`: Decrypt an age file with a key or passphrase
+- `toolips file encrypt`: Encrypt a file to post-quantum keys or a passphrase (age)
 - `toolips file hash`: Print the checksum of files
 - `toolips file list`: List a folder, or find files with the same content
 - `toolips file move`: Move or rename a file or folder, never onto an existing one
@@ -315,7 +317,7 @@ next. A mistyped command name may come with `error.suggestion`.
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED` (the run was stopped), `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID`, `PDF_SIGNATURE_INVALID`, `ARCHIVE_INVALID`, `ARCHIVE_UNSAFE` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID`, `PDF_SIGNATURE_INVALID`, `ARCHIVE_INVALID`, `ARCHIVE_UNSAFE`, `ENCRYPTED_FILE_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND`, `ENGINE_MISSING` (a target only an engine writes, such as a PDF from Markdown) |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED`, `SMTP_FAILED` |
