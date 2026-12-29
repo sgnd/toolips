@@ -238,3 +238,62 @@ func TestInstallCopiesTheAppOutOfADiskImage(t *testing.T) {
 		t.Errorf("bad member: %v", err)
 	}
 }
+
+// fakeHdiutil replaces hdiutil with a script that logs its arguments and
+// "mounts" by making the app folder in the mount point.
+func fakeHdiutil(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake hdiutil is a shell script")
+	}
+	dir := t.TempDir()
+	log := filepath.Join(dir, "log")
+	script := "#!/bin/sh\necho \"$1 $*\" >> " + log + "\n"
+	p := filepath.Join(dir, "hdiutil")
+	if err := os.WriteFile(p, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := hdiutil
+	t.Cleanup(func() { hdiutil = old })
+	hdiutil = p
+	return log
+}
+
+func TestDiskImageIsDetachedOnEveryEnd(t *testing.T) {
+	log := fakeHdiutil(t)
+	stage := t.TempDir()
+	archive := filepath.Join(stage, "archive")
+	_ = os.WriteFile(archive, []byte("x"), 0o600)
+	// The app is not in the image: an error after attach still detaches.
+	if err := unpackDMG(context.Background(), archive, "Missing.app", filepath.Join(stage, "out")); !errors.Is(err, ErrArchive) {
+		t.Fatalf("missing app: %v", err)
+	}
+	b, _ := os.ReadFile(log)
+	if !strings.Contains(string(b), "attach ") || !strings.Contains(string(b), "detach detach -quiet "+filepath.Join(stage, "mount")) {
+		t.Errorf("hdiutil calls:\n%s", b)
+	}
+	if len(mounts.m) != 0 {
+		t.Errorf("mounts left noted: %v", mounts.m)
+	}
+	// A signal: Unmount detaches what an install still holds.
+	_ = os.Remove(log)
+	mounts.add("/stage/mount")
+	Unmount()
+	b, _ = os.ReadFile(log)
+	if string(b) != "detach detach -quiet /stage/mount\n" || len(mounts.m) != 0 {
+		t.Errorf("Unmount: %q, left %v", b, mounts.m)
+	}
+	Unmount() // nothing left: no call
+	if b2, _ := os.ReadFile(log); string(b2) != string(b) {
+		t.Errorf("second Unmount called hdiutil: %q", b2)
+	}
+}
+
+func TestSkippedEntriesCountAgainstTheBudget(t *testing.T) {
+	small := int64(4096)
+	big := strings.Repeat("x", 8192)
+	err := unpackTar(bytes.NewReader(tarOf(t, []entry{{name: "usr/share/big", body: big}, {name: "opt/lo/a", body: "a"}})), "opt/lo/", t.TempDir(), &small)
+	if !errors.Is(err, ErrArchive) {
+		t.Errorf("a large skipped entry: %v, want ErrArchive", err)
+	}
+}

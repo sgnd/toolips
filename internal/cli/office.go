@@ -56,7 +56,9 @@ var officeOut = map[string]string{
 }
 
 // officeProfile is the registry of the private profile: macros off, no
-// link updates, linked content from untrusted places blocked.
+// link updates, linked content from untrusted places blocked. In the
+// LibreOffice schema Writer's Content/Update/Link 2 and Calc's 1 both mean
+// "never".
 const officeProfile = `<?xml version="1.0" encoding="UTF-8"?>
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>

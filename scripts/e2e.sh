@@ -530,6 +530,63 @@ run 2 false USAGE document sheet convert photo.png --to photo.pdf
 run 2 false USAGE document slide convert photo.png --to photo.pdf
 run 2 false USAGE document pdf convert photo.png --to photo.docx
 
+# Linked content stays out of the output: documents that point at a local
+# file (a Word INCLUDETEXT field, an OpenDocument linked section, spreadsheet
+# formulas that read a file) are converted, and the file's text must not
+# appear in the result. Runs only with soffice, zip and unzip on PATH.
+if command -v soffice >/dev/null 2>&1 && command -v zip >/dev/null 2>&1 && command -v unzip >/dev/null 2>&1; then
+	mkdir "$work/linked"
+	marker=e2e-private-marker-7f3a
+	echo "$marker" >"$work/linked/private.txt"
+	printf 'a\n%s\n' "$marker" >"$work/linked/private.csv"
+	priv="file://$work/linked/private.txt"
+	(
+		cd "$work/linked" || exit 1
+		mkdir -p w/_rels w/word o/META-INF s/META-INF
+		cat >w/'[Content_Types].xml' <<'XML'
+<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>
+XML
+		cat >w/_rels/.rels <<'XML'
+<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>
+XML
+		cat >w/word/document.xml <<XML
+<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> INCLUDETEXT "$work/linked/private.txt" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>cached</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:body></w:document>
+XML
+		printf 'application/vnd.oasis.opendocument.text' >o/mimetype
+		printf 'application/vnd.oasis.opendocument.spreadsheet' >s/mimetype
+		for d in o s; do
+			cat >$d/META-INF/manifest.xml <<XML
+<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="$(cat $d/mimetype)"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>
+XML
+		done
+		cat >o/content.xml <<XML
+<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.2"><office:body><office:text><text:section text:name="s1"><text:section-source xlink:href="$priv" xlink:type="simple"/><text:p>cached</text:p></text:section></office:text></office:body></office:document-content>
+XML
+		cat >s/content.xml <<XML
+<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.2"><office:body><office:spreadsheet><table:table table:name="S"><table:table-row><table:table-cell table:formula="of:=WEBSERVICE(&quot;$priv&quot;)"/><table:table-cell table:formula="of:=['file://$work/linked/private.csv'#\$private.A2]"/></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>
+XML
+		(cd w && zip -qX ../linked.docx '[Content_Types].xml' _rels/.rels word/document.xml)
+		(cd o && zip -qX0 ../linked.odt mimetype && zip -qX ../linked.odt META-INF/manifest.xml content.xml)
+		(cd s && zip -qX0 ../linked.ods mimetype && zip -qX ../linked.ods META-INF/manifest.xml content.xml)
+	) || { echo "e2e: FAIL: could not make the linked documents" >&2; exit 1; }
+	for pair in linked.docx:linked-word.odt linked.odt:linked-odt.docx linked.ods:linked-sheet.xlsx; do
+		src=${pair%%:*} dst=${pair#*:}
+		case $src in *.ods) kind=sheet ;; *) kind=word ;; esac
+		run 0 true - document $kind convert "$work/linked/$src" --to "$work/linked/$dst"
+		if unzip -p "$work/linked/$dst" | grep -q "$marker"; then
+			echo "e2e: FAIL: linked content stays out of the output: $dst holds the linked file's text" >&2
+			exit 1
+		fi
+		# The document itself was read: its cached text is there.
+		if [ $kind = word ] && ! unzip -p "$work/linked/$dst" | grep -q cached; then
+			echo "e2e: FAIL: $dst lacks the document's own text" >&2
+			exit 1
+		fi
+	done
+else
+	echo "e2e: skip: linked content stays out of the output (no soffice, zip or unzip)"
+fi
+
 # Long runs: none yet; an ID that is not one names no run; --stop goes
 # with --attach. Windows has no long runs and refuses both.
 if [ "$(go env GOOS)" = windows ]; then

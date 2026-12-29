@@ -96,8 +96,11 @@ var Catalogue = []Engine{{
 }}
 
 // tdfBase is the archive folder of LibreOffice 26.8.4 at The Document
-// Foundation, which serves each file itself (no mirror redirect). The
-// SHA-256 sums are the ones TDF publishes beside each file.
+// Foundation, which serves each file itself (no mirror redirect). The Linux
+// SHA-256 sums are the .sha256 files TDF publishes for the same release;
+// TDF publishes only .asc signatures for the macOS disk images, so their
+// sums were taken from one checked download of each (2026-12-29). The
+// sizes are the archive host's.
 const (
 	tdfBase   = "https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.4.1/"
 	tdfMacRun = "LibreOffice.app/Contents/MacOS/soffice"

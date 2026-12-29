@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Engines that are a whole folder of files (LibreOffice) come as a macOS
@@ -45,15 +46,13 @@ func unpackDMG(ctx context.Context, archive, member, dir string) error {
 	if err := os.Mkdir(mnt, 0o700); err != nil {
 		return err
 	}
+	// Noted before attach, so a signal during attach detaches it too.
+	mounts.add(mnt)
+	defer mounts.detach(mnt)
 	attach := exec.CommandContext(ctx, hdiutil, "attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mnt, archive)
 	if b, err := attach.CombinedOutput(); err != nil {
 		return fmt.Errorf("%w: mounting the disk image: %v: %s", ErrArchive, err, firstLine(b))
 	}
-	defer func() {
-		if exec.Command(hdiutil, "detach", "-quiet", mnt).Run() != nil {
-			_ = exec.Command(hdiutil, "detach", "-quiet", "-force", mnt).Run()
-		}
-	}()
 	src := filepath.Join(mnt, member)
 	if st, err := os.Lstat(src); err != nil || !st.IsDir() {
 		return fmt.Errorf("%w: %s is not in it as a folder", ErrArchive, member)
@@ -62,6 +61,44 @@ func unpackDMG(ctx context.Context, archive, member, dir string) error {
 		return fmt.Errorf("copying %s: %v: %s", member, err, firstLine(b))
 	}
 	return nil
+}
+
+// mountSet is the disk images this process mounted and has not detached.
+type mountSet struct {
+	mu sync.Mutex
+	m  map[string]bool
+}
+
+var mounts = mountSet{m: map[string]bool{}}
+
+func (s *mountSet) add(mnt string) { s.mu.Lock(); s.m[mnt] = true; s.mu.Unlock() }
+
+// detach unmounts mnt (forced when a plain detach fails) and forgets it.
+// A folder that holds no mount fails both, which is fine.
+func (s *mountSet) detach(mnt string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.m[mnt] {
+		return
+	}
+	delete(s.m, mnt)
+	if exec.Command(hdiutil, "detach", "-quiet", mnt).Run() != nil {
+		_ = exec.Command(hdiutil, "detach", "-quiet", "-force", mnt).Run()
+	}
+}
+
+// Unmount detaches every disk image an install of this process mounted,
+// for a run stopped by a signal, before its staging folder is removed.
+func Unmount() {
+	mounts.mu.Lock()
+	var all []string
+	for m := range mounts.m {
+		all = append(all, m)
+	}
+	mounts.mu.Unlock()
+	for _, m := range all {
+		mounts.detach(m)
+	}
 }
 
 func firstLine(b []byte) string {
@@ -141,6 +178,24 @@ func unpackDeb(r io.Reader, xz, prefix, dir string, budget *int64) error {
 	}
 }
 
+// capReader fails once more than *left bytes were read through it.
+type capReader struct {
+	r    io.Reader
+	left *int64
+}
+
+func (c *capReader) Read(p []byte) (int, error) {
+	if *c.left <= 0 {
+		return 0, fmt.Errorf("%w: it unpacks to more than %d bytes", ErrArchive, int64(maxTree))
+	}
+	if int64(len(p)) > *c.left {
+		p = p[:*c.left]
+	}
+	n, err := c.r.Read(p)
+	*c.left -= int64(n)
+	return n, err
+}
+
 // unxz runs xz -dc on in, without a shell, and hands its output to read.
 func unxz(in io.Reader, xz string, read func(io.Reader) error) error {
 	c := exec.Command(xz, "-dc")
@@ -170,7 +225,10 @@ func unxz(in io.Reader, xz string, read func(io.Reader) error) error {
 // the archive marks them runnable, else 0600; the archive's owners are
 // ignored.
 func unpackTar(r io.Reader, prefix, dir string, budget *int64) error {
-	tr := tar.NewReader(r)
+	// Every byte of the stream counts against budget, kept or skipped, so a
+	// skipped entry cannot make xz run without end. The other members of a
+	// package are skipped without being unpacked.
+	tr := tar.NewReader(&capReader{r: r, left: budget})
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -238,7 +296,6 @@ func writeMember(r io.Reader, h *tar.Header, dst string, budget *int64) error {
 	if h.Size > *budget {
 		return fmt.Errorf("%w: it unpacks to more than %d bytes", ErrArchive, int64(maxTree))
 	}
-	*budget -= h.Size
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
