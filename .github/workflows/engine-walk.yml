@@ -1,0 +1,106 @@
+# Walks the engine install once on a clean GitHub runner, by hand only:
+# Actions, engine-walk, with the commit to walk. It installs ffmpeg into a
+# throwaway home under RUNNER_TEMP, proves that commands run that installed
+# copy and not the ffmpeg the Ubuntu image ships, converts a short clip with
+# it, and asks to remove it again. Nothing is uploaded.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "The commit to walk"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# one walk at a time; a second run waits
+concurrency:
+  group: engine-walk
+
+jobs:
+  walk:
+    name: Engine install walk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: go build -trimpath -o "$RUNNER_TEMP/toolips" ./cmd/toolips
+
+      - name: Throwaway home
+        run: |
+          home="$RUNNER_TEMP/walk-home"
+          rm -rf "$home"
+          mkdir -p "$home/config" "$home/data" "$home/cache"
+          {
+            echo "HOME=$home"
+            echo "XDG_CONFIG_HOME=$home/config"
+            echo "XDG_DATA_HOME=$home/data"
+            echo "XDG_CACHE_HOME=$home/cache"
+            echo "WALK=$RUNNER_TEMP/walk"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/walk"
+
+      # The image ships ffmpeg on PATH. Find prefers the installed copy, and
+      # the steps below check that `from` is "installed" and that the path is
+      # inside the throwaway home, so the system copy cannot pass for it.
+      - name: Before the install, no installed copy
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/toolips" engine list -o json | tee "$WALK/list-before.json"
+          if jq -e '[.. | objects | select(.name? == "ffmpeg") | .installed] | any(. != "")' "$WALK/list-before.json" >/dev/null; then
+            echo "ffmpeg is already installed in the throwaway home"; exit 1
+          fi
+
+      - name: engine install ffmpeg (the one approved run)
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/toolips" engine install ffmpeg --yes -o json </dev/null | tee "$WALK/install.json"
+
+      - name: engine list
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/toolips" engine list -o json | tee "$WALK/list.json"
+          jq -e --arg home "$HOME" '[.. | objects | select(.name? == "ffmpeg") | .installed] | any(startswith($home))' "$WALK/list.json" >/dev/null
+
+      - name: engine test ffmpeg uses the installed copy
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/toolips" engine test ffmpeg -o json | tee "$WALK/test.json"
+          from=$(jq -r '[.. | objects | select(has("from")) | .from][0]' "$WALK/test.json")
+          path=$(jq -r '[.. | objects | select(has("from")) | .path][0]' "$WALK/test.json")
+          system=$(command -v ffmpeg || true)
+          echo "from=$from"
+          [ "$from" = installed ] || { echo "engine test did not use the installed copy"; exit 1; }
+          case "$path" in "$HOME"/*) ;; *) echo "installed path is outside the throwaway home"; exit 1 ;; esac
+          [ "$path" != "$system" ] || { echo "installed path is the system ffmpeg"; exit 1; }
+          echo "FFMPEG=$path" >> "$GITHUB_ENV"
+
+      - name: video convert and show with the installed copy
+        run: |
+          set -o pipefail
+          cd "$WALK"
+          "$FFMPEG" -hide_banner -loglevel error -f lavfi -i testsrc=duration=1:size=320x240:rate=25 -pix_fmt yuv420p in.mp4
+          "$RUNNER_TEMP/toolips" video convert in.mp4 --to out.webm -o json | tee convert.json
+          "$RUNNER_TEMP/toolips" video show out.webm -o json | tee show.json
+          test -s out.webm
+
+      # Without --yes and with no terminal: the answer is recorded, and a
+      # request for confirmation does not fail the walk.
+      - name: engine uninstall ffmpeg without --yes
+        run: |
+          code=0
+          "$RUNNER_TEMP/toolips" engine uninstall ffmpeg -o json </dev/null || code=$?
+          echo "engine uninstall exit code: $code"
+
+      - name: Remove the throwaway home
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/walk-home" "$RUNNER_TEMP/walk"
