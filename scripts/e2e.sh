@@ -523,6 +523,16 @@ run 3 false INPUT_NOT_FOUND video show missing.mov
 run 2 false USAGE audio compress photo.png --bitrate 8 --to small.mp3
 run 2 false USAGE audio trim photo.png --start 1:75 --to part.mp3
 
+# Long runs: none yet; an ID that is not one names no run; --stop goes
+# with --attach. Windows has no long runs and refuses both.
+if [ "$(go env GOOS)" = windows ]; then
+	run 2 false USAGE status
+else
+	run 0 true - status
+	run 3 false INPUT_NOT_FOUND video show --attach ../../etc
+fi
+run 2 false USAGE audio convert photo.png --to part.mp3 --stop
+
 # Every command of the schema ran.
 "$check" missing "$work/schema.json" "$seen" || { echo "e2e: FAIL: the commands above were not run" >&2; exit 1; }
 echo "e2e: $count checks passed; every command of toolips schema ran"

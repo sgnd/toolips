@@ -26,6 +26,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv(runAsToolips) == "1" {
 		os.Exit(Execute())
 	}
+	// One command's test runs its engine in the test; the session tests
+	// turn long runs on.
+	longRuns = false
 	os.Exit(m.Run())
 }
 

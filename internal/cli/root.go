@@ -4,6 +4,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -16,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/sgnd/toolips/internal/enginex"
 	"github.com/sgnd/toolips/internal/filex"
 	"github.com/sgnd/toolips/internal/out"
 )
@@ -42,7 +44,21 @@ func (e exitCode) Error() string { return "exit " + strconv.Itoa(int(e)) }
 func Execute() int {
 	stop := stopOnSignal()
 	defer stop()
-	return executeArgs(os.Args[1:])
+	var err error
+	if runChild, err = enginex.OpenChild(); err != nil {
+		fmt.Fprintf(os.Stderr, "toolips: cannot open the run: %v\n", err)
+		return out.ExitFailed
+	}
+	code := executeArgs(os.Args[1:])
+	finishRun(code)
+	return code
+}
+
+// finishRun records the exit code of the long run this process is, if any.
+func finishRun(code int) {
+	if runChild != nil {
+		runChild.Finish(code)
+	}
 }
 
 // running is the id of the command that runs, for the answer to a signal.
@@ -80,6 +96,7 @@ func stopOnSignal() func() {
 			return cancelledError(s, filex.Cancel())
 		})
 		if stopped {
+			finishRun(code)
 			os.Exit(code)
 		}
 	}()

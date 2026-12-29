@@ -90,7 +90,7 @@ var (
 	CodeConfirmRequired = def("CONFIRM_REQUIRED", ExitRequired)
 	CodeSafetySetting   = reserved("SAFETY_SETTING", ExitRequired) // `update` to an older version
 
-	CodeRunWaitTimeout = reserved("RUN_WAIT_TIMEOUT", ExitTimeout) // long runs, v0.12.0
+	CodeRunWaitTimeout = def("RUN_WAIT_TIMEOUT", ExitTimeout) // a long run still going after --wait
 
 	CodeOutputExists = def("OUTPUT_EXISTS", ExitExists)
 

@@ -297,6 +297,9 @@ sample rate and channels of a sound stream. It writes nothing.
 			// ffmpeg with an input and no output reports the input, then
 			// exits 1 because there is nothing to write.
 			stderr, err := runFFmpeg(eng.Path, ffmpegArgs("info", src, nil, ""))
+			if handedOff(err) {
+				return err
+			}
 			m, ok := parseMediaInfo(stderr)
 			var fe *ffmpegError
 			if !ok && errors.As(err, &fe) {
