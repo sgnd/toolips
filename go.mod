@@ -3,6 +3,7 @@ module github.com/sgnd/toolips
 go 1.27.5
 
 require (
+	filippo.io/age v1.4.0
 	github.com/antchfx/xmlquery v1.5.2
 	github.com/antchfx/xpath v1.3.9
 	github.com/boombuler/barcode v1.1.1
@@ -24,6 +25,7 @@ require (
 )
 
 require (
+	filippo.io/hpke v0.4.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/golang/groupcache v0.0.0-20210331224755-41bb18bfe9da // indirect
 	github.com/hhrutter/tiff v1.0.7 // indirect

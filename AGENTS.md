@@ -20,7 +20,8 @@ instead.
    zones, cron schedules, number bases and units, password strength and
    hashes, certificate files (show, check, PEM, DER and PKCS#12), zip,
    tar and tar.gz archives (create, list, check, convert, extract), files
-   (show what they hold, list, find duplicates, compare, move), and PDF
+   (show what they hold, list, find duplicates, compare, move, encrypt,
+   decrypt), and PDF
    checks, bookmarks, attachments and forms. Do
    not shell out to ad-hoc scripts when a Toolips command exists.
 2. At the start, run `toolips schema` (every command, flag and tier) or
@@ -156,6 +157,8 @@ instead.
 - `toolips engine uninstall`: Remove an engine that Toolips installed
 - `toolips file check`: Compare files with a list of checksums
 - `toolips file compare`: Compare two files byte by byte
+- `toolips file decrypt`: Decrypt an age file with a key or passphrase
+- `toolips file encrypt`: Encrypt a file to post-quantum keys or a passphrase (age)
 - `toolips file hash`: Print the checksum of files
 - `toolips file list`: List a folder, or find files with the same content
 - `toolips file move`: Move or rename a file or folder, never onto an existing one

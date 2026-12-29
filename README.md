@@ -247,6 +247,8 @@ use [AGENTS.md](AGENTS.md).
 | `file show` | What files hold judged by their first bytes, never their name (pdf, png, zip, office, elf, text...), with MIME type, size, mode and time; a symlink is shown, not followed (experimental) |
 | `file list` | The entries of a folder (`--recursive` for all below, `--all` for dot names); `--duplicates` groups files with the same content by size and SHA-256. Symlinks are never followed (experimental) |
 | `file compare` | Compare two files byte by byte: same or not, and the offset of the first byte that differs (experimental) |
+| `file encrypt` | Encrypt a file in the age format, mode 0600: to post-quantum public keys (`--recipient-file`, `age1pq1...`, ML-KEM-768 with X25519; classic keys are refused) or with a passphrase (scrypt) from `--passphrase-file` or asked at a terminal, never an argument (experimental) |
+| `file decrypt` | Decrypt an age file with `--identity-file` or a passphrase; the result appears only when the whole file was decrypted and checked, never replaces a file without `--overwrite`, and gets mode 0600. A wrong key is `PASSWORD_WRONG`, a changed file `ENCRYPTED_FILE_INVALID` (experimental) |
 | `file move` | Move or rename a file or folder; the new path must not exist and is never replaced (the system call refuses it), a move to another disk is refused (experimental) |
 | `file hash` | SHA-256 (or SHA-512, SHA-1, MD5) of files, or their HMAC with `--key-file` |
 | `file check` | Compare files with a `checksums.txt` (`--sum-file`), such as that of a Toolips release; name the files you downloaded to check only those (`toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt`) |
@@ -288,7 +290,7 @@ code has one exit code:
 |---|---|---|
 | 0 | ok | none |
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED`, `COMMAND_FAILED` |
-| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID`, `PDF_SIGNATURE_INVALID`, `ARCHIVE_INVALID`, `ARCHIVE_UNSAFE` |
+| 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID`, `PDF_SIGNATURE_INVALID`, `ARCHIVE_INVALID`, `ARCHIVE_UNSAFE`, `ENCRYPTED_FILE_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND`, `ENGINE_MISSING` (a target only an engine writes, such as a PDF from Markdown) |
 | 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED`, `SMTP_FAILED` |
@@ -369,7 +371,7 @@ get`, `set` and `show`. Experimental in v1.4.0: `engine install`, `list`,
 `extract` and `show`, and `audio convert`, `compress` and `trim`, and
 `document word convert`, `sheet convert`, `slide convert` and `pdf
 convert`, and `archive create`, `convert`, `list`, `check` and `extract`.
-Experimental in the next release: `file show`, `list`, `compare` and `move`.
+Experimental in the next release: `file show`, `list`, `compare`, `move`, `encrypt` and `decrypt`.
 
 ## Size and memory
 
