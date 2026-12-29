@@ -25,6 +25,8 @@ func archiveErr(err error, file string) *out.Error {
 		return out.E(out.CodeInputTooLarge, "unpack it with a tool you trust, or not at all", "%s: %v", file, err)
 	case errors.Is(err, archx.ErrUnsafe):
 		return out.E(out.CodeArchiveUnsafe, "see the entries with `toolips archive check "+file+"` and do not unpack it elsewhere", "%s: %v", file, err)
+	case errors.Is(err, archx.ErrNeedsEngine):
+		return out.E(out.CodeEngineMissing, "Toolips has no 7-Zip engine yet; unpack it with 7-Zip", "%s: %v", file, err)
 	case errors.Is(err, archx.ErrInvalid):
 		return out.E(out.CodeArchiveInvalid, "check that the file is a whole zip, tar or tar.gz archive", "%s: %v", file, err)
 	}

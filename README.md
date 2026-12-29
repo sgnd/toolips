@@ -239,6 +239,8 @@ use [AGENTS.md](AGENTS.md).
 | `data csv split` | Split into files of `--rows` N data rows in `--to-dir`, each with the header (`users-001.csv`); refuses to replace a file without `--overwrite`, before anything is written; an input that changes during the split is `READ_FAILED`, and nothing is written (experimental) |
 | `data csv compare` | Columns and rows added or removed and cells changed between two CSV files; rows by position or by `--key COLUMN` (experimental) |
 | `data csv create` | Sample CSV rows from a JSON Schema of one row, as `data json create` makes values; `--count` (10 unless given), `--seed` (experimental) |
+| `archive create` | Pack files and folders into a zip, tar or tar.gz (`--to` picks the format by its extension), in name order. Symlinks are not followed or packed; entries get mode 644 or 755 and no owner (experimental) |
+| `archive convert` | Write an archive again as zip, tar or tar.gz (`--to`): an archive with an entry that leaves its folder is `ARCHIVE_UNSAFE` and nothing is written; links are left out. A 7z or rar archive is `ENGINE_MISSING` (experimental) |
 | `archive list` | List the entries of an archive with their type, size and time; nothing is unpacked (experimental) |
 | `archive check` | Read an archive whole without writing: a damaged one is `ARCHIVE_INVALID`, an entry whose name or link leaves its folder is `ARCHIVE_UNSAFE`. Up to 100,000 entries and 4 GiB unpacked, counted while reading (experimental) |
 | `archive extract` | Unpack an archive into `--to-dir` (the archive's name without its extension unless given), never outside it: every entry is checked first, and an archive with one entry whose name or link leaves the folder is `ARCHIVE_UNSAFE` with nothing written. Links and devices are not written; a folder that holds files needs `--overwrite` (experimental) |
@@ -361,7 +363,7 @@ get`, `set` and `show`. Experimental in the next release: `engine install`,
 `list`, `test` and `uninstall`, `status`, `video convert`, `compress`, `trim`,
 `extract` and `show`, and `audio convert`, `compress` and `trim`, and
 `document word convert`, `sheet convert`, `slide convert` and `pdf
-convert`, and `archive list`, `check` and `extract`.
+convert`, and `archive create`, `convert`, `list`, `check` and `extract`.
 
 ## Size and memory
 

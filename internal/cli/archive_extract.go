@@ -60,7 +60,7 @@ and a folder of the archive that the target already has stops the run.
 				return err
 			})
 			if err != nil {
-				if errors.Is(err, archx.ErrInvalid) || errors.Is(err, archx.ErrUnsafe) || errors.Is(err, archx.ErrTooLarge) {
+				if errors.Is(err, archx.ErrInvalid) || errors.Is(err, archx.ErrUnsafe) || errors.Is(err, archx.ErrTooLarge) || errors.Is(err, archx.ErrNeedsEngine) {
 					return archiveErr(err, args[0])
 				}
 				if e, ok := classify(err, args[0]); ok {

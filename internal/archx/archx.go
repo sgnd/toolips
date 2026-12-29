@@ -40,6 +40,9 @@ var (
 	ErrInvalid = errors.New("not a readable archive")
 	// ErrUnsafe is an entry whose name or link leaves the archive's folder.
 	ErrUnsafe = errors.New("an entry leaves the archive's folder")
+	// ErrNeedsEngine is a 7z or rar archive, which only the 7-Zip engine
+	// reads.
+	ErrNeedsEngine = errors.New("7z and rar archives need the 7-Zip engine")
 	// ErrTooLarge is an archive past MaxEntries or MaxBytes.
 	ErrTooLarge = errors.New("the archive is past the caps")
 )
@@ -135,6 +138,8 @@ func Walk(file string, fn func(Entry, io.Reader) error) error {
 		return walkTar(&capped{r: gz, left: MaxBytes + 1<<20}, c, fn)
 	case len(head) > 262 && string(head[257:262]) == "ustar":
 		return walkTar(f, c, fn)
+	case bytes.HasPrefix(head, []byte("7z\xbc\xaf\x27\x1c")), bytes.HasPrefix(head, []byte("Rar!\x1a\x07")):
+		return ErrNeedsEngine
 	}
 	return ErrInvalid
 }

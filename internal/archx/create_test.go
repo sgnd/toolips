@@ -1,6 +1,7 @@
 package archx
 
 import (
+	"archive/tar"
 	"bytes"
 	"errors"
 	"io"
@@ -71,5 +72,55 @@ func TestCreateRefusesNamesThatClash(t *testing.T) {
 	}
 	if _, _, err := Create(io.Discard, Tar, []string{"."}); !errors.Is(err, ErrNoName) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// Convert writes the same files in each format, and the result reads back.
+func TestConvertRoundTrip(t *testing.T) {
+	src := tarOf(t, true, tar.Header{Name: "d/", Typeflag: tar.TypeDir}, tar.Header{Name: "d/run", Typeflag: tar.TypeReg, Mode: 0o755}, tar.Header{Name: "l", Typeflag: tar.TypeSymlink, Linkname: "d/run"})
+	for _, f := range []string{Zip, Tar, TarGz} {
+		var buf bytes.Buffer
+		n, skipped, err := Convert(src, &buf, f)
+		if err != nil || n != 2 || !slices.Equal(skipped, []string{"l"}) {
+			t.Fatalf("%s: %d %v %v", f, n, skipped, err)
+		}
+		out := filepath.Join(t.TempDir(), "a")
+		if err := os.WriteFile(out, buf.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		if err := readAllNamed(out, &got); err != nil || !slices.Equal(got, []string{"d/", "d/run"}) {
+			t.Fatalf("%s: %v %v", f, got, err)
+		}
+	}
+}
+
+func readAllNamed(file string, names *[]string) error {
+	return Walk(file, func(e Entry, r io.Reader) error {
+		n := e.Name
+		if e.Type == "folder" && n[len(n)-1] != '/' {
+			n += "/"
+		}
+		*names = append(*names, n)
+		_, err := io.Copy(io.Discard, r)
+		return err
+	})
+}
+
+// An unsafe archive is not converted, and nothing is written.
+func TestConvertRefusesUnsafe(t *testing.T) {
+	var buf bytes.Buffer
+	if _, _, err := Convert(zipOf(t, "ok", "../evil"), &buf, Tar); !errors.Is(err, ErrUnsafe) || buf.Len() != 0 {
+		t.Fatalf("err %v, %d bytes", err, buf.Len())
+	}
+}
+
+func TestSevenZipNeedsTheEngine(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.7z")
+	if err := os.WriteFile(p, []byte("7z\xbc\xaf\x27\x1c\x00\x04"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Walk(p, func(Entry, io.Reader) error { return nil }); !errors.Is(err, ErrNeedsEngine) {
+		t.Fatalf("err %v", err)
 	}
 }
