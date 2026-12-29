@@ -19,6 +19,8 @@ These change the exit code or result of stable commands; each corrects a wrong a
 - `snippet exec --watch` ends with an error instead of ok when a step failed on a watched file.
 - `document pdf show` on a PDF that needs a password answers ok (exit 0, with `locked`) instead of `PDF_PASSWORD_WRONG` (exit 4).
 
+- The help of `agent skill install`, the README, AGENTS.md and the skill say exactly which callers the person tier stops: a caller counts as a person only when standard input is a terminal, no agent variable Toolips knows is set, and no agent program it knows runs above it. More agent environment variables are recognised: `AI_AGENT`, `CLAUDE_CODE`, `CODEX_CI`, `CODEX_THREAD_ID`, `OPENCODE_CLIENT`, `AUGMENT_AGENT`, `ANTIGRAVITY_AGENT`, `COPILOT_CLI` and `COPILOT_AGENT_SESSION_ID`.
+
 ### Fixed
 
 - A checking command no longer prints "no problems found" after a failure or skipped work. The clean verdict is now printed only when the check ran to its end; above an error there is none.

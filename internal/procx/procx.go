@@ -12,8 +12,21 @@ import (
 )
 
 // AgentEnv are variables that the hosts of AI agents set in the programs
-// they start. One of them set, and not empty, means an agent.
-var AgentEnv = []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "GEMINI_CLI", "CURSOR_AGENT", "CI"}
+// they start. One of them set, and not empty, means an agent. A variable
+// that people also have in their own shell (a token, a model name, an
+// editor's terminal) is left out, so that it does not stop a person.
+var AgentEnv = []string{
+	"AI_AGENT", // a name any agent may set for the tools it runs
+	"CLAUDECODE", "CLAUDE_CODE", "CLAUDE_CODE_ENTRYPOINT",
+	"CODEX_SANDBOX", "CODEX_CI", "CODEX_THREAD_ID",
+	"GEMINI_CLI",
+	"CURSOR_AGENT",
+	"OPENCODE_CLIENT",
+	"AUGMENT_AGENT",
+	"ANTIGRAVITY_AGENT",
+	"COPILOT_CLI", "COPILOT_AGENT_SESSION_ID",
+	"CI",
+}
 
 // EnvAgent is the first variable of AgentEnv that get finds set, or "".
 func EnvAgent(get func(string) string) string {

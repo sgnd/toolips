@@ -319,6 +319,22 @@ func TestAgentDetection(t *testing.T) {
 		t.Error("CLAUDECODE=1 at a terminal is an agent")
 	}
 	t.Setenv("CLAUDECODE", "")
+	// Each recognised variable alone, at a terminal with no agent above.
+	for _, k := range []string{"AI_AGENT", "CLAUDE_CODE", "CODEX_CI", "CODEX_THREAD_ID", "OPENCODE_CLIENT", "AUGMENT_AGENT", "ANTIGRAVITY_AGENT", "COPILOT_CLI", "COPILOT_AGENT_SESSION_ID"} {
+		noMarkers(t, true, "")
+		t.Setenv(k, "x")
+		if !callerIsAgent() {
+			t.Errorf("%s set at a terminal is an agent", k)
+		}
+	}
+	// Variables people keep in their own shell do not stop a person.
+	for _, k := range []string{"CURSOR_TRACE_ID", "REPL_ID", "COPILOT_MODEL", "COPILOT_GITHUB_TOKEN"} {
+		noMarkers(t, true, "")
+		t.Setenv(k, "x")
+		if callerIsAgent() {
+			t.Errorf("%s alone at a terminal counts as an agent", k)
+		}
+	}
 	noMarkers(t, false, "")
 	// With no marker, a caller with no terminal on standard input is
 	// treated as an agent too (a CI run). This test has none.
@@ -921,6 +937,34 @@ func TestFileHashHelpNamesEscapedNames(t *testing.T) {
 	for _, want := range []string{`a\x01b`, "-o json"} {
 		if !strings.Contains(leaf.Long, want) {
 			t.Errorf("file hash help lacks %q:\n%s", want, leaf.Long)
+		}
+	}
+}
+
+// The help and the docs say exactly what the person tier checks, and that a
+// program with its own terminal and environment is not told apart.
+func TestPersonTierWording(t *testing.T) {
+	if !strings.Contains(skillInstall().Long, personCheck) {
+		t.Error("agent skill install --help does not hold personCheck")
+	}
+	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	check := "counts its caller as a person only when standard input is a terminal, no agent variable it knows is set, and no agent program it knows runs above it"
+	if !strings.Contains(flat(personCheck), check) {
+		t.Fatal("personCheck lost the three checks")
+	}
+	for _, f := range []string{"../../README.md", "../../AGENTS.md", "../../skills/toolips/SKILL.md"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(flat(string(b)), check) {
+			t.Errorf("%s does not say what the person tier checks", f)
+		}
+	}
+	for _, f := range []string{"../../README.md", "../../SECURITY.md"} {
+		b, _ := os.ReadFile(f)
+		if !strings.Contains(flat(string(b)), "controls its own environment is not told apart from a person") {
+			t.Errorf("%s does not name what the person tier cannot tell apart", f)
 		}
 	}
 }
