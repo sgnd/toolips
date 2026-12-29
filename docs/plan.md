@@ -72,7 +72,7 @@ The rows marked experimental may still change in the next minor release
 | Images | `image show`: what an image file holds, as `document pdf show` does for a PDF |
 | Network | CAA records in `network dns show` |
 | Agents | `agent skill uninstall`, a local MCP server (`agent mcp start`, `stop`), `doctor` and `update` |
-| Engines | `engine install`, `uninstall`, `list`, `test`. Some jobs need an outside program (ffmpeg, LibreOffice). Toolips uses the one on your machine, or installs it when a person says yes, after showing its name, source, size, license and checksum. Long jobs run in the background, and `status` lists them |
+| Engines | `engine install`, `uninstall`, `list`, `test`. Some jobs need an outside program (ffmpeg, LibreOffice). Toolips uses the one it installed and checked, else the one on your machine; it installs one only when a person says yes, after showing its name, source, size, license and checksum. Long jobs run in the background, and `status` lists them |
 | Video | `video convert`, `compress`, `trim`, `extract`, `show` (ffmpeg) |
 | Audio | `audio convert`, `compress`, `trim` (ffmpeg) |
 | Office | `document word convert`, `sheet convert`, `slide convert`, and PDF to Word (LibreOffice) |

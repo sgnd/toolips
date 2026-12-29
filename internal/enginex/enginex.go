@@ -9,6 +9,7 @@ package enginex
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -116,36 +117,77 @@ var Root = func() (string, error) {
 	return filepath.Join(dir, "engines"), nil
 }
 
+// ErrUnsafeDir is an engines folder that is a symlink, is owned by another
+// user, or that others may write to. Nothing in it is run or replaced.
+var ErrUnsafeDir = errors.New("the engines folder is not safe to use")
+
+// checkDir refuses a folder that is not a real folder owned by this user,
+// or that the group or others may write to. A folder that is not there
+// passes.
+func checkDir(dir string) error {
+	st, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%w: %s is not a folder", ErrUnsafeDir, dir)
+	}
+	if !ownedByMe(st) || (runtime.GOOS != "windows" && st.Mode().Perm()&0o022 != 0) {
+		return fmt.Errorf("%w: %s must be yours and writable by you only (chmod 700)", ErrUnsafeDir, dir)
+	}
+	return nil
+}
+
+// checkRoot checks Root() and the folder of e in it.
+func checkRoot(root string, e Engine) error {
+	if err := checkDir(root); err != nil {
+		return err
+	}
+	return checkDir(filepath.Join(root, e.Name))
+}
+
 // Installed is the path of the program of e that Toolips installed, or ""
-// when there is none.
-func Installed(e Engine) string {
+// when there is none. An unsafe engines folder is ErrUnsafeDir.
+func Installed(e Engine) (string, error) {
 	root, err := Root()
 	if err != nil {
-		return ""
+		return "", nil
+	}
+	if err := checkRoot(root, e); err != nil {
+		return "", err
 	}
 	p := filepath.Join(root, e.Name, e.FileName())
 	if st, err := os.Lstat(p); err == nil && st.Mode().IsRegular() {
-		return p
+		return p, nil
 	}
-	return ""
+	return "", nil
 }
 
 // lookPath finds a program on PATH. Tests replace it.
 var lookPath = exec.LookPath
 
-// Find is the program of e to run, and where it came from: "path" for one
-// on PATH (the machine's own comes first), "installed" for the one Toolips
-// installed. It is "" when neither is there.
-func Find(e Engine) (path, from string) {
+// Where a found engine came from.
+const (
+	FromInstalled = "installed" // the copy Toolips installed and checked
+	FromPath      = "path"      // the machine's own, on PATH
+)
+
+// Find is the program of e to run, and where it came from: the copy
+// Toolips installed and checked comes first, then one on PATH. path is ""
+// when neither is there.
+func Find(e Engine) (path, from string, err error) {
+	if p, err := Installed(e); err != nil || p != "" {
+		return p, FromInstalled, err
+	}
 	if p, err := lookPath(e.Program); err == nil {
 		if abs, err := filepath.Abs(p); err == nil {
-			return abs, "path"
+			return abs, FromPath, nil
 		}
 	}
-	if p := Installed(e); p != "" {
-		return p, "installed"
-	}
-	return "", ""
+	return "", "", nil
 }
 
 // Remove deletes the installed copy of e. It says whether there was one.

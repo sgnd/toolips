@@ -95,6 +95,9 @@ func Install(ctx context.Context, e Engine, b Build) (string, error) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return "", err
 	}
+	if err := checkRoot(root, e); err != nil {
+		return "", err
+	}
 	stage, drop, err := filex.Scratch(final)
 	if err != nil {
 		return "", err

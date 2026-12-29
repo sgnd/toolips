@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -132,7 +133,7 @@ func TestEngineListAndUninstall(t *testing.T) {
 	if code, env = runFailure(t, []string{"engine", "uninstall", "tool", "-o", "json"}); code != 0 || env["data"].(map[string]any)["removed"] != true {
 		t.Fatalf("uninstall: exit %d, %v", code, env)
 	}
-	if enginex.Installed(enginex.Catalogue[0]) != "" {
+	if p, _ := enginex.Installed(enginex.Catalogue[0]); p != "" {
 		t.Fatal("the engine is still there")
 	}
 }
@@ -185,6 +186,7 @@ echo "$@" > "${last#file:}"
 }
 
 func TestMediaConvertRunsFFmpegOnLocalFiles(t *testing.T) {
+	noFFmpeg(t)
 	fakeFFmpeg(t)
 	in := writeText(t, "talk.mov", "x")
 	to := filepath.Join(t.TempDir(), "talk.mp3")
@@ -194,7 +196,11 @@ func TestMediaConvertRunsFFmpegOnLocalFiles(t *testing.T) {
 	}
 	b, _ := os.ReadFile(to)
 	args := string(b)
-	for _, want := range []string{"-protocol_whitelist file", "-i file:", "-vn", "-nostdin"} {
+	data, _ := env["data"].(map[string]any)
+	if eng, _ := data["engine"].(map[string]any); eng["from"] != "path" || !strings.HasSuffix(eng["path"].(string), "ffmpeg") {
+		t.Errorf("the answer does not name the ffmpeg that ran: %v", data)
+	}
+	for _, want := range []string{"-protocol_whitelist file", "-format_whitelist " + mediaFormats, "-i file:", "-vn", "-nostdin"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("ffmpeg got %q, want %q in it", args, want)
 		}
@@ -213,5 +219,55 @@ func TestMediaConvertRunsFFmpegOnLocalFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Error("a failed run left its output")
+	}
+}
+
+// A file that is a playlist under a video name is read by a real ffmpeg
+// only as itself, so the file it lists never reaches the output.
+func TestMediaConvertReadsOnlySingleMediaFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the check uses a unix path in the list")
+	}
+	path := os.Getenv("PATH")
+	noFFmpeg(t)
+	t.Setenv("PATH", path)
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg on this machine")
+	}
+	dir := t.TempDir()
+	private := filepath.Join(dir, "notes.txt")
+	_ = os.WriteFile(private, []byte("private words"), 0o600)
+	lists := map[string]string{
+		"playlist.mp4": "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nfile:" + private + "\n#EXT-X-ENDLIST\n",
+		"list.mkv":     "ffconcat version 1.0\nfile '" + private + "'\n",
+	}
+	for name, body := range lists {
+		in := filepath.Join(dir, name)
+		_ = os.WriteFile(in, []byte(body), 0o600)
+		to := filepath.Join(dir, name+".wav")
+		code, env := runFailure(t, []string{"audio", "convert", in, "--to", to, "-o", "json"})
+		if code != 1 || errCode(env) != "COMMAND_FAILED" {
+			t.Errorf("%s: exit %d, %v", name, code, env)
+		}
+		if _, err := os.Stat(to); err == nil {
+			t.Errorf("%s: an output was written", name)
+		}
+	}
+}
+
+func TestEngineCommandsRefuseAnOpenEnginesFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("modes are checked on unix")
+	}
+	root, _ := fakeEngine(t)
+	if code, _ := runFailure(t, []string{"engine", "install", "tool", "--yes", "-o", "json"}); code != 0 {
+		t.Fatal("install failed")
+	}
+	_ = os.Chmod(root, 0o777)
+	t.Cleanup(func() { _ = os.Chmod(root, 0o700) })
+	for _, args := range [][]string{{"engine", "list"}, {"engine", "install", "tool", "--yes"}, {"engine", "uninstall", "tool"}} {
+		if code, env := runFailure(t, append(args, "-o", "json")); code != 1 || errCode(env) != "WRITE_FAILED" {
+			t.Errorf("%v: exit %d, %v", args, code, env)
+		}
 	}
 }

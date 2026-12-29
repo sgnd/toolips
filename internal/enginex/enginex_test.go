@@ -77,14 +77,14 @@ func TestInstallWritesTheVerifiedProgram(t *testing.T) {
 	if len(ents) != 1 {
 		t.Fatalf("root holds %d entries, want only the engine folder", len(ents))
 	}
-	if Installed(e) != got {
-		t.Fatalf("Installed = %q", Installed(e))
+	if p, _ := Installed(e); p != got {
+		t.Fatalf("Installed = %q", p)
 	}
 	// A second install replaces the first.
 	if _, err := Install(context.Background(), e, b); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := Remove(e); !ok || err != nil || Installed(e) != "" {
+	if ok, err := Remove(e); !ok || err != nil || installedPath(e) != "" {
 		t.Fatalf("Remove = %v, %v", ok, err)
 	}
 }
@@ -182,25 +182,26 @@ func TestInstallRefusesTooManyRedirectsAndBadAnswers(t *testing.T) {
 	noTrace(t, root)
 }
 
-func TestFindPrefersTheMachinesOwn(t *testing.T) {
+func TestFindPrefersTheInstalledCopy(t *testing.T) {
 	root := t.TempDir()
 	oldR, oldL := Root, lookPath
 	t.Cleanup(func() { Root, lookPath = oldR, oldL })
 	Root = func() (string, error) { return root, nil }
 	e := Engine{Name: "tool", Program: "tool"}
 	lookPath = func(string) (string, error) { return "", errors.New("none") }
-	if p, from := Find(e); p != "" || from != "" {
+	if p, from, _ := Find(e); p != "" || from != "" {
 		t.Fatalf("Find on an empty machine = %q, %q", p, from)
 	}
 	p := filepath.Join(root, "tool", e.FileName())
 	_ = os.MkdirAll(filepath.Dir(p), 0o700)
 	_ = os.WriteFile(p, []byte("x"), 0o700)
-	if got, from := Find(e); got != p || from != "installed" {
-		t.Fatalf("Find = %q, %q", got, from)
-	}
 	lookPath = func(string) (string, error) { return "/usr/bin/tool", nil }
-	if _, from := Find(e); from != "path" {
-		t.Fatalf("Find from %q, want path", from)
+	if got, from, _ := Find(e); got != p || from != FromInstalled {
+		t.Fatalf("Find = %q, %q; want the installed copy first", got, from)
+	}
+	_ = os.Remove(p)
+	if got, from, _ := Find(e); got != "/usr/bin/tool" || from != FromPath {
+		t.Fatalf("Find = %q, %q; want PATH as fallback", got, from)
 	}
 }
 
@@ -211,5 +212,44 @@ func TestCatalogueIsPinned(t *testing.T) {
 				t.Errorf("%s %s/%s is not pinned: %+v", e.Name, b.OS, b.Arch, b)
 			}
 		}
+	}
+}
+
+func installedPath(e Engine) string { p, _ := Installed(e); return p }
+
+func TestEnginesFolderMustBeOwnAndPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("modes and symlinks are checked on unix")
+	}
+	body := zipOf(t, map[string]string{"bin/tool": "ok"})
+	e, b, root := serve(t, fixed(body), body)
+	if _, err := Install(context.Background(), e, b); err != nil {
+		t.Fatal(err)
+	}
+	// Writable by others: neither used nor replaced.
+	if err := os.Chmod(filepath.Join(root, "tool"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Installed(e); !errors.Is(err, ErrUnsafeDir) {
+		t.Errorf("open folder: Installed err = %v", err)
+	}
+	if _, _, err := Find(e); !errors.Is(err, ErrUnsafeDir) {
+		t.Errorf("open folder: Find err = %v", err)
+	}
+	if _, err := Install(context.Background(), e, b); !errors.Is(err, ErrUnsafeDir) {
+		t.Errorf("open folder: Install err = %v", err)
+	}
+	_ = os.Chmod(filepath.Join(root, "tool"), 0o700)
+	// A symlink in place of the engines folder.
+	link := filepath.Join(t.TempDir(), "engines")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	Root = func() (string, error) { return link, nil }
+	if _, err := Installed(e); !errors.Is(err, ErrUnsafeDir) {
+		t.Errorf("symlink: Installed err = %v", err)
+	}
+	if _, err := Install(context.Background(), e, b); !errors.Is(err, ErrUnsafeDir) {
+		t.Errorf("symlink: Install err = %v", err)
 	}
 }

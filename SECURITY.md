@@ -54,7 +54,11 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
   before the archive is unpacked or the program made executable, and an
   archive with a path that leaves its folder is refused whole. ffmpeg runs
   with no shell and reads and writes local files only (`file:` paths and
-  `-protocol_whitelist file`). A PDF password is read from a file or
+  `-protocol_whitelist file`), and reads only single media files
+  (`-format_whitelist`), never a playlist or list of other files. The
+  installed, checked copy runs before one on PATH, and the answer names
+  which ran. The engines folder must be a real folder, yours, and not
+  writable by others, or nothing in it is run or replaced (`WRITE_FAILED`). A PDF password is read from a file or
   stdin (`--password-file`), and a token for `security jwt show` from a file
   or stdin, and an HMAC key from `--key-file`, never from the command line.
 - Releases are signed. The release workflow signs `checksums.txt` with the

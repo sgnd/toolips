@@ -103,8 +103,16 @@ build is COMMAND_FAILED (exit 1): put the engine on PATH yourself.`,
 	}
 }
 
+// engineDirError is the error of an engines folder that is not safe.
+func engineDirError(err error) error {
+	return out.E(out.CodeWriteFailed, "make the folder yours and writable by you only (chmod 700), or remove it", "%v", err)
+}
+
 // installError is the error code of a failed install.
 func installError(e enginex.Engine, err error) error {
+	if errors.Is(err, enginex.ErrUnsafeDir) {
+		return engineDirError(err)
+	}
 	var he *enginex.HTTPError
 	var ue *url.Error
 	switch {
@@ -129,7 +137,8 @@ type engineListItem struct {
 	Size      int64  `json:"size"`
 	Available bool   `json:"available"` // Toolips has a build for this system
 	Installed string `json:"installed"` // the copy Toolips installed, or ""
-	Path      string `json:"path"`      // the copy on PATH, or ""
+	Uses      string `json:"uses"`      // the copy a command runs, or ""
+	From      string `json:"from"`      // "installed", "path" or ""
 }
 
 type engineListOut struct {
@@ -140,11 +149,11 @@ func (l engineListOut) Text() string {
 	var b strings.Builder
 	for _, e := range l.Engines {
 		state := "not installed"
-		switch {
-		case e.Path != "":
-			state = "on PATH: " + out.SafeText(e.Path)
-		case e.Installed != "":
-			state = "installed: " + out.SafeText(e.Installed)
+		switch e.From {
+		case enginex.FromInstalled:
+			state = "installed: " + out.SafeText(e.Uses)
+		case enginex.FromPath:
+			state = "on PATH: " + out.SafeText(e.Uses)
 		}
 		size := "no build for this system"
 		if e.Available {
@@ -158,16 +167,20 @@ func (l engineListOut) Text() string {
 func engineList() *cobra.Command {
 	return &cobra.Command{
 		Long: `List the engines Toolips can install: version, licence, download size,
-and where one is found. A command uses the engine on PATH first, then the
-copy Toolips installed.`,
+and which copy a command runs: the one Toolips installed and checked
+first, else the one on PATH.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res := engineListOut{Engines: []engineListItem{}}
 			for _, e := range enginex.Catalogue {
 				b, ok := e.BuildFor()
-				it := engineListItem{Name: e.Name, Version: e.Version, Licence: e.Licence, Size: b.Size, Available: ok, Installed: enginex.Installed(e)}
-				if p, from := enginex.Find(e); from == "path" {
-					it.Path = p
+				it := engineListItem{Name: e.Name, Version: e.Version, Licence: e.Licence, Size: b.Size, Available: ok}
+				var err error
+				if it.Uses, it.From, err = enginex.Find(e); err != nil {
+					return engineDirError(err)
+				}
+				if it.From == enginex.FromInstalled {
+					it.Installed = it.Uses
 				}
 				res.Engines = append(res.Engines, it)
 			}
@@ -203,7 +216,10 @@ the machine's own and is never touched.`,
 			if err != nil {
 				return err
 			}
-			res := engineRemoveOut{Name: e.Name, Path: enginex.Installed(e), dry: g.dryRun}
+			res := engineRemoveOut{Name: e.Name, dry: g.dryRun}
+			if res.Path, err = enginex.Installed(e); err != nil {
+				return engineDirError(err)
+			}
 			if res.Path == "" || g.dryRun {
 				return done(cmd, res)
 			}

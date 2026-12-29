@@ -20,9 +20,12 @@ import (
 // local files only: both paths carry the file: protocol and the input may
 // open no other protocol, so a name or a playlist never reaches the network.
 
-const ffmpegHelp = `This command runs ffmpeg: the one on PATH, else the one Toolips installed
-with ` + "`toolips engine install ffmpeg`" + `. Without either it is ENGINE_MISSING
-(exit 3) and nothing is downloaded. A file ffmpeg cannot read or write is
+const ffmpegHelp = `This command runs ffmpeg: the one Toolips installed and checked with
+` + "`toolips engine install ffmpeg`" + `, else the one on PATH; the answer names
+which ran. Without either it is ENGINE_MISSING (exit 3) and nothing is
+downloaded. ffmpeg reads only single media files (MP4, MOV, MKV, WebM, AVI,
+GIF, MP3, AAC, WAV, FLAC, Ogg, ASF, MPEG-TS), never a list of other files
+such as a playlist. A file ffmpeg cannot read or write is
 COMMAND_FAILED (exit 1), with ffmpeg's last line. The output appears whole
 or not at all.`
 
@@ -31,15 +34,40 @@ var (
 	audioFormats = []string{".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus"}
 )
 
+// mediaFormats are the only container formats ffmpeg may read for these
+// commands. Formats that list other files (playlists, concat lists, image
+// sequences) are left out, so an input can only be read as itself.
+const mediaFormats = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,gif,mp3,aac,wav,flac,ogg,asf,mpegts"
+
+// engineUsed names the copy of an engine that ran.
+type engineUsed struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+	From string `json:"from"` // "installed" or "path"
+}
+
+type mediaOut struct {
+	filesOut
+	Engine engineUsed `json:"engine"`
+}
+
+func (m mediaOut) Text() string {
+	return m.filesOut.Text() + "ffmpeg: " + out.SafeText(m.Engine.Path) + " (" + m.Engine.From + ")\n"
+}
+
 // findFFmpeg is the ffmpeg to run, or ENGINE_MISSING.
-func findFFmpeg() (string, error) {
+func findFFmpeg() (engineUsed, error) {
 	e, err := enginex.Lookup("ffmpeg")
 	if err == nil {
-		if p, _ := enginex.Find(e); p != "" {
-			return p, nil
+		p, from, err := enginex.Find(e)
+		if err != nil {
+			return engineUsed{}, engineDirError(err)
+		}
+		if p != "" {
+			return engineUsed{Name: e.Name, Path: p, From: from}, nil
 		}
 	}
-	return "", out.E(out.CodeEngineMissing, engineInstallHint("ffmpeg"), "this command needs ffmpeg, and none is installed")
+	return engineUsed{}, out.E(out.CodeEngineMissing, engineInstallHint("ffmpeg"), "this command needs ffmpeg, and none is installed")
 }
 
 // ffmpegConvert writes in to the --to file through ffmpeg with extra
@@ -57,21 +85,22 @@ func ffmpegConvert(cmd *cobra.Command, in string, formats []string, extra ...str
 	if err := refuseOverwrite(cmd, to); err != nil {
 		return err
 	}
-	bin, err := findFFmpeg()
+	eng, err := findFFmpeg()
 	if err != nil {
 		return err
 	}
+	res := mediaOut{filesOut: newFilesOut([]string{to}, ""), Engine: eng}
 	if g.dryRun {
-		return done(cmd, newFilesOut([]string{to}, ""))
+		return done(cmd, res)
 	}
 	src, err := filepath.Abs(in)
 	if err != nil {
 		return out.E(out.CodeReadFailed, "check the file path", "%s: %v", in, err)
 	}
 	err = filex.Stage(to, func(tmp string) error {
-		args := []string{"-hide_banner", "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file", "-i", "file:" + src}
+		args := []string{"-hide_banner", "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file", "-format_whitelist", mediaFormats, "-i", "file:" + src}
 		args = append(append(args, extra...), "-y", "file:"+tmp)
-		return runFFmpeg(bin, args)
+		return runFFmpeg(eng.Path, args)
 	})
 	var fe *ffmpegError
 	switch {
@@ -80,7 +109,7 @@ func ffmpegConvert(cmd *cobra.Command, in string, formats []string, extra ...str
 	case err != nil:
 		return writeFailed(to, err)
 	}
-	return done(cmd, newFilesOut([]string{to}, ""))
+	return done(cmd, res)
 }
 
 type ffmpegError struct{ last string }
