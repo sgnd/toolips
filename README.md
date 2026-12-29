@@ -39,6 +39,7 @@ Cursor, Gemini CLI, your own bot) can both use:
   (`engine install`, in its subfolder `engines`), and the logs and answers
   of long runs (subfolder `runs`, removed when read or after 7 days), in the
   folder `toolips` inside your config folder (`~/.config/toolips` on Linux,
+  or `$XDG_CONFIG_HOME/toolips` when that is set,
   `~/Library/Application Support/toolips` on macOS,
   `%AppData%\toolips` on Windows). The files are mode 0600 in a folder of
   mode 0700; on Windows they take the access rules of that folder, in your
@@ -429,13 +430,15 @@ script, and fails when one is over.
    snippets (subfolder `snippets`), settings (file `config.json`), the
    engines you installed (subfolder `engines`) and the logs and answers of
    long runs (subfolder `runs`). To keep your snippets and settings, run
-   `toolips engine uninstall ffmpeg` and `libreoffice` instead.
+   `toolips engine uninstall ffmpeg` and `libreoffice` and remove only the
+   subfolder `runs` instead.
 
    ```sh
    rm -rf ~/.config/toolips "$HOME/Library/Application Support/toolips"
    ```
 
-   On Windows the folder is `%AppData%\toolips`.
+   On Linux with `$XDG_CONFIG_HOME` set, the folder is
+   `$XDG_CONFIG_HOME/toolips`. On Windows it is `%AppData%\toolips`.
 4. Besides the files you ask for, Toolips writes nothing outside that
    folder except a staging folder
    named `.toolips-stage-*`, which a stopped run can leave beside the file

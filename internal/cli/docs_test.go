@@ -351,6 +351,11 @@ func keptNames(t *testing.T) []string {
 	return names
 }
 
+// noCacheOrLog matches a claim that Toolips keeps no cache or log, in any
+// order: "no cache or log", "no log or cache", "no cache, log or secret",
+// "keeps no log", "no logs".
+var noCacheOrLog = regexp.MustCompile(`\bno (?:[a-z]+(?:,| or| and) )*(?:caches?|logs?)\b`)
+
 // The README's "What Toolips keeps on disk" and its Uninstall steps name
 // everything Toolips writes in its folder, and no longer say it keeps no
 // cache or log (untrue since v1.4.0, which added the runs folder).
@@ -365,8 +370,9 @@ func TestReadmeNamesWhatToolipsKeeps(t *testing.T) {
 	if j := strings.Index(uninstall[1:], "\n## "); j >= 0 {
 		uninstall = uninstall[:j+1]
 	}
+	security := bulletWith(t, repoFile(t, "SECURITY.md"), "Toolips stores nothing on disk")
 	for _, name := range keptNames(t) {
-		for where, text := range map[string]string{"the bullet \"What Toolips keeps on disk\"": bullet, "the Uninstall section": uninstall} {
+		for where, text := range map[string]string{"the bullet \"What Toolips keeps on disk\"": bullet, "the Uninstall section": uninstall, "SECURITY.md's storage item": security} {
 			if !strings.Contains(text, "`"+name+"`") {
 				t.Errorf("%s does not name `%s`, which Toolips writes", where, name)
 			}
@@ -374,10 +380,8 @@ func TestReadmeNamesWhatToolipsKeeps(t *testing.T) {
 	}
 	for _, f := range sweptDocs {
 		body := strings.ToLower(strings.Join(strings.Fields(repoFile(t, f...)), " "))
-		for _, bad := range []string{"keeps no cache", "no cache or log"} {
-			if strings.Contains(body, bad) {
-				t.Errorf("%s says %q, but Toolips keeps the logs of long runs", filepath.Join(f...), bad)
-			}
+		if m := noCacheOrLog.FindString(body); m != "" {
+			t.Errorf("%s says %q, but Toolips keeps the logs of long runs", filepath.Join(f...), m)
 		}
 	}
 }

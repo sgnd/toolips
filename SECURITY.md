@@ -50,9 +50,11 @@ A problem in pdfcpu, Go's TLS stack or crt.sh belongs to that project.
   the other two checks still apply.
 - Toolips stores nothing on disk besides the files you ask it to write
   (and, while it writes them, a staging folder beside them), and the
-  snippets, settings and engines you save (`snippet create`, `config set`,
-  `engine install`), in the folder `toolips` of your config folder, mode 0600 in a 0700 folder: no
-  cache, log or secret. A snippet step runs only Toolips itself, with no
+  snippets (subfolder `snippets`), settings (file `config.json`) and
+  engines (subfolder `engines`) you save (`snippet create`, `config set`,
+  `engine install`), and the logs and answers of long runs (subfolder
+  `runs`, removed when read or after 7 days), in the folder `toolips` of
+  your config folder, mode 0600 in a 0700 folder. It stores no secret. A snippet step runs only Toolips itself, with no
   shell. An engine downloads only on `engine install`, after a person's yes
   (an agent needs `--yes`), over https with redirects only to the hosts
   pinned for it; its size and SHA-256 are pinned in the source and checked
