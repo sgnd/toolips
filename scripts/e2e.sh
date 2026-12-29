@@ -524,7 +524,12 @@ run 2 false USAGE audio compress photo.png --bitrate 8 --to small.mp3
 run 2 false USAGE audio trim photo.png --start 1:75 --to part.mp3
 # The Office commands refuse an input they do not read before they look
 # for LibreOffice.
-run 6 false CONFIRM_REQUIRED engine install libreoffice
+# Windows has no pinned LibreOffice build, so the install is refused there.
+if [ "$(go env GOOS)" = windows ]; then
+  run 1 false COMMAND_FAILED engine install libreoffice
+else
+  run 6 false CONFIRM_REQUIRED engine install libreoffice
+fi
 run 2 false USAGE document word convert photo.png --to photo.pdf
 run 2 false USAGE document sheet convert photo.png --to photo.pdf
 run 2 false USAGE document slide convert photo.png --to photo.pdf
