@@ -24,8 +24,16 @@ type Build struct {
 	URL      string
 	Size     int64  // bytes of the archive
 	SHA256   string // hex SHA-256 of the archive
-	// Member is the path of the program inside the zip archive.
+	// Format is how the archive is unpacked: "" a zip that holds the
+	// program, "dmg" a macOS disk image that holds an app folder, "debs" a
+	// tar.gz of Debian packages whose files are taken without installing.
+	Format string
+	// Member is the path of the program inside a zip, the app folder inside
+	// a dmg, or the folder prefix taken from the packages of "debs".
 	Member string
+	// Run is the program's path inside the installed folder; "" is the
+	// program's file name.
+	Run string
 	// Hosts are the hosts a redirect may lead to, besides the host of URL.
 	Hosts []string
 }
@@ -37,7 +45,9 @@ type Engine struct {
 	Licence string
 	Source  string // who builds the archives, for the question before install
 	Program string // the program's file name, without .exe
-	Builds  []Build
+	// VersionArgs make the program print its version, for `engine test`.
+	VersionArgs []string
+	Builds      []Build
 }
 
 // rieldBase is the release folder of the macOS and Linux builds of
@@ -46,11 +56,12 @@ const rieldBase = "https://ffmpeg.martin-riedl.de/download/"
 
 // Catalogue is every engine Toolips can install. Tests replace it.
 var Catalogue = []Engine{{
-	Name:    "ffmpeg",
-	Version: "9.1",
-	Licence: "GPL-3.0-or-later",
-	Source:  "ffmpeg.martin-riedl.de (macOS, Linux), gyan.dev on GitHub (Windows)",
-	Program: "ffmpeg",
+	Name:        "ffmpeg",
+	Version:     "9.1",
+	Licence:     "GPL-3.0-or-later",
+	Source:      "ffmpeg.martin-riedl.de (macOS, Linux), gyan.dev on GitHub (Windows)",
+	Program:     "ffmpeg",
+	VersionArgs: []string{"-hide_banner", "-version"},
 	Builds: []Build{
 		{OS: "darwin", Arch: "arm64", URL: rieldBase + "macos/arm64/1795207104_9.1/ffmpeg.zip", Size: 28623086,
 			SHA256: "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1", Member: "ffmpeg"},
@@ -65,7 +76,37 @@ var Catalogue = []Engine{{
 			Member: "ffmpeg-9.1-essentials_build/bin/ffmpeg.exe",
 			Hosts:  []string{"objects.githubusercontent.com", "release-assets.githubusercontent.com"}},
 	},
+}, {
+	Name:        "libreoffice",
+	Version:     "26.8.4",
+	Licence:     "MPL-2.0",
+	Source:      "The Document Foundation (downloadarchive.documentfoundation.org)",
+	Program:     "soffice",
+	VersionArgs: []string{"--version"},
+	Builds: []Build{
+		{OS: "darwin", Arch: "arm64", URL: tdfBase + "mac/aarch64/LibreOffice_26.8.4.1_MacOS_aarch64.dmg", Size: 301958954,
+			SHA256: "1629464ee5531ffc20f22a9136ec0161931de99d79ca0013e5cab547117dcf5d", Format: "dmg", Member: "LibreOffice.app", Run: tdfMacRun},
+		{OS: "darwin", Arch: "amd64", URL: tdfBase + "mac/x86_64/LibreOffice_26.8.4.1_MacOS_x86-64.dmg", Size: 310531298,
+			SHA256: "3d441e6f88cbbd2117343617172c48c1b0c5804346c078ec1934fbb73fbe401d", Format: "dmg", Member: "LibreOffice.app", Run: tdfMacRun},
+		{OS: "linux", Arch: "amd64", URL: tdfBase + "deb/x86_64/LibreOffice_26.8.4.1_Linux_x86-64_deb.tar.gz", Size: 222768289,
+			SHA256: "85f94dd96f82406b84270e3818666ef3a906a5963105fcf4c8e7724d3e6bff75", Format: "debs", Member: tdfDebDir, Run: tdfDebRun},
+		{OS: "linux", Arch: "arm64", URL: tdfBase + "deb/aarch64/LibreOffice_26.8.4.1_Linux_aarch64_deb.tar.gz", Size: 210465428,
+			SHA256: "8e9b795a09cd27ada8c588e2427485b6fa69d2bd672a733f0811e798b949bc86", Format: "debs", Member: tdfDebDir, Run: tdfDebRun},
+	},
 }}
+
+// tdfBase is the archive folder of LibreOffice 26.8.4 at The Document
+// Foundation, which serves each file itself (no mirror redirect). The Linux
+// SHA-256 sums are the .sha256 files TDF publishes for the same release;
+// TDF publishes only .asc signatures for the macOS disk images, so their
+// sums were taken from one checked download of each (2026-12-29). The
+// sizes are the archive host's.
+const (
+	tdfBase   = "https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.4.1/"
+	tdfMacRun = "LibreOffice.app/Contents/MacOS/soffice"
+	tdfDebDir = "opt/libreoffice26.8/"
+	tdfDebRun = tdfDebDir + "program/soffice"
+)
 
 // ErrUnknown is an engine name the catalogue does not hold.
 var ErrUnknown = errors.New("no such engine")
@@ -97,6 +138,14 @@ func (e Engine) BuildFor() (Build, bool) {
 		}
 	}
 	return Build{}, false
+}
+
+// RunPath is the program's path inside the installed folder of e.
+func (e Engine) RunPath() string {
+	if b, ok := e.BuildFor(); ok && b.Run != "" {
+		return filepath.FromSlash(b.Run)
+	}
+	return e.FileName()
 }
 
 // FileName is the program's file name on this system.
@@ -159,7 +208,7 @@ func Installed(e Engine) (string, error) {
 	if err := checkRoot(root, e); err != nil {
 		return "", err
 	}
-	p := filepath.Join(root, e.Name, e.FileName())
+	p := filepath.Join(root, e.Name, e.RunPath())
 	if st, err := os.Lstat(p); err == nil && st.Mode().IsRegular() {
 		return p, nil
 	}

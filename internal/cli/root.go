@@ -93,6 +93,7 @@ func stopOnSignal() func() {
 		// One answer only: a run that has answered already ends with its
 		// own answer and exit code, and its writes are done.
 		code, stopped := out.P.Interrupt(name, func() *out.Error {
+			enginex.Unmount() // a disk image mounted by an install
 			return cancelledError(s, filex.Cancel())
 		})
 		if stopped {

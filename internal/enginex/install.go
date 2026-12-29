@@ -103,7 +103,7 @@ func Install(ctx context.Context, e Engine, b Build) (string, error) {
 		return "", err
 	}
 	defer drop()
-	archive := filepath.Join(stage, "archive.zip")
+	archive := filepath.Join(stage, "archive")
 	if err := download(ctx, b, archive); err != nil {
 		return "", err
 	}
@@ -111,18 +111,25 @@ func Install(ctx context.Context, e Engine, b Build) (string, error) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return "", err
 	}
-	prog := filepath.Join(dir, e.FileName())
-	if err := unpack(archive, b.Member, prog); err != nil {
-		return "", err
+	// The checksum held: only now is anything unpacked or made runnable.
+	switch b.Format {
+	case "dmg":
+		err = unpackDMG(ctx, archive, b.Member, dir)
+	case "debs":
+		err = unpackDebs(archive, b.Member, dir)
+	default:
+		prog := filepath.Join(dir, e.FileName())
+		if err = unpack(archive, b.Member, prog); err == nil {
+			err = os.Chmod(prog, 0o700)
+		}
 	}
-	// The checksum held: only now may the program run.
-	if err := os.Chmod(prog, 0o700); err != nil {
+	if err != nil {
 		return "", err
 	}
 	if err := replaceDir(dir, final, stage); err != nil {
 		return "", err
 	}
-	return filepath.Join(final, e.FileName()), nil
+	return filepath.Join(final, e.RunPath()), nil
 }
 
 // download writes the archive of b to dst and checks it: never more than

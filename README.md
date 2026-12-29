@@ -194,6 +194,10 @@ use [AGENTS.md](AGENTS.md).
 | `web page extract` | The title, description, language, canonical link, Open Graph values, headings, links and images of a web page (experimental) |
 | `web page check` | One page as a search engine and a browser see it: status and time, title and description length, h1 headings, lang, viewport, images without alt, http resources on an https page, noindex, and on https three security headers; follows no link (experimental) |
 | `web site list` | The pages of one host, from its sitemap or else its links, one request at a time, keeping to robots.txt; more than 20 pages (`--max-pages`, at most 1000) needs `--yes` from an agent (experimental) |
+| `document word convert` | A Word, OpenDocument or RTF document (`.docx`, `.doc`, `.odt`, `.rtf`) to PDF, DOCX, ODT or RTF, the format of the `--to` extension, through LibreOffice (experimental) |
+| `document sheet convert` | An Excel or OpenDocument spreadsheet (`.xlsx`, `.xls`, `.ods`) to PDF (every sheet), XLSX or ODS, through LibreOffice (experimental) |
+| `document slide convert` | A PowerPoint or OpenDocument presentation (`.pptx`, `.ppt`, `.odp`) to PDF (one page per slide), PPTX or ODP, through LibreOffice (experimental) |
+| `document pdf convert` | A PDF to DOCX or ODT through LibreOffice; the pages become positioned text boxes and pictures, so the result looks like the PDF but is hard to edit (experimental) |
 | `video convert` | A video to MP4, MKV, WebM, MOV, AVI or GIF, the format of the `--to` extension, through ffmpeg (experimental) |
 | `audio convert` | Audio, or the sound of a video, to MP3, M4A, AAC, WAV, FLAC, Ogg or Opus, through ffmpeg (experimental) |
 | `video compress` | A smaller video as H.264 with AAC sound in MP4, MKV or MOV; `--crf` 18 (sharp) to 35 (small), 26 by default; through ffmpeg (experimental) |
@@ -352,7 +356,9 @@ markdown convert` and `format`, `document html read`, `convert` and `format`,
 create`, `edit`, `exec`, `list`, `show`, `rename` and `remove`, and `config
 get`, `set` and `show`. Experimental in the next release: `engine install`,
 `list`, `test` and `uninstall`, `status`, `video convert`, `compress`, `trim`,
-`extract` and `show`, and `audio convert`, `compress` and `trim`.
+`extract` and `show`, and `audio convert`, `compress` and `trim`, and
+`document word convert`, `sheet convert`, `slide convert` and `pdf
+convert`.
 
 ## Size and memory
 
@@ -396,7 +402,7 @@ script, and fails when one is over.
    For an install with `--project`, run the same line without `~/` in that
    project folder. On Windows the folders are in `%USERPROFILE%`.
 3. Remove the snippets, settings and engines you saved, if any (or run
-   `toolips engine uninstall ffmpeg` first):
+   `toolips engine uninstall ffmpeg` and `libreoffice` first):
 
    ```sh
    rm -rf ~/.config/toolips "$HOME/Library/Application Support/toolips"
