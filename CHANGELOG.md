@@ -2,7 +2,9 @@
 
 All notable changes to Toolips are listed here.
 
-## Unreleased
+## v1.5.2 - 2027-01-02
+
+A patch: smaller fixes found in a newcomer walk.
 
 ### Changed
 
