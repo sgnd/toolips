@@ -138,7 +138,7 @@ func TestPagesPastTheEnd(t *testing.T) {
 }
 
 // A web site list that --max-pages cut short gives no clean verdict, and
-// says the list is not complete.
+// says how many pages it left out.
 func TestWebSiteListPartialHasNoVerdict(t *testing.T) {
 	s, _ := webSite(t, false)
 	code, text := runText(t, []string{"web", "site", "list", s.URL + "/", "--max-pages", "1"})
@@ -146,8 +146,8 @@ func TestWebSiteListPartialHasNoVerdict(t *testing.T) {
 		t.Errorf("--max-pages 1: exit %d, text:\n%s", code, text)
 	}
 	code, env := runFailure(t, []string{"web", "site", "list", s.URL + "/", "--max-pages", "1", "-o", "json"})
-	if code != 0 || dataOf(env)["complete"] != false {
-		t.Errorf("--max-pages 1 json: exit %d, complete %v", code, dataOf(env)["complete"])
+	if n, _ := dataOf(env)["not_listed"].(float64); code != 0 || n < 1 {
+		t.Errorf("--max-pages 1 json: exit %d, not_listed %v", code, dataOf(env)["not_listed"])
 	}
 }
 

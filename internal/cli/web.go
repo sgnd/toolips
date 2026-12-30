@@ -293,7 +293,8 @@ another host, and a sitemap that robots.txt names but that cannot be read,
 is a problem: the list still prints, and ends in HTTP_DENIED (exit 5).
 "no problems found" is printed only when every request gave a page and
 every page found was listed: when --max-pages or robots.txt left pages out,
-the list says so and gives no verdict, and data.complete is false.
+the list says so and gives no verdict, and data.not_listed or
+data.disallowed is above 0.
 
 It keeps to robots.txt: a page it disallows for toolips (or for *) is not
 asked, only counted, and a disallowed start is HTTP_DENIED. It sends one
@@ -347,7 +348,7 @@ person at a terminal is asked.
 			case err != nil:
 				return fetchErr(cmd, site, err)
 			}
-			res := siteListOut{Site: s, Complete: s.NotListed == 0 && s.Disallowed == 0}
+			res := siteListOut{Site: s}
 			var fail *out.Error
 			if s.Failed > 0 {
 				res.failed = true
@@ -364,12 +365,9 @@ person at a terminal is asked.
 
 type siteListOut struct {
 	webx.Site
-	// Complete says every page found was listed: none was left out by
-	// --max-pages or by robots.txt. Only then can the list be clean.
-	Complete bool `json:"complete"`
-	dry      bool
-	limit    int
-	failed   bool // the list stopped or a request failed: no clean verdict
+	dry    bool
+	limit  int
+	failed bool // the list stopped or a request failed: no clean verdict
 }
 
 func (s siteListOut) Text() string {
@@ -398,7 +396,8 @@ func (s siteListOut) Text() string {
 	if s.Disallowed > 0 {
 		fmt.Fprintf(&b, "  %d pages not asked: robots.txt disallows them\n", s.Disallowed)
 	}
-	problemsText(&b, s.Problems, s.failed, !s.Complete)
+	// A page left out by --max-pages or robots.txt means no clean verdict.
+	problemsText(&b, s.Problems, s.failed, s.NotListed > 0 || s.Disallowed > 0)
 	return b.String()
 }
 

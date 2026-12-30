@@ -377,7 +377,6 @@ web page check	title string
 web page check	url string
 web page check	web array
 web page check	web[] string
-web site list	complete bool
 web site list	disallowed number
 web site list	failed number
 web site list	not_listed number

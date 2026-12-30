@@ -4,10 +4,6 @@ All notable changes to Toolips are listed here.
 
 ## Unreleased
 
-### Added
-
-- `web site list` gives the new field `data.complete`: false when `--max-pages` or robots.txt left pages out.
-
 ### Changed
 
 These change the exit code or answer of stable commands; each corrects a wrong answer (details under Fixed). A script that relied on the old answer sees a different exit code:
