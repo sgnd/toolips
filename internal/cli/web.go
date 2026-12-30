@@ -228,8 +228,9 @@ viewport meta; images without an alt attribute; scripts, styles, images and
 frames that load over http on an https page; a noindex in the robots meta
 or the X-Robots-Tag header; and, on https, the Strict-Transport-Security,
 Content-Security-Policy and X-Content-Type-Options headers. data.problems
-says what to fix. It succeeds whatever it finds, also for a status of 400
-or more. It follows no link of the page.
+says what to fix; problems in the page itself do not fail the check. A page
+that answers 400 or more is not the page: the result still prints, and the
+run ends in HTTP_DENIED (exit 5). It follows no link of the page.
 
 ` + webFetchHelp,
 		Args: cobra.ExactArgs(1),
@@ -238,9 +239,15 @@ or more. It follows no link of the page.
 			if err != nil {
 				return err
 			}
-			return done(cmd, pageCheckOut{URL: shownURL(page), Status: page.Status, Redirects: page.Redirects,
+			res := pageCheckOut{URL: shownURL(page), Status: page.Status, Redirects: page.Redirects,
 				Ms: page.Elapsed.Milliseconds(), Bytes: len(page.Body), Cut: page.Cut,
-				Check: webx.CheckPage(doc, page.FinalURL, page.Status, page.Header)})
+				Check: webx.CheckPage(doc, page.FinalURL, page.Status, page.Header)}
+			var fail *out.Error
+			if page.Status >= 400 {
+				fail = out.E(out.CodeHTTPDenied, "check the address, or try again when the server answers",
+					"%s answered %d %s", res.URL, page.Status, http.StatusText(page.Status))
+			}
+			return verdict(cmd, res, fail)
 		},
 	}
 	addTimeout(cmd, &timeout)
@@ -266,7 +273,7 @@ func (p pageCheckOut) Text() string {
 	fmt.Fprintf(&b, "  title        %s\n", orDash(p.Title))
 	fmt.Fprintf(&b, "  description  %s\n", orDash(p.Description))
 	fmt.Fprintf(&b, "  lang %s, h1 %d, links %d, images %d (%d without alt)\n", orDash(p.Lang), p.H1, p.Links, p.Images, p.ImagesWithoutAlt)
-	problemsText(&b, p.Problems, false)
+	problemsText(&b, p.Problems, p.Status >= 400, false)
 	return b.String()
 }
 
@@ -284,7 +291,9 @@ title. Pages on other hosts are never asked.
 A page that answers 400 or more, cannot be fetched or is redirected to
 another host, and a sitemap that robots.txt names but that cannot be read,
 is a problem: the list still prints, and ends in HTTP_DENIED (exit 5).
-"no problems found" is printed only when every request gave a page.
+"no problems found" is printed only when every request gave a page and
+every page found was listed: when --max-pages or robots.txt left pages out,
+the list says so and gives no verdict, and data.complete is false.
 
 It keeps to robots.txt: a page it disallows for toolips (or for *) is not
 asked, only counted, and a disallowed start is HTTP_DENIED. It sends one
@@ -337,11 +346,15 @@ person at a terminal is asked.
 				return softFail(cmd, siteListOut{Site: s, failed: true}, out.E(out.CodeHTTPDenied, "name a page robots.txt allows", "%v", err))
 			case err != nil:
 				return fetchErr(cmd, site, err)
-			case s.Failed > 0:
-				return softFail(cmd, siteListOut{Site: s, failed: true}, out.E(out.CodeHTTPDenied, "see the problems above; fix those pages, or name a page that answers",
-					"%d of %d requests did not give a page", s.Failed, s.Requests))
 			}
-			return done(cmd, siteListOut{Site: s})
+			res := siteListOut{Site: s, Complete: s.NotListed == 0 && s.Disallowed == 0}
+			var fail *out.Error
+			if s.Failed > 0 {
+				res.failed = true
+				fail = out.E(out.CodeHTTPDenied, "see the problems above; fix those pages, or name a page that answers",
+					"%d of %d requests did not give a page", s.Failed, s.Requests)
+			}
+			return verdict(cmd, res, fail)
 		},
 	}
 	cmd.Flags().IntVar(&limit, "max-pages", webSiteDefault, fmt.Sprintf("the most pages to list, 1 to %d (more than %d needs --yes)", webx.MaxSitePages, webSiteDefault))
@@ -351,9 +364,12 @@ person at a terminal is asked.
 
 type siteListOut struct {
 	webx.Site
-	dry    bool
-	limit  int
-	failed bool // the list stopped or a request failed: no clean verdict
+	// Complete says every page found was listed: none was left out by
+	// --max-pages or by robots.txt. Only then can the list be clean.
+	Complete bool `json:"complete"`
+	dry      bool
+	limit    int
+	failed   bool // the list stopped or a request failed: no clean verdict
 }
 
 func (s siteListOut) Text() string {
@@ -382,7 +398,7 @@ func (s siteListOut) Text() string {
 	if s.Disallowed > 0 {
 		fmt.Fprintf(&b, "  %d pages not asked: robots.txt disallows them\n", s.Disallowed)
 	}
-	problemsText(&b, s.Problems, s.failed)
+	problemsText(&b, s.Problems, s.failed, !s.Complete)
 	return b.String()
 }
 

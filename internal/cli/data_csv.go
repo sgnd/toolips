@@ -281,8 +281,8 @@ may be at most 1 MiB (INPUT_TOO_LARGE, exit 2). A leading byte order mark
 is dropped.
 
 Valid input answers valid: true with the number of rows (the header not
-counted) and columns. Input with bad rows is CSV_INVALID (exit 2); -o json
-still gives data.bad_rows.`,
+counted) and columns. Input with bad rows, and empty input (0 bytes), is
+CSV_INVALID (exit 2); -o json still gives data.bad_rows.`,
 		Example: `  toolips data csv check export.csv
   toolips data csv check data.tsv --delimiter tab --limit 0 -o json`,
 		Args: cobra.MaximumNArgs(1),
@@ -332,6 +332,12 @@ still gives data.bad_rows.`,
 				d.Rows++
 			}
 			d.Bytes, d.Columns = cr.n, r.Width()
+			if d.Bytes == 0 {
+				// 0 bytes is how a failed download or export looks; data
+				// json check and xml check refuse it too.
+				return softFail(cmd, d, out.E(out.CodeCSVInvalid, "check that the file was written in full: a failed download or export leaves it empty",
+					"the input is empty: 0 bytes, no rows"))
+			}
 			if d.BadRowCount > 0 {
 				first := d.BadRows[0]
 				e := out.E(out.CodeCSVInvalid, "fix the rows listed, then check again",

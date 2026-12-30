@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -114,8 +116,9 @@ func addDirFlags(cmd *cobra.Command) {
 // that no command takes: "-" as --to or --to-dir, which would make a file
 // or folder named "-" (standard output carries the result, so toolips does
 // not write a file there), a --pages that is not a page selection, and a
-// --degrees that is not a multiple of 90.
-func checkSharedFlags(cmd *cobra.Command) error {
+// --degrees that is not a multiple of 90. A --pages that names a page the
+// PDF args[0] does not have is refused here too.
+func checkSharedFlags(cmd *cobra.Command, args []string) error {
 	for _, name := range []string{"to", "to-dir"} {
 		if v, err := cmd.Flags().GetString(name); err == nil && v == "-" {
 			return out.Usage("--%s - is not taken: standard output carries the result; name a file or folder", name)
@@ -124,6 +127,14 @@ func checkSharedFlags(cmd *cobra.Command) error {
 	if v, err := cmd.Flags().GetString("pages"); err == nil && v != "" {
 		if err := pdfx.CheckPages(v); err != nil {
 			return out.Usage("%v", err)
+		}
+		// The range check every --pages goes through, also a dry run: a
+		// page the PDF does not have is USAGE, never a clipped success. A
+		// file that cannot be read is left to the command.
+		if len(args) > 0 {
+			if err := pdfx.FitPages(context.Background(), args[0], v); errors.Is(err, pdfx.ErrPageArg) {
+				return out.Usage("%v", err)
+			}
 		}
 	}
 	if v, err := cmd.Flags().GetInt("degrees"); err == nil && v%90 != 0 {
@@ -315,7 +326,8 @@ func requireFiles(paths []string) *out.Error {
 // the command does any work. A folder opens, and reading one fails in a
 // different way on each system (on Linux its size looks endless, which would
 // read as a PDF that is too large); a dry run reads nothing and would say it
-// is fine.
+// is fine. A PDF cut short (pdfx.Whole) is PDF_INVALID (exit 2) here too:
+// pdfcpu would rebuild it and read it as whole.
 func requirePDFFiles(paths []string) *out.Error {
 	if err := requireFiles(paths); err != nil {
 		return err
@@ -323,6 +335,9 @@ func requirePDFFiles(paths []string) *out.Error {
 	for _, p := range paths {
 		if st, err := os.Stat(p); err == nil && st.IsDir() {
 			return out.E(out.CodeReadFailed, "check that the file can be read", "cannot read %s: it is a folder", p)
+		}
+		if err := pdfx.Whole(p); errors.Is(err, pdfx.ErrCut) {
+			return out.E(out.CodePDFInvalid, "get the whole file again: a download or copy may have stopped early", "%s: %v", p, err)
 		}
 	}
 	return nil

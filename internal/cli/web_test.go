@@ -149,10 +149,15 @@ func TestWebPageCheckText(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, text)
 	}
 	golden(t, s, "page-check.txt", text)
-	// A page that answers 404 is a finding, not a failure.
+	// A page that answers 404 is not the page: the result still prints,
+	// and the run ends in HTTP_DENIED (exit 5), never ok.
 	code, env := runFailure(t, []string{"web", "page", "check", s.URL + "/gone", "-o", "json"})
-	if p, _ := dataOf(env)["problems"].([]any); code != 0 || len(p) == 0 || p[0] != "the page answered 404 Not Found" {
-		t.Errorf("gone: exit %d, data %v", code, dataOf(env))
+	if p, _ := dataOf(env)["problems"].([]any); code != out.ExitDenied || env["ok"] != false || errOf(env)["code"] != "HTTP_DENIED" || len(p) == 0 || p[0] != "the page answered 404 Not Found" {
+		t.Errorf("gone: exit %d, ok %v, error %v, data %v", code, env["ok"], errOf(env), dataOf(env))
+	}
+	code, text = runText(t, []string{"web", "page", "check", s.URL + "/gone"})
+	if code != out.ExitDenied || strings.Contains(text, "no problems found") {
+		t.Errorf("gone text: exit %d, %q", code, text)
 	}
 }
 

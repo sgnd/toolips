@@ -92,24 +92,36 @@ func (d dnsCheckOut) Text() string {
 		b.WriteString("\n")
 	}
 	fmt.Fprintf(&b, "  DNSSEC: %d DNSKEY, %d DS, validated by the resolver %t\n", d.DNSSEC.DNSKEY, d.DNSSEC.DS, d.DNSSEC.Validated)
-	problemsText(&b, d.Problems, false)
+	problemsText(&b, d.Problems, false, false)
 	return b.String()
 }
 
 // problemsText lists the problems a check found. The clean verdict "no
 // problems found" is written only when the check ran to its end: a run that
-// failed (failed is true) or skipped work never says it, so text above an
-// error never reads as a pass.
-func problemsText(b *strings.Builder, problems []string, failed bool) {
-	if len(problems) == 0 {
-		if !failed {
-			b.WriteString("no problems found\n")
-		}
-		return
-	}
+// failed (failed is true) never says it, so text above an error never reads
+// as a pass; a run that left work out (partial is true, and the lines above
+// say what) gives no verdict either.
+func problemsText(b *strings.Builder, problems []string, failed, partial bool) {
 	for _, p := range problems {
 		fmt.Fprintf(b, "  problem: %s\n", p)
 	}
+	switch {
+	case len(problems) > 0 || failed:
+	case partial:
+		b.WriteString("not everything was checked (see above): no verdict\n")
+	default:
+		b.WriteString("no problems found\n")
+	}
+}
+
+// verdict is the one rule for how a checking command ends: with no failure
+// it succeeds; with one, its result still prints and the run ends in that
+// error, so the exit code and "ok" never say a failed check passed.
+func verdict(cmd *cobra.Command, data any, fail *out.Error) error {
+	if fail == nil {
+		return done(cmd, data)
+	}
+	return softFail(cmd, data, fail)
 }
 
 func domainCheck() *cobra.Command {
@@ -609,6 +621,6 @@ func (s smtpOut) Text() string {
 	if t.Sent != "" {
 		fmt.Fprintf(&b, "  sent: %s\n", t.Sent)
 	}
-	problemsText(&b, t.Problems, s.failed)
+	problemsText(&b, t.Problems, s.failed, false)
 	return b.String()
 }

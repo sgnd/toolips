@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
@@ -84,6 +85,59 @@ func parsePages(sel string) ([]string, error) {
 	return api.ParsePageSelection(sel)
 }
 
+// pageNumber is a page number in a selection item: a plain number, or a
+// count back from the last page ("l-2").
+var pageNumber = regexp.MustCompile(`l-\d+|\d+`)
+
+// fitPages is the one range check of every page selection: each page an
+// item names ("9", the 3 of "1-3", "l-4") must be a page of a PDF of count
+// pages. pdfcpu clips a range to the pages there are and skips a page that
+// is not there, so a command would change fewer pages than asked, or none,
+// and still succeed. The error is ErrPageArg.
+func fitPages(count int, sel string) error {
+	for _, m := range pageNumber.FindAllString(sel, -1) {
+		n, err := strconv.Atoi(strings.TrimPrefix(m, "l-"))
+		if strings.HasPrefix(m, "l-") {
+			n = count - n
+		}
+		if err != nil || n < 1 || n > count {
+			unit := "pages"
+			if count == 1 {
+				unit = "page"
+			}
+			return argError(fmt.Sprintf("page selection %q names page %s, and the PDF has %d %s", sel, m, count, unit))
+		}
+	}
+	return nil
+}
+
+// fitFile is fitPages for the selection pages of the PDF inFile; no
+// selection chooses every page.
+func fitFile(ctx context.Context, inFile string, pages []string) error {
+	if len(pages) == 0 {
+		return nil
+	}
+	f, err := os.Open(inFile)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	count, err := api.PageCount(ctx, f, conf())
+	if err != nil {
+		return err
+	}
+	return fitPages(count, strings.Join(pages, ","))
+}
+
+// FitPages is fitPages for the selection sel of the PDF inFile, for the
+// CLI to run before a dry run. Its error is ErrPageArg when sel names a page
+// the PDF does not have; any other error is the PDF's own, for the command
+// to report.
+func FitPages(ctx context.Context, inFile, sel string) (err error) {
+	defer recoverPDF(&err)
+	return fitFile(ctx, inFile, []string{sel})
+}
+
 // selectPages resolves a page selection ("2-3", "even", "l", "1-,!2") against
 // a PDF of count pages and returns the page numbers in ascending order. An
 // empty selection means every page when all is set, and no page otherwise.
@@ -92,6 +146,9 @@ func selectPages(count int, sel string, all bool) ([]int, error) {
 	if sel != "" {
 		var err error
 		if parsed, err = parsePages(sel); err != nil {
+			return nil, err
+		}
+		if err := fitPages(count, sel); err != nil {
 			return nil, err
 		}
 	}

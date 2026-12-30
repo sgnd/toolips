@@ -3,12 +3,14 @@ package hashx
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/hmac"
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash"
@@ -89,9 +91,17 @@ const releaseWord = "toolips-release"
 // "toolips-release TAG DAY", which the checksums.txt of a toolips release
 // starts with. A list with no line to check is an error: a check of no file
 // proves nothing, and a list cut short in a download would pass.
+//
+// It also reads the JSON answer of "toolips file hash" (what
+// "toolips file hash FILE > sums" saves when the output is not a terminal):
+// its data.files, each a file and its sum.
 func ParseSumFile(r io.Reader) ([]Entry, error) {
+	br := bufio.NewReader(r)
+	if first, err := firstByte(br); err == nil && first == '{' {
+		return parseHashJSON(br)
+	}
 	var out []Entry
-	sc := bufio.NewScanner(r)
+	sc := bufio.NewScanner(br)
 	n := 0
 	for sc.Scan() {
 		n++
@@ -114,6 +124,47 @@ func ParseSumFile(r io.Reader) ([]Entry, error) {
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, errors.New("the list holds no checksums")
+	}
+	return out, nil
+}
+
+// firstByte is the first byte of br after white space and a byte order
+// mark; it reads nothing, so line numbers stay as they are.
+func firstByte(br *bufio.Reader) (byte, error) {
+	head, err := br.Peek(512)
+	if len(head) == 0 {
+		return 0, err
+	}
+	head = bytes.TrimLeft(bytes.TrimPrefix(head, []byte("\ufeff")), " \t\r\n")
+	if len(head) == 0 {
+		return 0, io.EOF
+	}
+	return head[0], nil
+}
+
+// parseHashJSON reads the JSON answer of "toolips file hash".
+func parseHashJSON(r io.Reader) ([]Entry, error) {
+	var env struct {
+		Command string `json:"command"`
+		Data    struct {
+			Files []struct {
+				File string `json:"file"`
+				Sum  string `json:"sum"`
+			} `json:"files"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r, 64<<20)).Decode(&env); err != nil || env.Command != "file.hash" {
+		return nil, errors.New(`the list is JSON, but not the answer of "toolips file hash"`)
+	}
+	var out []Entry
+	for _, f := range env.Data.Files {
+		if f.File == "" || !isHex(f.Sum) {
+			return nil, fmt.Errorf("the entry for %q holds no checksum", f.File)
+		}
+		out = append(out, Entry{Sum: strings.ToLower(f.Sum), File: f.File})
 	}
 	if len(out) == 0 {
 		return nil, errors.New("the list holds no checksums")

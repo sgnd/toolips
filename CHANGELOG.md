@@ -2,6 +2,35 @@
 
 All notable changes to Toolips are listed here.
 
+## Unreleased
+
+### Added
+
+- `web site list` gives the new field `data.complete`: false when `--max-pages` or robots.txt left pages out.
+
+### Changed
+
+These change the exit code or answer of stable commands; each corrects a wrong answer (details under Fixed). A script that relied on the old answer sees a different exit code:
+
+- `document pdf check`, `show`, `merge` and every other PDF command answer `PDF_INVALID` (exit 2) for a PDF cut short (no `%%EOF` in its last 1024 bytes), where `check` said `valid PDF` and the others answered ok (exit 0).
+- `web page check` on a page that answers 400 or more ends in `HTTP_DENIED` (exit 5) instead of ok (exit 0); the result still prints.
+- A `--pages` that names a page the PDF does not have is `USAGE` (exit 2), also in a dry run, in `document pdf rotate`, `page delete`, `page extract`, `page move`, `page list`, `image list`, `edit --watermark` and `--number`, `resize` and `crop`. Before, the range was clipped or the page skipped and the command answered ok (exit 0), or `page list` and `image list` gave an empty list.
+- `data csv check` on an empty input (0 bytes) is `CSV_INVALID` (exit 2), as `data json check` and `data xml check` are, not `valid CSV: 0 rows`.
+- `document pdf merge --dry-run` reads each input as the real run does: a locked or broken input fails the dry run as it fails the run.
+
+Other text in the answers:
+
+- A usage error found before the command runs (a missing argument, an unknown flag) follows `-o auto` as every other answer does: text at a terminal, JSON when piped. Before, it was JSON at a terminal too.
+- A misspelt command name with a flag after it (`toolips documnet pdf merge a.pdf b.pdf --to x.pdf`) says `unknown command "documnet"` with the close name, not `unknown flag: --to`.
+- `document pdf show` on a locked PDF says `pages unknown (locked), form unknown (locked), signatures unknown (locked)` in text. In `-o json` the types stay as they are: `pages` 0, `form` and `signatures` false, and `data.files[].locked` true says they were not read.
+- `web site list` prints "not everything was checked (see above): no verdict" in place of "no problems found" when `--max-pages` or robots.txt left pages out.
+
+### Fixed
+
+- `document pdf check` no longer says `valid PDF` for a PDF cut short after its objects: pdfcpu rebuilt the missing cross-reference table and reported nothing. The one input check every PDF command runs now looks for the end-of-file marker.
+- `file check --sum-file` reads the JSON answer of `file hash`, which is what `toolips file hash FILE > sums.txt` saves (output that is not a terminal is JSON). The help of `file hash` says so, and that `-o text` gives the sha256sum format.
+- `document pdf merge` with a locked input names that input in the error and in the `decrypt` hint, not the first input.
+
 ## v1.5.0 - 2026-12-30
 
 New `file` commands (experimental: the README section "Stability" and each command's help say so), the engine, video, audio, Office and archive commands of v1.4.0 made stable, and fixes that make checking commands give no clean verdict after a failure.

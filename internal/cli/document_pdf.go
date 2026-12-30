@@ -55,6 +55,14 @@ current folder.
 			if err != nil {
 				return err
 			}
+			// Each input is read first, the dry run too, so a locked or
+			// broken input fails as the real run would, and the error and
+			// its hint name that input, not the first.
+			for _, in := range args {
+				if err := pdfx.Readable(context.Background(), in); err != nil {
+					return pdfErr("check the input PDFs", err, in)
+				}
+			}
 			if g.dryRun {
 				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would merge "+strconv.Itoa(len(args))+" files", signedNote(signed))))
 			}
@@ -242,6 +250,9 @@ func refuseFilledDir(cmd *cobra.Command, dir string) error {
 // so the message says what is wrong, not where pdfcpu was. A folder given as
 // an input never gets here: requirePDFFiles has refused it.
 func pdfErr(hint string, err error, inputs ...string) *out.Error {
+	if errors.Is(err, pdfx.ErrPageArg) {
+		return out.Usage("%s", err.Error())
+	}
 	var pl *pdfx.PageLimitError
 	if errors.As(err, &pl) {
 		return out.E(out.CodePDFTooLarge, fmt.Sprintf("page list, move, extract and delete read PDFs of up to %d pages", pl.Limit), "%s", pl.Error())
@@ -346,6 +357,10 @@ func (r infoOut) Text() string {
 		}
 		if i.Locked {
 			fmt.Fprintf(&b, "%s  PDF %s, %d bytes\n  encrypted true, locked with a password: its pages and metadata need it\n", out.SafeText(i.File), out.SafeText(i.Version), i.SizeBytes)
+			// pages, form and signatures are 0 and false in -o json only
+			// because their types are stable; data.files[].locked says
+			// they were not read.
+			b.WriteString("  pages unknown (locked), form unknown (locked), signatures unknown (locked)\n")
 			fmt.Fprintf(&b, "  to read them, unlock a copy: toolips document pdf decrypt %s --password-file PASSWORD_FILE\n", shellQuote(i.File))
 			continue
 		}
