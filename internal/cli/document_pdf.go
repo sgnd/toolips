@@ -357,6 +357,10 @@ func (r infoOut) Text() string {
 		}
 		if i.Locked {
 			fmt.Fprintf(&b, "%s  PDF %s, %d bytes\n  encrypted true, locked with a password: its pages and metadata need it\n", out.SafeText(i.File), out.SafeText(i.Version), i.SizeBytes)
+			// pages, form and signatures are 0 and false in -o json only
+			// because their types are stable; data.files[].locked says
+			// they were not read.
+			b.WriteString("  pages unknown (locked), form unknown (locked), signatures unknown (locked)\n")
 			fmt.Fprintf(&b, "  to read them, unlock a copy: toolips document pdf decrypt %s --password-file PASSWORD_FILE\n", shellQuote(i.File))
 			continue
 		}
