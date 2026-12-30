@@ -21,6 +21,9 @@ Takes several files, a folder (one level deep) or a quoted glob; a file
 that exists is taken as named, also when its name holds *, ? or [, and
 so is the folder of a glob. Text output is in the sha256sum format, so it
 can be saved and checked later with "toolips file check --sum-file FILE".
+Saved with "> FILE", the output is JSON (not a terminal, so -o auto gives
+JSON); "file check" reads that too. Add -o text for a sha256sum file other
+tools read.
 A control character in a file name is written escaped, as a\x01b, so it
 cannot act on the terminal; such a line does not match the file in
 "file check". -o json keeps the exact name.
@@ -96,8 +99,9 @@ func fileCheck() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Check files against a sha256sum-style list, such as a release's checksums.txt.
 
-Each line is "<checksum>  <file>" ("<checksum> *<file>" too), with file
-names relative to the list's folder; a first line "toolips-release TAG DAY",
+Each line is "<checksum>  <file>" ("<checksum> *<file>" too), or the list
+is the JSON answer of "toolips file hash", with file names relative to the
+list's folder; a first line "toolips-release TAG DAY",
 as in the checksums.txt of a Toolips release, is skipped. The algorithm
 follows from the checksum length (SHA-256, SHA-512, SHA-1 or MD5).
 

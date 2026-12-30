@@ -156,8 +156,21 @@ func executeArgs(args []string) int {
 	if cmd != nil {
 		name = commandID(cmd)
 	}
+	// A flag or argument error comes before PersistentPreRunE, which reads
+	// -o: the answer follows -o, and the auto rule when -o is not given
+	// (text at a terminal, JSON when piped), as every other answer does.
 	if f, ok := outputFormat(outputFlag(args)); ok {
 		out.P.Format = f
+	} else if o := strings.ToLower(strings.TrimSpace(outputFlag(args))); o == "" || o == "auto" {
+		out.P.Format = autoFormat()
+	}
+	if msg := err.Error(); cmd != nil && (strings.Contains(msg, "unknown flag") || strings.Contains(msg, "unknown shorthand flag")) {
+		// cobra parses the flags of a group before it looks for the
+		// command under it, so a misspelt command name with a flag after it
+		// reads as an unknown flag. Name the misspelt word instead.
+		if name := wordAfter(cmd, args); name != "" && cmd.HasSubCommands() && !isChild(cmd, name) {
+			err = unknownCommand(cmd, name)
+		}
 	}
 	var oe *out.Error
 	if !errors.As(err, &oe) && isUsageErr(err) {
@@ -185,7 +198,7 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 		Example:       "Start: toolips list",
 		SilenceErrors: true,
 		SilenceUsage:  true,
-		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			running.Store(commandID(cmd))
 			out.P.Reset()
 			out.P.Version = Version
@@ -202,7 +215,7 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 			out.P.Format = f
 			out.P.Pretty = g.pretty || (f == "json" && term.IsTerminal(int(os.Stdout.Fd())))
 			setHintCommands(cmd)
-			if err := checkSharedFlags(cmd); err != nil {
+			if err := checkSharedFlags(cmd, args); err != nil {
 				return err
 			}
 			return guardTier(cmd)
@@ -342,6 +355,25 @@ func unknownCommand(c *cobra.Command, name string) error {
 	return e
 }
 
+// wordAfter is the first argument that is not a flag after the words that
+// named the group c, or "" when there is none.
+func wordAfter(c *cobra.Command, args []string) string {
+	skip := len(strings.Fields(c.CommandPath())) - 1
+	for i := 0; i < len(args) && args[i] != "--"; i++ {
+		a := args[i]
+		switch {
+		case a == "-o" || a == "--output":
+			i++
+		case strings.HasPrefix(a, "-"):
+		case skip > 0:
+			skip--
+		default:
+			return a
+		}
+	}
+	return ""
+}
+
 func childNames(c *cobra.Command) []string {
 	var names []string
 	for _, ch := range c.Commands() {
@@ -353,7 +385,7 @@ func childNames(c *cobra.Command) []string {
 }
 
 func autoFormat() string {
-	if term.IsTerminal(int(os.Stdout.Fd())) {
+	if stdoutIsTerminal() {
 		return "text"
 	}
 	return "json"
@@ -501,4 +533,14 @@ func (f filesOut) Text() string {
 
 func newFilesOut(paths []string, note string) filesOut {
 	return filesOut{Files: paths, Count: len(paths), Note: note}
+}
+
+// isChild says whether name is a command under c.
+func isChild(c *cobra.Command, name string) bool {
+	for _, ch := range c.Commands() {
+		if ch.Name() == name || ch.HasAlias(name) {
+			return true
+		}
+	}
+	return false
 }
