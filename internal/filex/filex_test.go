@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -424,5 +425,24 @@ func TestCancelNamesTheFoldersItCannotRemove(t *testing.T) {
 	removeAll = os.RemoveAll
 	if left := cancelNow(); len(left) != 0 {
 		t.Errorf("left %v after a removal that works", left)
+	}
+}
+
+// A folder of the output that is missing and cannot be made is named as
+// missing; a missing folder that can be made is made.
+func TestStageSaysTheFolderIsMissing(t *testing.T) {
+	parent := t.TempDir()
+	lockParent(t, parent)
+	err := Stage(filepath.Join(parent, "new", "out.txt"), func(tmp string) error { return os.WriteFile(tmp, []byte("x"), 0o644) })
+	var pe *fs.PathError
+	if !errors.As(err, &pe) || pe.Path != filepath.Join(parent, "new") || !strings.Contains(pe.Err.Error(), "the folder does not exist and could not be made") {
+		t.Errorf("error %v", err)
+	}
+	deep := filepath.Join(t.TempDir(), "a", "b", "out.txt")
+	if err := Stage(deep, func(tmp string) error { return os.WriteFile(tmp, []byte("x"), 0o644) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(deep); err != nil {
+		t.Error(err)
 	}
 }

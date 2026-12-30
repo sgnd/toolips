@@ -103,6 +103,32 @@ func expandInputs(args []string, keep func(string) bool, kind, hint string) []in
 	return ins
 }
 
+// expandGlobs is args with each argument that names nothing and holds *, ?
+// or [ replaced by the files it matches, in name order, as expandInputs
+// reads a glob. One that matches no file stays as it is, so the command
+// reports it as missing.
+func expandGlobs(args []string) []string {
+	var all []string
+	for _, a := range args {
+		if _, err := os.Lstat(a); err != nil && strings.ContainsAny(a, "*?[") {
+			matches, _ := globFiles(a)
+			var files []string
+			for _, m := range matches {
+				if st, err := os.Stat(m); err == nil && !st.IsDir() {
+					files = append(files, m)
+				}
+			}
+			if len(files) > 0 {
+				sort.Strings(files)
+				all = append(all, files...)
+				continue
+			}
+		}
+		all = append(all, a)
+	}
+	return all
+}
+
 // globFiles is filepath.Glob, except that the longest leading folder path
 // of arg that names a folder that exists is that folder, also when its
 // names hold *, ? or [ ("photos [2024]/*.png", "photos [2024]/sub*/*.png").
@@ -197,7 +223,10 @@ func readSecretLine(cmd *cobra.Command, path, what, hint string, limit int64) (s
 	}
 	v := strings.TrimRight(line, "\r\n")
 	if v == "" {
-		return "", out.Usage("the %s is empty", what)
+		if path == "-" {
+			return "", out.Usage("no %s was given: standard input was empty", what).WithHint(hint)
+		}
+		return "", out.Usage("the %s is empty", what).WithHint(hint)
 	}
 	return v, nil
 }

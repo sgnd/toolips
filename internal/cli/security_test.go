@@ -403,3 +403,13 @@ func TestPasswordHashCostTopIsTaken(t *testing.T) {
 		t.Errorf("exit %d, %v; want the missing file, not a usage error", code, errOf(env))
 	}
 }
+
+// A password check with nothing on standard input says that, and how to
+// give the password.
+func TestPasswordCheckWithoutAPassword(t *testing.T) {
+	code, env := runIn(t, "", []string{"security", "password", "check"})
+	e := errOf(env)
+	if hint, _ := e["hint"].(string); code != 2 || e["message"] != "no password was given: standard input was empty" || !strings.Contains(hint, "--password-file") {
+		t.Errorf("exit %d, error %v", code, e)
+	}
+}

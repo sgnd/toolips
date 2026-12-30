@@ -255,6 +255,12 @@ func readTextInput(cmd *cobra.Command, args []string, file string) ([]byte, erro
 	if int64(len(b)) > maxTextInput {
 		return nil, tooLarge
 	}
+	// Nothing on standard input is a missing input, not an empty text;
+	// an empty text is given as "" (or as an empty --file).
+	if len(b) == 0 && file == "" {
+		return nil, out.Usage("no text was given: standard input was empty").
+			WithHint("give the text as an argument, with --file FILE, or on standard input; \"\" is the empty text")
+	}
 	return b, nil
 }
 

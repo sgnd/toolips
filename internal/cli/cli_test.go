@@ -784,6 +784,26 @@ func failingDNS(t *testing.T) string {
 	return addr
 }
 
+// A DNS server whose port is closed is HOST_UNREACHABLE: the system reports
+// the refusal at once, so the long --timeout is never reached. Windows does
+// not report a closed UDP port to the socket (it would wait for the
+// timeout), so the test runs elsewhere.
+func TestDNSShowClosedPort(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not report a closed UDP port")
+	}
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := pc.LocalAddr().String()
+	pc.Close() // nothing listens there now
+	code, env := runFailure(t, []string{"network", "dns", "show", "example.test", "--server", addr, "--timeout", "1m", "-o", "json"})
+	if e := errOf(env); code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
+		t.Errorf("closed port: exit %d error %v, want exit 4 HOST_UNREACHABLE", code, e)
+	}
+}
+
 // TestDNSShowCLI covers the command's wiring and its error mapping. What the
 // records mean is tested in secx (TestCheckDNS) with a fake resolver.
 func TestDNSShowCLI(t *testing.T) {
