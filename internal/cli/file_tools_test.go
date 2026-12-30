@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -127,5 +128,37 @@ func TestFileMove(t *testing.T) {
 	}
 	if code, env := runFailure(t, []string{"file", "move", a, filepath.Join(d, "x"), "-o", "json"}); code != 3 || errOf(env)["code"] != "INPUT_NOT_FOUND" {
 		t.Fatalf("gone: exit %d %v", code, env)
+	}
+}
+
+// A move to a folder that does not exist, or of a folder into itself, says
+// so in plain words, also in a dry run, and does not blame write access.
+func TestFileMoveSaysWhyItCannot(t *testing.T) {
+	dir := t.TempDir()
+	f := writeIn(t, dir, "f.txt", "x")
+	d := filepath.Join(dir, "d")
+	if err := os.Mkdir(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		from, to, want string
+	}{
+		{f, filepath.Join(dir, "nodir", "f.txt"), "does not exist"},
+		{d, filepath.Join(d, "sub"), "into itself"},
+	}
+	for _, c := range cases {
+		for _, dry := range []bool{false, true} {
+			args := []string{"file", "move", c.from, c.to, "-o", "json"}
+			if dry {
+				args = append(args, "--dry-run")
+			}
+			code, env := runFailure(t, args)
+			e := errOf(env)
+			msg, _ := e["message"].(string)
+			hint, _ := e["hint"].(string)
+			if code != 1 || !strings.Contains(msg, c.want) || strings.Contains(hint, "may write") {
+				t.Errorf("%s -> %s (dry run %v): exit %d, error %v; want WRITE_FAILED saying %q", c.from, c.to, dry, code, e, c.want)
+			}
+		}
 	}
 }

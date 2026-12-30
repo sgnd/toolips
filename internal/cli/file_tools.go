@@ -383,6 +383,25 @@ func mismatch(a, b []byte) int {
 
 // --- move ---
 
+// moveTargetErr says in plain words why from cannot move to to: the folder
+// of to does not exist, or from is a folder and to lies inside it.
+func moveTargetErr(from, to string) *out.Error {
+	parent := filepath.Dir(to)
+	if st, err := os.Stat(parent); err != nil || !st.IsDir() {
+		return out.E(out.CodeWriteFailed, "create the folder first, or choose a path in a folder that exists", "%s: the folder of the new path does not exist", parent)
+	}
+	src, err1 := filepath.EvalSymlinks(from)
+	dst, err2 := filepath.EvalSymlinks(parent)
+	if st, err := os.Lstat(from); err == nil && st.IsDir() && err1 == nil && err2 == nil {
+		if src, err1 = filepath.Abs(src); err1 == nil {
+			if dst, err2 = filepath.Abs(dst); err2 == nil && (dst == src || strings.HasPrefix(dst, src+string(filepath.Separator))) {
+				return out.E(out.CodeWriteFailed, "choose a new path outside "+from, "%s: a folder cannot move into itself", to)
+			}
+		}
+	}
+	return nil
+}
+
 func fileMove() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Move or rename a file or folder to a new path. The new path must not
@@ -400,6 +419,9 @@ changes nothing.`,
 			}
 			if _, err := os.Lstat(to); err == nil {
 				return out.E(out.CodeOutputExists, "choose a new path; file move never replaces a file", "%s already exists", to)
+			}
+			if e := moveTargetErr(from, to); e != nil {
+				return e
 			}
 			if g.dryRun {
 				return done(cmd, newFilesOut([]string{to}, "would move "+from+" to "+to))
