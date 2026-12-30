@@ -28,7 +28,10 @@ type Info struct {
 	Created   string `json:"created,omitempty"`
 	Modified  string `json:"modified,omitempty"`
 	Encrypted bool   `json:"encrypted"`
-	Form      bool   `json:"form"`
+	// Locked says the PDF needs a password to open: then only File,
+	// SizeBytes, Version and Encrypted are read, and Pages is 0.
+	Locked bool `json:"locked"`
+	Form   bool `json:"form"`
 	// Signatures says the PDF holds a signature, or says it does: the same
 	// rule that makes page move ask for --yes. An empty signature field is
 	// not a signature.
@@ -48,6 +51,9 @@ func ReadInfo(ctx context.Context, inFile string) (res Info, err error) {
 		return Info{}, err
 	}
 	pi, err := api.PDFInfo(ctx, f, inFile, nil, false, conf())
+	if IsLocked(err) {
+		return lockedInfo(f, inFile, st.Size())
+	}
 	if err != nil {
 		return Info{}, err
 	}
@@ -67,6 +73,21 @@ func ReadInfo(ctx context.Context, inFile string) (res Info, err error) {
 	}
 	info.Signatures = isSigned(c)
 	info.PageSize = firstPageSize(ctx, c)
+	return info, nil
+}
+
+// lockedInfo is what can be read of a PDF that needs a password to open:
+// its size and the version in its header.
+func lockedInfo(f *os.File, inFile string, size int64) (Info, error) {
+	head := make([]byte, 1024)
+	n, err := f.ReadAt(head, 0)
+	if err != nil && err != io.EOF {
+		return Info{}, err
+	}
+	info := Info{File: inFile, SizeBytes: size, Encrypted: true, Locked: true}
+	if _, v, ok := strings.Cut(string(head[:n]), "%PDF-"); ok && len(v) >= 3 {
+		info.Version = v[:3]
+	}
 	return info, nil
 }
 

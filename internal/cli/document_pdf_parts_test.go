@@ -97,7 +97,7 @@ func TestPDFCheck(t *testing.T) {
 		sig["signed_at"] != "2026-01-01T00:00:00Z" || len(sig["problems"].([]any)) == 0 {
 		t.Errorf("signature %v", sig)
 	}
-	if _, text := runText(t, []string{"document", "pdf", "check", signed}); !strings.Contains(text, "  signature Signature1: unknown, by A person, 2026-01-01T00:00:00Z\n    ") {
+	if _, text := runText(t, []string{"document", "pdf", "check", signed}); !strings.Contains(text, "  valid PDF, 0 warnings, 1 signature (1 not checked in full: read its problems)\n  signature Signature1: unknown, by A person, 2026-01-01T00:00:00Z\n    ") {
 		t.Errorf("text %q", text)
 	}
 
@@ -306,5 +306,15 @@ func TestPDFPartsDryRun(t *testing.T) {
 	}
 	if ents, _ := os.ReadDir(d); len(ents) != 0 {
 		t.Errorf("a dry run wrote %v", ents)
+	}
+}
+
+// image extract on a PDF without pictures says so: "no files written" next
+// to a note that it saved pictures would contradict itself.
+func TestPDFImageExtractWithoutPictures(t *testing.T) {
+	in := plainPDF(t)
+	code, text := runText(t, []string{"document", "pdf", "image", "extract", in, "--to-dir", filepath.Join(t.TempDir(), "imgs")})
+	if code != 0 || text != "no files written\nthe PDF holds no pictures; pages are not drawn as pictures\n" {
+		t.Errorf("exit %d, text %q", code, text)
 	}
 }

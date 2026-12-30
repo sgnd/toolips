@@ -622,3 +622,48 @@ func TestMarkdownKeepsLinksApart(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// Each request that gives no page is counted in Failed and named in
+// Problems: a fetch that fails, a redirect to another host, a status of 400
+// or more, and a sitemap robots.txt names that cannot be read. The usual
+// /sitemap.xml missing is no problem.
+func TestCrawlFailuresAreProblems(t *testing.T) {
+	away, _ := url.Parse("https://other.test/x")
+	f := &fakeSite{pages: map[string]Response{
+		"https://site.test/robots.txt": {Status: 200, Body: []byte("Sitemap: https://site.test/gone.xml\nSitemap: https://site.test/down.xml\n")},
+		"https://site.test/":           htmlPage(`<a href="/away">1</a><a href="/down">2</a><a href="/gone">3</a><a href="/ok">4</a>`),
+		"https://site.test/away":       {Status: 200, URL: away},
+		"https://site.test/ok":         htmlPage(`<title>OK</title>`),
+	}}
+	broken := errors.New("connection reset")
+	get := func(ctx context.Context, u string) (Response, error) {
+		if strings.HasSuffix(u, "/down") || strings.HasSuffix(u, "/down.xml") {
+			f.asked = append(f.asked, u)
+			return Response{}, broken
+		}
+		return f.get(ctx, u)
+	}
+	c := Crawl{Get: get, Agent: "toolips", Limit: 10, Sleep: func(context.Context, time.Duration) error { return nil }}
+	s, err := c.List(context.Background(), mustURL(t, "https://site.test/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"the sitemap https://site.test/gone.xml answered 404 Not Found",
+		"the sitemap https://site.test/down.xml cannot be read: connection reset",
+		"https://site.test/away is redirected to another host: https://other.test/x",
+		"https://site.test/down cannot be fetched: connection reset",
+		"https://site.test/gone answered 404 Not Found",
+	}
+	if !slices.Equal(s.Problems, want) || s.Failed != len(want) {
+		t.Errorf("failed %d, problems %q\nwant %q", s.Failed, s.Problems, want)
+	}
+
+	// No sitemap at the usual place and every page fine: no problem.
+	f = &fakeSite{pages: map[string]Response{"https://site.test/": htmlPage(`<title>Home</title>`)}}
+	c.Get = f.get
+	s, err = c.List(context.Background(), mustURL(t, "https://site.test/"))
+	if err != nil || s.Failed != 0 || len(s.Problems) != 0 {
+		t.Errorf("a clean site: failed %d, problems %q, %v", s.Failed, s.Problems, err)
+	}
+}

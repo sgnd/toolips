@@ -36,8 +36,25 @@ Other text in the answers:
 
 - The help of `agent skill install`, the README, AGENTS.md and the skill say exactly which callers the person tier stops: a caller counts as a person only when standard input is a terminal, no agent variable Toolips knows is set, and no agent program it knows runs above it. More agent environment variables are recognised: `AI_AGENT`, `CLAUDE_CODE`, `CODEX_CI`, `CODEX_THREAD_ID`, `OPENCODE_CLIENT`, `AUGMENT_AGENT`, `ANTIGRAVITY_AGENT`, `COPILOT_CLI` and `COPILOT_AGENT_SESSION_ID`.
 
+These change the exit code or result of stable commands; each corrects a wrong answer (details under Fixed):
+
+- `web site list` exits 5 (`HTTP_DENIED`) instead of 0 when a page or a named sitemap fails; the list still prints first.
+- `snippet exec --watch` ends with an error instead of ok when a step failed on a watched file.
+- `document pdf show` on a PDF that needs a password answers ok (exit 0, with `locked`) instead of `PDF_PASSWORD_WRONG` (exit 4).
+
 ### Fixed
 
+- A checking command no longer prints "no problems found" after a failure or skipped work. The clean verdict is now printed only when the check ran to its end; above an error there is none.
+- `web site list`: a page that answers 400 or more (also the start page), a page that cannot be fetched or is redirected to another host, and a sitemap that robots.txt names but that cannot be read are problems; the list still prints and ends in `HTTP_DENIED` (exit 5). Before, it said "no problems found" and exit 0. New field `data.failed` counts them. A start page robots.txt disallows no longer prints an empty word (`from the ,`).
+- `network email test`: a server that is no mail server, cannot be reached, or fails the TLS handshake of `--tls` no longer prints "no problems found" above the error.
+- `snippet exec --watch`: a step that fails on a watched file no longer ends the run as ok. The watch goes on; at `--timeout` the run ends with the error of the first file that failed, and the new field `data.failed` counts those files. A step that `--timeout` cuts off while it runs is no failure: the new field `data.stopped` counts it.
+- `document pdf check`: a signature that cannot be checked in full here is named on the file's line ("1 signature (1 not checked in full: read its problems)"), so "valid PDF" never reads as a valid signature.
+- `document pdf show` on a PDF that needs a password (as `document pdf encrypt` makes it) shows its version, size and that it is encrypted, without the password, and says how to read the rest; before, it failed with `PDF_PASSWORD_WRONG`. New field `data.files[].locked`.
+- `network tls check` on a host whose certificate this machine does not trust (self-signed, a private CA, another name, expired) shows the certificate's dates, subject and issuer, and says in plain words why it is not trusted, still with `TLS_FAILED` (exit 4). New field `data.untrusted`.
+- `document pdf image extract` on a PDF without pictures says "the PDF holds no pictures", not that it saved them.
+- A mistyped command offers the close spelling in text too ("Did you mean "merge"?"), as JSON did in `error.suggestion`.
+- README, Uninstall: an install with `--project` has its own line (`rm -rf .claude/skills/toolips .agents/skills/toolips`); a docs test holds the section to every folder Toolips writes on each system.
+- README: a compare command gives exit 0 when its inputs differ, and a check command fails when its check fails; this was said in each command's help only.
 - README, Uninstall: step 4 said Toolips keeps no cache or log, untrue since v1.4.0. Step 3 now names everything in the folder `toolips`: `snippets`, `config.json`, `engines` and `runs`. A docs test holds the README to the names the code writes.
 
 ## v1.4.0 - 2026-12-29

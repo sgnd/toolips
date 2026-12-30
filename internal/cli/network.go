@@ -20,6 +20,9 @@ func tlsCheck() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Check a host's TLS certificate: expiry, chain and protocol. It connects to
 the host you name.
+A certificate this machine does not trust (self-signed, a private CA,
+another name, expired) is TLS_FAILED (exit 4), and the answer still shows
+its dates, subject and issuer (data.untrusted is true).
 The host may be a name, host:port or an https:// URL; a port there wins over
 the default of --port.`,
 		Args: cobra.ExactArgs(1),
@@ -36,6 +39,9 @@ the default of --port.`,
 				code := out.CodeTLSFailed
 				if res.Dial {
 					code = out.CodeHostUnreachable
+				}
+				if res.Untrusted {
+					return softFail(cmd, res, out.E(out.CodeTLSFailed, "an internal host often uses its own CA: the certificate above is what it sent; trust its CA on this machine for a clean check", "%s", res.Error))
 				}
 				return softFail(cmd, res, netErr(cmd, res.Err, code, "check the host, the port and the network", res.Error))
 			}

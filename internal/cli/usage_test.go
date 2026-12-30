@@ -152,3 +152,16 @@ func TestVersionFlag(t *testing.T) {
 		}
 	}
 }
+
+// A close spelling of a command is offered in text as it is in JSON
+// (error.suggestion).
+func TestUnknownCommandSuggestsInText(t *testing.T) {
+	code, _, se := runTextErr(t, []string{"document", "pdf", "merg"})
+	if code != 2 || !strings.Contains(se, `Did you mean "merge"?`) {
+		t.Errorf("exit %d, stderr:\n%s", code, se)
+	}
+	code, env := runFailure(t, []string{"document", "pdf", "merg", "-o", "json"})
+	if code != 2 || errOf(env)["suggestion"] != "merge" {
+		t.Errorf("json: exit %d, error %v", code, errOf(env))
+	}
+}

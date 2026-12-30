@@ -525,6 +525,8 @@ type execOut struct {
 	Steps   []stepRun `json:"steps"`
 	Watch   string    `json:"watch,omitempty"`
 	Files   int       `json:"files,omitempty"`
+	Failed  int       `json:"failed,omitempty"`  // watched files a step failed on
+	Stopped int       `json:"stopped,omitempty"` // watched files --timeout cut off
 	Note    string    `json:"note,omitempty"`
 	// shown says the step lines were printed on stderr as each step
 	// ended; the answer then does not print them again.
@@ -705,7 +707,10 @@ With --watch DIR the snippet runs on each new file in DIR, once the file has
 stopped growing, until Ctrl-C (CANCELLED, exit 1) or --timeout. Files that
 were there at the start, hidden files, and files that appear while the steps
 run (taken as their results) are not run on. Write the results to another
-folder (--to-dir) to keep DIR for new inputs.
+folder (--to-dir) to keep DIR for new inputs. A step that fails stops that
+file only and the watch goes on; at --timeout the run ends with the error
+of the first file that failed (data.failed counts them), not as ok. A step
+that --timeout cuts off is no failure: data.stopped counts it.
 
 ` + snippetHelp,
 		Example: `  toolips snippet exec shrink photo.jpg
@@ -778,10 +783,14 @@ folder (--to-dir) to keep DIR for new inputs.
 			}
 			res.Watch = watch
 			e := watchFolder(ctx, cmd, watch, steps, approved, &res)
+			res.Note = fmt.Sprintf("watched %s until --timeout; ran on %d files", watch, res.Files)
+			if res.Stopped > 0 {
+				res.Note += fmt.Sprintf(", %d stopped by --timeout", res.Stopped)
+			}
 			if e != nil {
+				res.Note += fmt.Sprintf(", %d failed", res.Failed)
 				return softFail(cmd, res, e)
 			}
-			res.Note = fmt.Sprintf("watched %s until --timeout; ran on %d files", watch, res.Files)
 			return done(cmd, res)
 		},
 	}
@@ -810,7 +819,8 @@ func folderFiles(dir string) map[string]string {
 }
 
 // watchFolder runs the steps on each new file of dir until ctx ends. A
-// failing step stops that file only.
+// failing step stops that file only; the watch goes on, and when it ends it
+// returns the error of the first file that failed, so the run is not ok.
 func watchFolder(ctx context.Context, cmd *cobra.Command, dir string, steps []stepInfo, approved bool, res *execOut) *out.Error {
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs
@@ -820,12 +830,13 @@ func watchFolder(ctx context.Context, cmd *cobra.Command, dir string, steps []st
 		seen[name] = true
 	}
 	last := map[string]string{}
+	var first *out.Error
 	tick := time.NewTicker(watchInterval)
 	defer tick.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
+			return first
 		case <-tick.C:
 		}
 		now := folderFiles(dir)
@@ -843,8 +854,18 @@ func watchFolder(ctx context.Context, cmd *cobra.Command, dir string, steps []st
 		for _, name := range ready {
 			seen[name] = true
 			delete(last, name)
-			runs, _ := runSteps(ctx, cmd, steps, filepath.Join(dir, name), approved)
+			runs, e := runSteps(ctx, cmd, steps, filepath.Join(dir, name), approved)
 			res.Files++
+			switch {
+			case e != nil && ctx.Err() != nil && e.Code == out.CodeCancelled.Name:
+				// Cut off by --timeout while it ran: no result, no failure.
+				res.Stopped++
+			case e != nil:
+				res.Failed++
+				if first == nil {
+					first = e
+				}
+			}
 			res.Steps = append(res.Steps, runs...)
 			if len(res.Steps) > maxWatchResults {
 				res.Steps = res.Steps[len(res.Steps)-maxWatchResults:]
@@ -853,7 +874,7 @@ func watchFolder(ctx context.Context, cmd *cobra.Command, dir string, steps []st
 				seen[n] = true
 			}
 			if ctx.Err() != nil {
-				return nil
+				return first
 			}
 		}
 	}

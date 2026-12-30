@@ -455,13 +455,19 @@ type watchLoop struct {
 	err   *out.Error
 }
 
-// startWatchLoop starts the loop with the given tick.
-func startWatchLoop(t *testing.T, tick time.Duration, res *execOut) *watchLoop {
+// startWatchLoop starts the loop with the given tick. after is the rest of
+// the step's script, run after it adds its line; without it the step
+// answers ok.
+func startWatchLoop(t *testing.T, tick time.Duration, res *execOut, after ...string) *watchLoop {
 	t.Helper()
 	jsonPrinter(t)
 	w := &watchLoop{dir: t.TempDir(), lines: filepath.Join(t.TempDir(), "runs")}
 	// The step adds the size of its input ($3) to the file of lines.
-	runAs(t, script(t, "wc -c < \"$3\" | tr -d ' ' >> '"+w.lines+"'"))
+	answer := []string{`echo '{"ok":true,"command":"file.hash","data":{}}'`}
+	if len(after) > 0 {
+		answer = after
+	}
+	runAs(t, script(t, "wc -c < \"$3\" | tr -d ' ' >> '"+w.lines+"'\n"+strings.Join(answer, "\n")))
 	old := watchInterval
 	watchInterval = tick
 	t.Cleanup(func() { watchInterval = old })
@@ -515,6 +521,46 @@ func TestWatchRunsOnEachReadyFile(t *testing.T) {
 	if total := w.runs(); got != 2 || w.err != nil || res.Files != total || len(res.Steps) != total {
 		t.Errorf("ran %d, files %d, steps %d, %v; want 2 and %d", got, res.Files, len(res.Steps), w.err, total)
 	}
+}
+
+// A step that fails on a watched file does not stop the watch, but the
+// watch ends with that error and counts the file as failed: the run is not
+// ok. The watch stops only after the failing step has ended.
+func TestWatchEndsWithTheFirstFailure(t *testing.T) {
+	res := &execOut{}
+	ended := filepath.Join(t.TempDir(), "ended")
+	w := startWatchLoop(t, 50*time.Millisecond, res, `echo '{"ok":false,"command":"file.hash","error":{"code":"READ_FAILED","message":"cannot read it","exit":1}}'`, "touch '"+ended+"'", "exit 1")
+	w.try(t, 1, func(i int) {
+		_ = os.WriteFile(filepath.Join(w.dir, fmt.Sprintf("bad-%d.txt", i)), []byte("a"), 0o644)
+	})
+	waitFor(t, "the failing step to end", exists(ended))
+	w.stop()
+	if w.err == nil || w.err.Code != "READ_FAILED" || res.Failed < 1 || res.Stopped+res.Failed != res.Files {
+		t.Errorf("error %v, failed %d, stopped %d of %d files; want READ_FAILED", w.err, res.Failed, res.Stopped, res.Files)
+	}
+}
+
+// A step that the end of the watch (--timeout) cuts off is no failure: it
+// is counted as stopped, and the watch ends ok.
+func TestWatchStepCutOffIsNoFailure(t *testing.T) {
+	res := &execOut{}
+	started := filepath.Join(t.TempDir(), "started")
+	w := startWatchLoop(t, 50*time.Millisecond, res, "touch '"+started+"'", "exec sleep 30")
+	// A file written before the loop read the folder is never run on, so
+	// try writes new ones until a step starts.
+	w.try(t, 1, func(i int) {
+		_ = os.WriteFile(filepath.Join(w.dir, fmt.Sprintf("slow-%d.txt", i)), []byte("a"), 0o644)
+	})
+	waitFor(t, "the slow step to start", exists(started))
+	w.stop()
+	if w.err != nil || res.Failed != 0 || res.Stopped != 1 || res.Files != 1 {
+		t.Errorf("error %v, failed %d, stopped %d of %d files; want no error and 1 stopped", w.err, res.Failed, res.Stopped, res.Files)
+	}
+}
+
+// exists says whether the file p is there.
+func exists(p string) func() bool {
+	return func() bool { _, err := os.Stat(p); return err == nil }
 }
 
 // A watch waits until a file stops growing, then runs on the whole file.

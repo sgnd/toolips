@@ -225,8 +225,9 @@ func TestHelpShape(t *testing.T) {
 }
 
 // The README's Uninstall section removes what toolips writes: the binary
-// from both folders install.sh picks, and every skill folder of
-// `agent skill install`.
+// from both folders install.sh picks, every skill folder of
+// `agent skill install` (also the copies of --project, with a line of their
+// own), the config folder on each system and the staging folders.
 func TestReadmeUninstallNamesWhatToolipsWrites(t *testing.T) {
 	readme := repoFile(t, "README.md")
 	i := strings.Index(readme, "\n## Uninstall\n")
@@ -238,10 +239,17 @@ func TestReadmeUninstallNamesWhatToolipsWrites(t *testing.T) {
 		section = section[:j+1]
 	}
 	install := repoFile(t, "install.sh")
-	want := []string{"/usr/local/bin/toolips", "~/.local/bin/toolips", "--project", ".toolips-stage-"}
+	// The folder of settings, snippets, engines and runs on each system,
+	// as confx.Dir finds it.
+	want := []string{"/usr/local/bin/toolips", "~/.local/bin/toolips", "--project", ".toolips-stage-",
+		"~/.config/toolips", `"$HOME/Library/Application Support/toolips"`, "$XDG_CONFIG_HOME/toolips", `%AppData%\toolips`}
+	project := "rm -rf"
 	for _, d := range skillDirs {
 		want = append(want, "~/"+d+"/toolips")
+		project += " " + d + "/toolips"
 	}
+	// A --project install has its own line, run in that project folder.
+	want = append(want, project+"\n")
 	for _, w := range want {
 		if !strings.Contains(section, w) {
 			t.Errorf("the Uninstall section does not name %q", w)
@@ -382,6 +390,27 @@ func TestReadmeNamesWhatToolipsKeeps(t *testing.T) {
 		body := strings.ToLower(strings.Join(strings.Fields(repoFile(t, f...)), " "))
 		if m := noCacheOrLog.FindString(body); m != "" {
 			t.Errorf("%s says %q, but Toolips keeps the logs of long runs", filepath.Join(f...), m)
+		}
+	}
+}
+
+// A compare command answers exit 0 when its inputs differ, and both its
+// help and the README's exit section say so plainly.
+func TestCompareExitCodeIsDocumented(t *testing.T) {
+	readme := strings.Join(strings.Fields(repoFile(t, "README.md")), " ")
+	if !strings.Contains(readme, "gives exit 0 when its inputs differ") {
+		t.Error("the README does not say a compare command gives exit 0 when its inputs differ")
+	}
+	for _, path := range [][]string{{"image", "compare"}, {"file", "compare"}, {"data", "json", "compare"}, {"data", "yaml", "compare"}, {"data", "csv", "compare"}} {
+		cmd, _, err := newRoot().Find(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if long := strings.Join(strings.Fields(cmd.Long), " "); !strings.Contains(long, "the exit code is 0") {
+			t.Errorf("%v: the help does not say the exit code is 0 when the inputs differ", path)
+		}
+		if !strings.Contains(readme, "`"+strings.Join(path, " ")+"`") {
+			t.Errorf("%v: not named in the README", path)
 		}
 	}
 }
