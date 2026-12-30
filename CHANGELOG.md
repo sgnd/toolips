@@ -4,6 +4,12 @@ All notable changes to Toolips are listed here.
 
 ## Unreleased
 
+### Changed
+
+These change the exit code of stable commands for an input that a script should not take as good:
+
+- `data yaml check` and `data toml check` on an empty input (0 bytes) are `YAML_INVALID` and `TOML_INVALID` (exit 2), as `data csv check`, `json check` and `xml check` are, not valid (exit 0). An empty file is valid by both specs, but it is how a failed download or export looks.
+
 ### Fixed
 
 - A misspelt command name after a flag that takes a value (`toolips document pdf --to x.pdf mrege a.pdf`) names the misspelt word, not the flag's value.

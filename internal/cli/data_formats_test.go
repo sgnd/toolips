@@ -238,3 +238,18 @@ func TestQueryTimeout(t *testing.T) {
 		t.Errorf("no --timeout: exit %d, %v", code, env)
 	}
 }
+
+// An empty input (0 bytes) is how a failed download looks: data yaml check
+// and toml check refuse it as data csv check, json check and xml check do.
+func TestDataCheckRefusesAnEmptyFile(t *testing.T) {
+	for _, f := range []struct{ format, code string }{{"yaml", "YAML_INVALID"}, {"toml", "TOML_INVALID"}} {
+		p := filepath.Join(t.TempDir(), "empty."+f.format)
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		code, env := runFailure(t, []string{"data", f.format, "check", p, "-o", "json"})
+		if e := errOf(env); code != 2 || e["code"] != f.code || env["ok"] != false {
+			t.Errorf("%s: exit %d, ok %v, error %v; want %s, exit 2", f.format, code, env["ok"], e, f.code)
+		}
+	}
+}
