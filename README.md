@@ -110,13 +110,20 @@ toolips network tls check example.com
 ```
 
 A command is `toolips TYPE [KIND] [AREA] VERB INPUT [flags]`. Add `--help` at
-any level to see what is under it. `toolips schema` prints every command, with
-its flags and tier, as JSON.
+any level to see what is under it. A level named without a command
+(`toolips`, `toolips document`) shows that help at a terminal; piped, it
+answers `USAGE` (exit 2) with the choices, so an agent gets an answer it can
+read. `toolips --version` (or `-v`) prints what `toolips version` prints.
+`toolips schema` prints every command, with its flags and tier, as JSON;
+`completion`, which prints a shell script, is not in it.
 
 Agents: add `-o json` (or pipe stdout). Read `error.hint` on failure.
 The agent skill is [skills/toolips/SKILL.md](skills/toolips/SKILL.md).
 
 ## Connect your AI agent
+
+Run this in your own terminal; in an AI tool's shell it stops with
+`NEEDS_PERSON` (see below):
 
 ```sh
 toolips agent skill install            # Claude Code, Codex, Cursor, Gemini CLI
@@ -141,7 +148,7 @@ use [AGENTS.md](AGENTS.md).
 
 | Command | What it does |
 |---|---|
-| `document pdf merge / split / compress / rotate` | PDF editing (pdfcpu) |
+| `document pdf merge / split / compress / rotate` | PDF editing (pdfcpu). `merge` reads a quoted glob (`"*.pdf"`) in name order, adds a bookmark per input named by its file name, and writes `merged.pdf` when `--to` is left out |
 | `document pdf show` | Pages, page size, metadata, encryption |
 | `document pdf encrypt / decrypt` | Add or remove a password (AES-256) |
 | `document pdf edit` | Several changes in one run: `--watermark`, `--number`, then `--nup` (several pages per sheet) or `--booklet` (print and fold) |
