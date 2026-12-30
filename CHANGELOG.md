@@ -2,7 +2,9 @@
 
 All notable changes to Toolips are listed here.
 
-## Unreleased
+## v1.5.0 - 2026-12-30
+
+New `file` commands (experimental: the README section "Stability" and each command's help say so), and fixes that make checking commands give no clean verdict after a failure.
 
 ### Added
 

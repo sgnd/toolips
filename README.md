@@ -392,7 +392,8 @@ get`, `set` and `show`. Experimental in v1.4.0: `engine install`, `list`,
 `extract` and `show`, and `audio convert`, `compress` and `trim`, and
 `document word convert`, `sheet convert`, `slide convert` and `pdf
 convert`, and `archive create`, `convert`, `list`, `check` and `extract`.
-Experimental in the next release: `file show`, `list`, `compare`, `move`, `encrypt` and `decrypt`.
+Experimental in v1.5.0: `file show`, `list`,
+`compare`, `move`, `encrypt` and `decrypt`.
 
 ## Size and memory
 

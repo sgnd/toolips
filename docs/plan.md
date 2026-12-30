@@ -34,7 +34,7 @@ TinyPNG and file converters. Every command follows one grammar:
 
 ## Works today
 
-As of v1.4.0. `toolips schema` prints every command with its flags as JSON.
+As of v1.5.0. `toolips schema` prints every command with its flags as JSON.
 The rows marked experimental may still change in the next minor release
 (README, section "Stability").
 
@@ -47,7 +47,7 @@ The rows marked experimental may still change in the next minor release
 | Images | `image compress`, `resize`, `convert`, `crop`, `rotate`, `edit` (watermark, grayscale) on many files, a folder or a glob. Reads JPG, PNG, GIF, WebP, BMP, TIFF; writes JPG, PNG, GIF. `image strip` removes EXIF and GPS data from JPG and PNG without re-encoding. `image merge` puts images into one PDF |
 | QR codes | `image qr create` makes a QR code PNG from a text or a URL |
 | More images | `image compare`, `qr read`, `barcode create`, `icon create`, `chart create`, `color convert` and `color extract` |
-| Files | `file hash` (SHA-256 and others, or an HMAC with `--key-file`) and `file check` against a `checksums.txt` |
+| Files | `file hash` (SHA-256 and others, or an HMAC with `--key-file`) and `file check` against a `checksums.txt`. Experimental: `file show` (what a file holds by its first bytes), `list` (a folder, or files with the same content), `compare`, `move`, and `encrypt` and `decrypt` (age, to post-quantum keys or a passphrase) |
 | Network | `network tls check`, `http show`, `dns show`, `email check`, `domain list`. `tls check` and `http show` connect to the host you name, and `http show` follows redirects to other hosts; `dns show` and `email check` ask your DNS resolver or `--server`; `domain list` asks crt.sh, a public certificate log service. `http show` and `domain list` use `HTTP_PROXY` or `HTTPS_PROXY` when set. `http show` reads at most 64 KiB of response headers and shows at most 100 values of up to 2048 bytes each, with names of up to 256 bytes |
 | Local network | `network dns check`, `domain check`, `ip list`, `port list`, `route show`, `email read` and `email test`. `ip list`, `port list` on another host and `email test --send` need `--yes` from an agent |
 | Web pages | `web page read` (a page as Markdown), `extract`, `check`, and `web site list` (one host, from its sitemap or links, paced and within robots.txt) |
