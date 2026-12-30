@@ -207,6 +207,10 @@ func TestMisspeltCommandBeforeAFlag(t *testing.T) {
 		{[]string{"documnet", "pdf", "merge", "a.pdf", "b.pdf", "--to", "x.pdf"}, "documnet", "document"},
 		{[]string{"document", "pdf", "mrege", "a.pdf", "b.pdf", "--to", "x.pdf"}, "mrege", "merge"},
 		{[]string{"-o", "json", "document", "pdf", "mrege", "a.pdf", "--to", "x.pdf"}, "mrege", "merge"},
+		// The value of a flag that takes one is not the command word.
+		{[]string{"document", "pdf", "--to", "x.pdf", "mrege", "a.pdf"}, "mrege", "merge"},
+		{[]string{"document", "pdf", "--pages", "1-2", "--to=y.pdf", "rotat", "a.pdf"}, "rotat", "rotate"},
+		{[]string{"document", "pdf", "--dry-run", "mrege", "a.pdf", "--to", "x.pdf"}, "mrege", "merge"},
 	}
 	for _, c := range cases {
 		code, env := runFailure(t, append(c.args, "-o", "json"))
@@ -308,5 +312,17 @@ func TestPDFShowLockedSaysUnknown(t *testing.T) {
 	f := dataOf(env)["files"].([]any)[0].(map[string]any)
 	if code != 0 || f["locked"] != true || jsonType(f["pages"]) != "number" || jsonType(f["form"]) != "bool" || jsonType(f["signatures"]) != "bool" {
 		t.Errorf("json: exit %d, file %v", code, f)
+	}
+}
+
+// `help` is not a command: the answer says that help is --help at each level.
+func TestHelpWordPointsToTheFlag(t *testing.T) {
+	for _, args := range [][]string{{"help"}, {"document", "pdf", "help"}, {"help", "document"}} {
+		code, env := runFailure(t, append(args, "-o", "json"))
+		e := errOf(env)
+		msg, _ := e["message"].(string)
+		if code != out.ExitInvalid || !strings.Contains(msg, "--help") {
+			t.Errorf("%v: exit %d, error %v; want USAGE naming --help", args, code, e)
+		}
 	}
 }

@@ -2,6 +2,13 @@
 
 All notable changes to Toolips are listed here.
 
+## Unreleased
+
+### Fixed
+
+- A misspelt command name after a flag that takes a value (`toolips document pdf --to x.pdf mrege a.pdf`) names the misspelt word, not the flag's value.
+- `toolips help` says that help is the `--help` flag at every level, instead of only `unknown command "help"`.
+
 ## v1.5.1 - 2026-12-30
 
 A patch: commands that answered ok on a wrong or partial result now say so.

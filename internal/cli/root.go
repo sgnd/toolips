@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"golang.org/x/term"
 
 	"github.com/sgnd/toolips/internal/enginex"
@@ -348,6 +349,11 @@ func plural(n int, word string) string {
 func unknownCommand(c *cobra.Command, name string) error {
 	e := out.Usage("unknown command %q for %q", name, c.CommandPath())
 	e.Hint = "run `" + c.CommandPath() + " --help` to see the commands"
+	if name == "help" {
+		e = out.Usage("there is no help command: help is the --help flag, at every level")
+		e.Hint = "run `" + c.CommandPath() + " --help`, or `toolips COMMAND --help` for one command"
+		return e
+	}
 	c.SuggestionsMinimumDistance = 2
 	if s := c.SuggestionsFor(name); len(s) > 0 {
 		e.Suggestion = s[0]
@@ -355,14 +361,15 @@ func unknownCommand(c *cobra.Command, name string) error {
 	return e
 }
 
-// wordAfter is the first argument that is not a flag after the words that
-// named the group c, or "" when there is none.
+// wordAfter is the first argument that is not a flag or the value of one
+// after the words that named the group c, or "" when there is none.
 func wordAfter(c *cobra.Command, args []string) string {
 	skip := len(strings.Fields(c.CommandPath())) - 1
+	takes := valueFlags(c.Root())
 	for i := 0; i < len(args) && args[i] != "--"; i++ {
 		a := args[i]
 		switch {
-		case a == "-o" || a == "--output":
+		case strings.HasPrefix(a, "-") && !strings.Contains(a, "=") && takes[strings.TrimLeft(a, "-")]:
 			i++
 		case strings.HasPrefix(a, "-"):
 		case skip > 0:
@@ -372,6 +379,30 @@ func wordAfter(c *cobra.Command, args []string) string {
 		}
 	}
 	return ""
+}
+
+// valueFlags is the set of flag names and shorthands, anywhere under root,
+// that take a value: the word after such a flag is its value.
+func valueFlags(root *cobra.Command) map[string]bool {
+	takes := map[string]bool{}
+	add := func(f *pflag.Flag) {
+		if f.NoOptDefVal == "" {
+			takes[f.Name] = true
+			if f.Shorthand != "" {
+				takes[f.Shorthand] = true
+			}
+		}
+	}
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		c.LocalFlags().VisitAll(add)
+		c.PersistentFlags().VisitAll(add)
+		for _, ch := range c.Commands() {
+			walk(ch)
+		}
+	}
+	walk(root)
+	return takes
 }
 
 func childNames(c *cobra.Command) []string {
