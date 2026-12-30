@@ -1008,3 +1008,30 @@ func TestFileCheckSummaryNamesTheStates(t *testing.T) {
 		t.Errorf("missing: exit %d, message %q; want HASH_MISMATCH naming 1 missing", code, msg)
 	}
 }
+
+// `file hash FOLDER` takes dot files and follows symlinks, where `file list`
+// leaves dot names out and shows links as links: its help says so, and the
+// behaviour is pinned.
+func TestFileHashFolderTakesDotFilesAndLinks(t *testing.T) {
+	leaf, _, err := newRoot().Find([]string{"file", "hash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"dot", "symlink", "file list"} {
+		if !strings.Contains(leaf.Long, want) {
+			t.Errorf("file hash help lacks %q:\n%s", want, leaf.Long)
+		}
+	}
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "a"), []byte("a"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, ".hid"), []byte("b"), 0o644)
+	if err := os.Symlink("a", filepath.Join(dir, "link")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	raw := runJSONRaw(t, []string{"file", "hash", dir, "-o", "json"})
+	for _, name := range []string{".hid", "link"} {
+		if !strings.Contains(raw, filepath.Join(dir, name)) {
+			t.Errorf("file hash %s left out %s: %s", dir, name, raw)
+		}
+	}
+}

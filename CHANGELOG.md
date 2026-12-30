@@ -10,6 +10,7 @@ All notable changes to Toolips are listed here.
 - `file check --sum-file` refuses a list saved from `file hash --key-file` as `SUM_FILE_INVALID` (exit 2) with a hint about the key. Such a list holds HMACs, not checksums; before, every file was a mismatch (`HASH_MISMATCH`, exit 1) with a hint to download it again.
 - The summary of `file check` names the states that failed (`1 of 2 files are not ok: 1 missing`), not "did not match" for a file that is missing or not in the list.
 - `file move` to a folder that does not exist, or of a folder into itself, says so in plain words, also in a dry run, where it printed the system's error with a hint about write access (and a dry run answered ok).
+- The help of `file hash` says that a folder gives its dot files too and that a symlink is hashed as the file it points to, where `file list` hides dot names without `--all` and shows links as links.
 - `toolips help` says that help is the `--help` flag at every level, instead of only `unknown command "help"`.
 
 ## v1.5.1 - 2026-12-30
