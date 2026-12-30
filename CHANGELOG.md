@@ -2,7 +2,13 @@
 
 All notable changes to Toolips are listed here.
 
-## Unreleased
+## v1.5.0 - 2026-12-30
+
+New `file` commands (experimental: the README section "Stability" and each command's help say so), the engine, video, audio, Office and archive commands of v1.4.0 made stable, and fixes that make checking commands give no clean verdict after a failure.
+
+### Now stable
+
+The 22 commands that were experimental in v1.4.0 are now stable, as the v1.4.0 notes promised: `engine install`, `list`, `test` and `uninstall`, `status`, `video convert`, `compress`, `trim`, `extract` and `show`, `audio convert`, `compress` and `trim`, `document word convert`, `sheet convert`, `slide convert` and `pdf convert`, and `archive list`, `check`, `extract`, `create` and `convert`. Until v2.0.0 each keeps its name, each of its flags keeps its name and meaning, and each field of its `-o json` answer keeps its name and type; its error codes keep their meaning and exit code. Their help no longer ends with the experimental sentence. A test runs each of them on local files, with stand-in engines, and pins every field of its `data` with its JSON type. The `file` commands added in this release are experimental.
 
 ### Added
 
@@ -15,6 +21,14 @@ All notable changes to Toolips are listed here.
 - `install.sh` shows curl's progress bar while it downloads the archive, when its error output is a terminal.
 
 ### Changed
+
+- The help of `agent skill install`, the README, AGENTS.md and the skill say exactly which callers the person tier stops: a caller counts as a person only when standard input is a terminal, no agent variable Toolips knows is set, and no agent program it knows runs above it. More agent environment variables are recognised: `AI_AGENT`, `CLAUDE_CODE`, `CODEX_CI`, `CODEX_THREAD_ID`, `OPENCODE_CLIENT`, `AUGMENT_AGENT`, `ANTIGRAVITY_AGENT`, `COPILOT_CLI` and `COPILOT_AGENT_SESSION_ID`.
+
+These change the exit code or result of stable commands; each corrects a wrong answer (details under Fixed):
+
+- `web site list` exits 5 (`HTTP_DENIED`) instead of 0 when a page or a named sitemap fails; the list still prints first.
+- `snippet exec --watch` ends with an error instead of ok when a step failed on a watched file.
+- `document pdf show` on a PDF that needs a password answers ok (exit 0, with `locked`) instead of `PDF_PASSWORD_WRONG` (exit 4).
 
 Four answers change for an input that is missing or empty. A script that relied on the old answer sees a different exit code or message:
 
@@ -33,14 +47,6 @@ Other text in the answers:
 - An output folder that is missing and cannot be made says so: `cannot write /x: the folder does not exist and could not be made (...)`. Missing folders that can be made are still made; the help of `--to` now says so.
 - A dry run onto an output that exists still stops with `OUTPUT_EXISTS` (exit 8), as the real run would, and now says that in its message.
 - The help of `document pdf merge` says it adds a bookmark per input and writes `merged.pdf` without `--to`; the help of `schema` says `completion` is not in it. The README says a bare level answers `USAGE` when piped, and to run `agent skill install` in your own terminal.
-
-- The help of `agent skill install`, the README, AGENTS.md and the skill say exactly which callers the person tier stops: a caller counts as a person only when standard input is a terminal, no agent variable Toolips knows is set, and no agent program it knows runs above it. More agent environment variables are recognised: `AI_AGENT`, `CLAUDE_CODE`, `CODEX_CI`, `CODEX_THREAD_ID`, `OPENCODE_CLIENT`, `AUGMENT_AGENT`, `ANTIGRAVITY_AGENT`, `COPILOT_CLI` and `COPILOT_AGENT_SESSION_ID`.
-
-These change the exit code or result of stable commands; each corrects a wrong answer (details under Fixed):
-
-- `web site list` exits 5 (`HTTP_DENIED`) instead of 0 when a page or a named sitemap fails; the list still prints first.
-- `snippet exec --watch` ends with an error instead of ok when a step failed on a watched file.
-- `document pdf show` on a PDF that needs a password answers ok (exit 0, with `locked`) instead of `PDF_PASSWORD_WRONG` (exit 4).
 
 ### Fixed
 

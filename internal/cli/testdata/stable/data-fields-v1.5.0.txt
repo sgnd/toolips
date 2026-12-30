@@ -1,0 +1,192 @@
+video convert	count number
+video convert	engine object
+video convert	engine.from string
+video convert	engine.name string
+video convert	engine.path string
+video convert	files array
+video convert	files[] string
+video convert	video array
+video convert	video[] string
+video compress	count number
+video compress	engine object
+video compress	engine.from string
+video compress	engine.name string
+video compress	engine.path string
+video compress	files array
+video compress	files[] string
+video compress	video array
+video compress	video[] string
+video trim	count number
+video trim	engine object
+video trim	engine.from string
+video trim	engine.name string
+video trim	engine.path string
+video trim	files array
+video trim	files[] string
+video trim	video array
+video trim	video[] string
+video extract	count number
+video extract	engine object
+video extract	engine.from string
+video extract	engine.name string
+video extract	engine.path string
+video extract	files array
+video extract	files[] string
+video extract	video array
+video extract	video[] string
+audio convert	audio array
+audio convert	audio[] string
+audio convert	count number
+audio convert	engine object
+audio convert	engine.from string
+audio convert	engine.name string
+audio convert	engine.path string
+audio convert	files array
+audio convert	files[] string
+audio compress	audio array
+audio compress	audio[] string
+audio compress	count number
+audio compress	engine object
+audio compress	engine.from string
+audio compress	engine.name string
+audio compress	engine.path string
+audio compress	files array
+audio compress	files[] string
+audio trim	audio array
+audio trim	audio[] string
+audio trim	count number
+audio trim	engine object
+audio trim	engine.from string
+audio trim	engine.name string
+audio trim	engine.path string
+audio trim	files array
+audio trim	files[] string
+video show	bitrate_kbps number
+video show	duration_seconds number
+video show	engine object
+video show	engine.from string
+video show	engine.name string
+video show	engine.path string
+video show	format string
+video show	streams array
+video show	streams[] object
+video show	streams[].channels string
+video show	streams[].codec string
+video show	streams[].height number
+video show	streams[].index number
+video show	streams[].kind string
+video show	streams[].sample_rate number
+video show	streams[].width number
+video show	video array
+video show	video[] string
+engine test	engine array
+engine test	engine[] string
+engine test	from string
+engine test	name string
+engine test	path string
+engine test	pinned string
+engine test	version string
+document word convert	count number
+document word convert	document array
+document word convert	document[] string
+document word convert	engine object
+document word convert	engine.from string
+document word convert	engine.name string
+document word convert	engine.path string
+document word convert	files array
+document word convert	files[] string
+document sheet convert	count number
+document sheet convert	document array
+document sheet convert	document[] string
+document sheet convert	engine object
+document sheet convert	engine.from string
+document sheet convert	engine.name string
+document sheet convert	engine.path string
+document sheet convert	files array
+document sheet convert	files[] string
+document slide convert	count number
+document slide convert	document array
+document slide convert	document[] string
+document slide convert	engine object
+document slide convert	engine.from string
+document slide convert	engine.name string
+document slide convert	engine.path string
+document slide convert	files array
+document slide convert	files[] string
+document pdf convert	count number
+document pdf convert	document array
+document pdf convert	document[] string
+document pdf convert	engine object
+document pdf convert	engine.from string
+document pdf convert	engine.name string
+document pdf convert	engine.path string
+document pdf convert	files array
+document pdf convert	files[] string
+archive create	archive array
+archive create	archive[] string
+archive create	count number
+archive create	files array
+archive create	files[] string
+archive create	note string
+archive list	archive array
+archive list	archive[] string
+archive list	count number
+archive list	entries array
+archive list	entries[] object
+archive list	entries[].bytes number
+archive list	entries[].mode string
+archive list	entries[].modified_at string
+archive list	entries[].name string
+archive list	entries[].type string
+archive list	unpacked_bytes number
+archive check	archive array
+archive check	archive[] string
+archive check	entry_count number
+archive check	special array
+archive check	unpacked_bytes number
+archive check	unsafe array
+archive extract	archive array
+archive extract	archive[] string
+archive extract	count number
+archive extract	files array
+archive extract	files[] string
+archive convert	archive array
+archive convert	archive[] string
+archive convert	count number
+archive convert	files array
+archive convert	files[] string
+archive convert	note string
+status	runs array
+status	runs[] object
+status	runs[].command string
+status	runs[].exit number
+status	runs[].id string
+status	runs[].pid number
+status	runs[].started string
+status	runs[].state string
+engine install	engine array
+engine install	engine[] string
+engine install	licence string
+engine install	name string
+engine install	path string
+engine install	sha256 string
+engine install	size number
+engine install	source string
+engine install	url string
+engine install	verified bool
+engine install	version string
+engine list	engines array
+engine list	engines[] object
+engine list	engines[].available bool
+engine list	engines[].from string
+engine list	engines[].installed string
+engine list	engines[].licence string
+engine list	engines[].name string
+engine list	engines[].size number
+engine list	engines[].uses string
+engine list	engines[].version string
+engine uninstall	engine array
+engine uninstall	engine[] string
+engine uninstall	name string
+engine uninstall	path string
+engine uninstall	removed bool
