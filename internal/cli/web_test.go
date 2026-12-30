@@ -218,3 +218,78 @@ func TestWebErrors(t *testing.T) {
 		t.Errorf("with --yes: exit %d", code)
 	}
 }
+
+// failSite serves robots.txt (robots) and the pages of pages; any other
+// path answers 404.
+func failSite(t *testing.T, robots string, pages map[string]string) *httptest.Server {
+	t.Helper()
+	var s *httptest.Server
+	s = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = w.Write([]byte(strings.ReplaceAll(robots, "SITE", s.URL)))
+			return
+		}
+		body, ok := pages[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasPrefix(body, "redirect:") {
+			http.Redirect(w, r, strings.TrimPrefix(body, "redirect:"), http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(s.Close)
+	old := webWait
+	webWait = time.Millisecond
+	t.Cleanup(func() { webWait = old })
+	return s
+}
+
+// A site list never says "no problems found" after a request that gave no
+// page or after a skipped start: each such case is a problem, in text and
+// JSON, and the exit code is HTTP_DENIED's.
+func TestWebSiteListFailuresAreProblems(t *testing.T) {
+	home := `<title>Home</title><a href="/missing.html">Broken</a>`
+	for _, c := range []struct {
+		name, robots, start string
+		pages               map[string]string
+		problem             string // in data.problems; "" for none
+	}{
+		{"a listed page answers 404", "", "/", map[string]string{"/": home}, "/missing.html answered 404 Not Found"},
+		{"the start page answers 404", "", "/missing.html", map[string]string{}, "/missing.html answered 404 Not Found"},
+		{"a sitemap robots.txt names answers 404", "Sitemap: SITE/nosuch.xml\n", "/", map[string]string{"/": "<title>Home</title>"}, "the sitemap SITE/nosuch.xml answered 404 Not Found"},
+		{"a page is redirected to another host", "", "/", map[string]string{"/": `<a href="/away">x</a>`, "/away": "redirect:http://other.invalid/x"}, "/away cannot be fetched"},
+		{"a page cannot be fetched", "", "/", map[string]string{"/": `<a href="/loop">x</a>`, "/loop": "redirect:/loop"}, "/loop cannot be fetched"},
+		{"the start page is disallowed", "User-agent: *\nDisallow: /\n", "/", map[string]string{"/": home}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := failSite(t, c.robots, c.pages)
+			args := []string{"web", "site", "list", s.URL + c.start}
+			code, so, se := runTextErr(t, args)
+			if code != 5 || strings.Contains(so, "no problems found") || !strings.Contains(se, "HTTP_DENIED") {
+				t.Errorf("text: exit %d, stdout:\n%s\nstderr:\n%s", code, so, se)
+			}
+			want := strings.ReplaceAll(c.problem, "SITE", s.URL)
+			if !strings.HasPrefix(want, "the sitemap") {
+				want = s.URL + want
+			}
+			if c.problem != "" && !strings.Contains(so, "problem: "+want) {
+				t.Errorf("text names no problem %q:\n%s", c.problem, so)
+			}
+			if strings.Contains(so, "from the ,") {
+				t.Errorf("text has an empty source word:\n%s", so)
+			}
+			code, env := runFailure(t, append(args, "-o", "json"))
+			if code != 5 || env["ok"] != false || errOf(env)["code"] != "HTTP_DENIED" {
+				t.Fatalf("json: exit %d, envelope %v", code, env)
+			}
+			probs, _ := dataOf(env)["problems"].([]any)
+			if c.problem != "" && (len(probs) == 0 || dataOf(env)["failed"] != float64(len(probs))) {
+				t.Errorf("json: failed %v, problems %v", dataOf(env)["failed"], probs)
+			}
+		})
+	}
+}

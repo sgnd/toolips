@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"time"
 )
@@ -45,9 +46,20 @@ type Site struct {
 	Pages      []SitePage `json:"pages"`
 	Disallowed int        `json:"disallowed"`
 	// NotListed counts the pages found beyond the limit.
-	NotListed int      `json:"not_listed"`
-	Requests  int      `json:"requests"`
-	Problems  []string `json:"problems"`
+	NotListed int `json:"not_listed"`
+	Requests  int `json:"requests"`
+	// Failed counts the requests that did not give a page: a page that
+	// answered 400 or more, could not be fetched or was redirected to
+	// another host, and a sitemap that robots.txt names but that cannot be
+	// read. Each one is also in Problems.
+	Failed   int      `json:"failed"`
+	Problems []string `json:"problems"`
+}
+
+// fail notes a request that did not give what it should.
+func (s *Site) fail(format string, a ...any) {
+	s.Failed++
+	s.Problems = append(s.Problems, fmt.Sprintf(format, a...))
 }
 
 // ErrDisallowed is a start page that robots.txt asks not to fetch.
@@ -139,12 +151,15 @@ func (c Crawl) List(ctx context.Context, start *url.URL) (Site, error) {
 // once each, only those robots allows.
 func (c Crawl) fromSitemaps(ctx context.Context, get func(string) (Response, error), root *url.URL, robots Robots, s *Site) []string {
 	var queue []string
+	named := map[string]bool{} // named in robots.txt: a failure is a problem
 	for _, m := range robots.Sitemaps {
 		if SameSite(root, m) {
 			queue = append(queue, m)
+			named[m] = true
 		}
 	}
 	if len(queue) == 0 {
+		// The usual place: a site without a sitemap is no problem.
 		queue = []string{root.JoinPath("sitemap.xml").String()}
 	}
 	seen := map[string]bool{}
@@ -157,7 +172,14 @@ func (c Crawl) fromSitemaps(ctx context.Context, get func(string) (Response, err
 		}
 		seen[m] = true
 		resp, err := get(m)
-		if err != nil || resp.Status != 200 {
+		switch {
+		case err != nil && named[m]:
+			s.fail("the sitemap %s cannot be read: %v", m, err)
+			continue
+		case err == nil && resp.Status != 200 && named[m]:
+			s.fail("the sitemap %s answered %d %s", m, resp.Status, http.StatusText(resp.Status))
+			continue
+		case err != nil || resp.Status != 200:
 			continue
 		}
 		sm, err := ParseSitemap(resp.Body)
@@ -208,13 +230,18 @@ func (c Crawl) fromLinks(ctx context.Context, get func(string) (Response, error)
 				return err
 			}
 			s.Pages = append(s.Pages, SitePage{URL: u, Error: err.Error()})
+			s.fail("%s cannot be fetched: %v", u, err)
 			continue
 		}
 		page := SitePage{URL: u, Status: resp.Status}
 		if resp.URL != nil && !SameSite(start, resp.URL.String()) {
 			page.Error = "redirected to another host: " + resp.URL.String()
 			s.Pages = append(s.Pages, page)
+			s.fail("%s is redirected to another host: %s", u, resp.URL)
 			continue
+		}
+		if resp.Status >= 400 {
+			s.fail("%s answered %d %s", u, resp.Status, http.StatusText(resp.Status))
 		}
 		if IsHTML(resp.ContentType, resp.Body) {
 			doc, err := Parse(resp.Body)

@@ -191,7 +191,11 @@ that needs CGO, and Toolips stays CGO_ENABLED=0.`,
 				return pdfErr("check the input PDF", err, args...)
 			}
 			files, _ := pdfx.ListDirFiles(outDir)
-			return done(cmd, newFilesOut(files, "saved the pictures inside the PDF; pages are not drawn as pictures"))
+			note := "saved the pictures inside the PDF; pages are not drawn as pictures"
+			if len(files) == 0 {
+				note = "the PDF holds no pictures; pages are not drawn as pictures"
+			}
+			return done(cmd, newFilesOut(files, note))
 		},
 	}
 	addDirFlags(cmd)
@@ -252,6 +256,13 @@ func pdfErr(hint string, err error, inputs ...string) *out.Error {
 
 func pdfShow() *cobra.Command {
 	return &cobra.Command{
+		Long: `Show each PDF's version, size, pages, first page size, metadata, and
+whether it is encrypted, has a form or holds a signature.
+
+A PDF that needs a password to open (as document pdf encrypt makes it) is
+shown without one: its version, size and "encrypted true", with locked true
+in JSON. Its pages and metadata need the password: unlock a copy with
+document pdf decrypt --password-file first.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			rs := newResults(cmd, args)
@@ -298,6 +309,11 @@ func (r infoOut) Text() string {
 		pages := "pages"
 		if i.Pages == 1 {
 			pages = "page"
+		}
+		if i.Locked {
+			fmt.Fprintf(&b, "%s  PDF %s, %d bytes\n  encrypted true, locked with a password: its pages and metadata need it\n", out.SafeText(i.File), out.SafeText(i.Version), i.SizeBytes)
+			fmt.Fprintf(&b, "  to read them, unlock a copy: toolips document pdf decrypt %s --password-file PASSWORD_FILE\n", shellQuote(i.File))
+			continue
 		}
 		fmt.Fprintf(&b, "%s  PDF %s, %d %s, %s, %d bytes\n", out.SafeText(i.File), i.Version, i.Pages, pages, i.PageSize, i.SizeBytes)
 		for _, kv := range [][2]string{{"title", i.Title}, {"author", i.Author}, {"creator", i.Creator}, {"producer", i.Producer}, {"created", i.Created}, {"modified", i.Modified}} {

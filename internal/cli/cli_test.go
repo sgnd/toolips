@@ -526,6 +526,37 @@ func TestPDFEncryptDecrypt(t *testing.T) {
 	}
 }
 
+// pdf show on a PDF that encrypt locked shows what it can without the
+// password: its version, size and that it is encrypted and locked, and says
+// how to read the rest. It is no failure.
+func TestPDFShowLocked(t *testing.T) {
+	dir := t.TempDir()
+	img := filepath.Join(dir, "p.png")
+	writePNG(t, img, 8, 8)
+	pdf := filepath.Join(dir, "a.pdf")
+	if code := runCaptured(t, []string{"image", "merge", img, "--to", pdf}); code != 0 {
+		t.Fatalf("from-image exit %d", code)
+	}
+	pw := filepath.Join(dir, "pw.txt")
+	_ = os.WriteFile(pw, []byte("open sesame\n"), 0o600)
+	locked := filepath.Join(dir, "locked.pdf")
+	if code := runCaptured(t, []string{"document", "pdf", "encrypt", pdf, "--password-file", pw, "--to", locked, "-o", "json"}); code != 0 {
+		t.Fatalf("encrypt exit %d", code)
+	}
+	code, env := runFailure(t, []string{"document", "pdf", "show", locked, "-o", "json"})
+	if code != 0 || env["ok"] != true {
+		t.Fatalf("json: exit %d, %v", code, env)
+	}
+	f := dataOf(env)["files"].([]any)[0].(map[string]any)
+	if f["encrypted"] != true || f["locked"] != true || f["version"] == "" || f["size_bytes"].(float64) <= 0 {
+		t.Errorf("file %v; want encrypted and locked, with version and size", f)
+	}
+	code, so, se := runTextErr(t, []string{"document", "pdf", "show", locked})
+	if code != 0 || se != "" || !strings.Contains(so, "encrypted true, locked with a password") || !strings.Contains(so, "document pdf decrypt") {
+		t.Errorf("text: exit %d, stdout:\n%s\nstderr:\n%s", code, so, se)
+	}
+}
+
 func TestPDFPageExtractDelete(t *testing.T) {
 	dir := t.TempDir()
 	var imgs []string

@@ -378,6 +378,7 @@ web page check	url string
 web page check	web array
 web page check	web[] string
 web site list	disallowed number
+web site list	failed number
 web site list	not_listed number
 web site list	pages array
 web site list	pages[] object

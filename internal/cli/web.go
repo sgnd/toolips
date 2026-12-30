@@ -263,7 +263,7 @@ func (p pageCheckOut) Text() string {
 	fmt.Fprintf(&b, "  title        %s\n", orDash(p.Title))
 	fmt.Fprintf(&b, "  description  %s\n", orDash(p.Description))
 	fmt.Fprintf(&b, "  lang %s, h1 %d, links %d, images %d (%d without alt)\n", orDash(p.Lang), p.H1, p.Links, p.Images, p.ImagesWithoutAlt)
-	problemsText(&b, p.Problems)
+	problemsText(&b, p.Problems, false)
 	return b.String()
 }
 
@@ -277,6 +277,11 @@ on the same host, else /sitemap.xml; an index and up to %d sitemap files).
 When no sitemap lists a page, it fetches the URL and follows its links on
 the same host, breadth first, and lists each page with its status and
 title. Pages on other hosts are never asked.
+
+A page that answers 400 or more, cannot be fetched or is redirected to
+another host, and a sitemap that robots.txt names but that cannot be read,
+is a problem: the list still prints, and ends in HTTP_DENIED (exit 5).
+"no problems found" is printed only when every request gave a page.
 
 It keeps to robots.txt: a page it disallows for toolips (or for *) is not
 asked, only counted, and a disallowed start is HTTP_DENIED. It sends one
@@ -326,9 +331,12 @@ person at a terminal is asked.
 			s.Site = site
 			switch {
 			case errors.Is(err, webx.ErrDisallowed):
-				return softFail(cmd, siteListOut{Site: s}, out.E(out.CodeHTTPDenied, "name a page robots.txt allows", "%v", err))
+				return softFail(cmd, siteListOut{Site: s, failed: true}, out.E(out.CodeHTTPDenied, "name a page robots.txt allows", "%v", err))
 			case err != nil:
 				return fetchErr(cmd, site, err)
+			case s.Failed > 0:
+				return softFail(cmd, siteListOut{Site: s, failed: true}, out.E(out.CodeHTTPDenied, "see the problems above; fix those pages, or name a page that answers",
+					"%d of %d requests did not give a page", s.Failed, s.Requests))
 			}
 			return done(cmd, siteListOut{Site: s})
 		},
@@ -340,8 +348,9 @@ person at a terminal is asked.
 
 type siteListOut struct {
 	webx.Site
-	dry   bool
-	limit int
+	dry    bool
+	limit  int
+	failed bool // the list stopped or a request failed: no clean verdict
 }
 
 func (s siteListOut) Text() string {
@@ -349,7 +358,11 @@ func (s siteListOut) Text() string {
 		return fmt.Sprintf("would list up to %d pages of %s\n", s.limit, s.Site.Site)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s: %d pages from the %s, %d requests\n", s.Site.Site, len(s.Pages), s.Source, s.Requests)
+	if s.Source == "" {
+		fmt.Fprintf(&b, "%s: %d pages, %d requests\n", s.Site.Site, len(s.Pages), s.Requests)
+	} else {
+		fmt.Fprintf(&b, "%s: %d pages from the %s, %d requests\n", s.Site.Site, len(s.Pages), s.Source, s.Requests)
+	}
 	for _, p := range s.Pages {
 		switch {
 		case p.Error != "":
@@ -366,6 +379,6 @@ func (s siteListOut) Text() string {
 	if s.Disallowed > 0 {
 		fmt.Fprintf(&b, "  %d pages not asked: robots.txt disallows them\n", s.Disallowed)
 	}
-	problemsText(&b, s.Problems)
+	problemsText(&b, s.Problems, s.failed)
 	return b.String()
 }
