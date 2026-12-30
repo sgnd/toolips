@@ -2,11 +2,9 @@
 
 All notable changes to Toolips are listed here.
 
-## Unreleased
+## v1.5.1 - 2026-12-30
 
-### Added
-
-- `web site list` gives the new field `data.complete`: false when `--max-pages` or robots.txt left pages out.
+A patch: commands that answered ok on a wrong or partial result now say so.
 
 ### Changed
 
