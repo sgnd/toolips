@@ -611,3 +611,14 @@ func TestCrawlFollowsWhereThePageLanded(t *testing.T) {
 		t.Errorf("pages %+v, asked %q", s.Pages, f.asked)
 	}
 }
+
+// A link or a picture right after another keeps a space between them.
+func TestMarkdownKeepsLinksApart(t *testing.T) {
+	doc, err := Parse([]byte(`<p><a href="/a">A</a><img src="/p.png" alt="pic"><a href="/b">B</a></p>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := Markdown(doc, mustURL(t, "https://site.test/")), "[A](https://site.test/a) ![pic](https://site.test/p.png) [B](https://site.test/b)\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
