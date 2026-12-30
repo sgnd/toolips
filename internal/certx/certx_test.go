@@ -241,3 +241,23 @@ func TestParseNamesTheBadBlock(t *testing.T) {
 		}
 	}
 }
+
+// A certificate that names its host only in the common name fails --host
+// (RFC 6125 reads the subject alternative names only); the detail says the
+// certificate has none, so the failure is not a puzzle.
+func TestRunHostOnlyInTheCommonName(t *testing.T) {
+	s := certtest.New()
+	leaf := *s.Leaf
+	leaf.DNSNames = nil
+	leaf.Subject.CommonName = "cn.example.test"
+	for _, c := range Run(&Bundle{Certs: []*x509.Certificate{&leaf}}, CheckOptions{Now: now, Host: "cn.example.test"}) {
+		if c.Name != "host" {
+			continue
+		}
+		if c.OK || !strings.Contains(c.Detail, "no subject alternative name") || !strings.Contains(c.Detail, "common name") {
+			t.Errorf("host check %+v; want a failure that names the missing subject alternative names and the common name", c)
+		}
+		return
+	}
+	t.Error("no host check")
+}

@@ -116,7 +116,7 @@ func pdfSplit() *cobra.Command {
 
 func pdfCompress() *cobra.Command {
 	cmd := &cobra.Command{
-		Long: "Write a smaller copy of a PDF.\n\n" + signedHelp,
+		Long: "Write a smaller copy of a PDF, and say its size before and after.\n\n" + signedHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -139,11 +139,22 @@ func pdfCompress() *cobra.Command {
 			if err := pdfx.Compress(context.Background(), args[0], outPath); err != nil {
 				return pdfErr("check the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+			return done(cmd, newFilesOut([]string{outPath}, joinNotes(sizesNote(args[0], outPath), signedNote(signed))))
 		},
 	}
 	addWriteFlags(cmd)
 	return cmd
+}
+
+// sizesNote is "9198 bytes to 8040 bytes (87%)": the size of in, then of
+// out, or "" when either cannot be read.
+func sizesNote(in, outPath string) string {
+	a, err1 := os.Stat(in)
+	b, err2 := os.Stat(outPath)
+	if err1 != nil || err2 != nil || a.Size() == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d bytes to %d bytes (%d%%)", a.Size(), b.Size(), b.Size()*100/a.Size())
 }
 
 func pdfRotate() *cobra.Command {
@@ -182,11 +193,13 @@ func pdfRotate() *cobra.Command {
 	return cmd
 }
 
+// pageSel is the --pages list as pdfcpu reads it: one item per comma.
+// Given whole, "1-2,l" reads as one range and fails as "invalid syntax".
 func pageSel(pages string) []string {
 	if pages == "" {
 		return nil
 	}
-	return []string{pages}
+	return strings.Split(pages, ",")
 }
 
 func pdfImageExtract() *cobra.Command {
@@ -307,7 +320,9 @@ whether it is encrypted, has a form or holds a signature.
 A PDF that needs a password to open (as document pdf encrypt makes it) is
 shown without one: its version, size and "encrypted true", with locked true
 in JSON. Its pages and metadata need the password: unlock a copy with
-document pdf decrypt --password-file first.`,
+document pdf decrypt --password-file first.
+In JSON, when data.files[].locked is true, pages, form and signatures were
+not read and hold their zero values (0, false): read locked first.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			rs := newResults(cmd, args)

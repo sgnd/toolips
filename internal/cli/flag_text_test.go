@@ -84,3 +84,59 @@ func TestRotateWithoutPagesTurnsEveryPage(t *testing.T) {
 		}
 	}
 }
+
+// A --pages list with commas reaches pdfcpu item by item: "1-2,l" turns
+// pages 1, 2 and the last, not "invalid syntax" from a list it could not read.
+func TestPagesListWithCommas(t *testing.T) {
+	src := fivePages(t)
+	for sel, want := range map[string][]float64{
+		"1-2,l": {90, 90, 0, 0, 90},
+		"1,3":   {90, 0, 90, 0, 0},
+	} {
+		dst := filepath.Join(t.TempDir(), "turned.pdf")
+		if code, env := runFailure(t, []string{"document", "pdf", "rotate", src, "--degrees", "90", "--pages", sel, "--to", dst, "-o", "json"}); code != 0 {
+			t.Errorf("--pages %s: exit %d, error %v", sel, code, errOf(env))
+			continue
+		}
+		_, env := runFailure(t, []string{"document", "pdf", "page", "list", dst, "-o", "json"})
+		pages, _ := dataOf(env)["pages"].([]any)
+		if len(pages) != len(want) {
+			t.Errorf("--pages %s: %d pages listed, want %d", sel, len(pages), len(want))
+			continue
+		}
+		for i, p := range pages {
+			if m, _ := p.(map[string]any); m["rotation_degrees"] != want[i] {
+				t.Errorf("--pages %s, page %d: %v, want rotation %v", sel, i+1, m["rotation_degrees"], want[i])
+			}
+		}
+	}
+}
+
+// A --pages command with no input file is a usage error, in JSON and in
+// text. Every --pages command takes exactly one input, and cobra checks the
+// count before the shared flag check runs, so the range check never sees
+// an empty argument list.
+func TestPagesWithoutAnInputIsUsage(t *testing.T) {
+	args := []string{"document", "pdf", "rotate", "--pages", "1", "--degrees", "90"}
+	code, env := runFailure(t, append(args, "-o", "json"))
+	if e := errOf(env); code != 2 || e["code"] != "USAGE" {
+		t.Errorf("JSON: exit %d, error %v; want USAGE, exit 2", code, e)
+	}
+	code, so, se := runAuto(t, true, args)
+	if code != 2 || strings.Contains(so+se, `"ok":false`) || !strings.Contains(se, "USAGE") {
+		t.Errorf("text: exit %d, stdout %q, stderr %q; want USAGE as text, exit 2", code, so, se)
+	}
+}
+
+// crop shares the --pages helper with rotate, watermark, number and resize:
+// a comma list cuts only the pages it names.
+func TestCropPagesListWithCommas(t *testing.T) {
+	src := fivePages(t)
+	dst := filepath.Join(t.TempDir(), "cut.pdf")
+	if code, env := runFailure(t, []string{"document", "pdf", "crop", src, "--margin", "2", "--pages", "2,l", "--to", dst, "-o", "json"}); code != 0 {
+		t.Fatalf("exit %d, error %v", code, errOf(env))
+	}
+	if got, want := pageSizes(t, dst), []int{10, 16, 30, 40, 46}; !slices.Equal(got, want) {
+		t.Errorf("widths %v, want %v", got, want)
+	}
+}

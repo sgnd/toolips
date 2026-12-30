@@ -822,3 +822,24 @@ func TestDNSShowCLI(t *testing.T) {
 		t.Errorf("no domain: exit %d error %v", code, e)
 	}
 }
+
+// `document pdf compress` says the size before and after, in the note of
+// its answer, so a person sees whether the copy is smaller.
+func TestPDFCompressSaysTheSizes(t *testing.T) {
+	dir := t.TempDir()
+	img := filepath.Join(dir, "p.png")
+	writePNG(t, img, 40, 40)
+	a := filepath.Join(dir, "a.pdf")
+	if code := runCaptured(t, []string{"image", "merge", img, "--to", a, "-o", "json"}); code != 0 {
+		t.Fatalf("from-image exit %d", code)
+	}
+	c := filepath.Join(dir, "c.pdf")
+	code, env := runFailure(t, []string{"document", "pdf", "compress", a, "--to", c, "-o", "json"})
+	before, _ := os.Stat(a)
+	after, _ := os.Stat(c)
+	note, _ := dataOf(env)["note"].(string)
+	if code != 0 || before == nil || after == nil ||
+		!strings.Contains(note, strconv.FormatInt(before.Size(), 10)+" bytes") || !strings.Contains(note, strconv.FormatInt(after.Size(), 10)+" bytes") {
+		t.Errorf("exit %d, note %q; want both sizes", code, note)
+	}
+}

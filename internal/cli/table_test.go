@@ -441,3 +441,36 @@ func TestBuildTreeTopGroupsAndOrder(t *testing.T) {
 		}
 	}
 }
+
+// `network port list` asks only for a host other than this computer, so
+// the schema does not give it the static tier confirm; its short help says
+// when --yes is needed, as `web site list` says it for its cap.
+func TestPortListSchemaSaysConfirmForAnotherHost(t *testing.T) {
+	raw := runJSONRaw(t, []string{"schema", "network", "port", "list", "-o", "json"})
+	if !strings.Contains(raw, `"tier":"read"`) || !strings.Contains(raw, "another host needs --yes") {
+		t.Errorf("schema network port list: %s; want tier read and a short help naming --yes for another host", raw)
+	}
+}
+
+// --pretty does nothing to text output, and JSON at a terminal is indented
+// already: its help says when it matters.
+func TestPrettyFlagSaysWhenItMatters(t *testing.T) {
+	f := newRoot().PersistentFlags().Lookup("pretty")
+	if f == nil || !strings.Contains(f.Usage, "-o json") || !strings.Contains(f.Usage, "text") {
+		t.Errorf("--pretty usage %q; want it to name -o json and text output", f.Usage)
+	}
+}
+
+// --to names the format only where a command writes several: a PDF merge
+// writes a PDF whatever the name. The dictionary and the docs say so.
+func TestToFlagSaysWhenTheExtensionCounts(t *testing.T) {
+	const want = "where the command writes several"
+	if !strings.Contains(flagDict["to"].usage, want) {
+		t.Errorf("--to usage %q; want %q", flagDict["to"].usage, want)
+	}
+	for _, f := range []string{"README.md", "skills/toolips/SKILL.md"} {
+		if strings.Contains(strings.Join(strings.Fields(repoFile(t, f)), " "), "extension names the format)") {
+			t.Errorf("%s says the extension of --to always names the format", f)
+		}
+	}
+}

@@ -570,6 +570,10 @@ The result is printed, or written to --to.`,
 	return cmd
 }
 
+// emptyCode is the error code of an empty input in data yaml and toml
+// check; data xml check refuses an empty input before this.
+var emptyCode = map[string]out.Code{"yaml": out.CodeYAMLInvalid, "toml": out.CodeTOMLInvalid}
+
 func dataCheck(format string, check func([]byte) error, extra string) *cobra.Command {
 	up := strings.ToUpper(format)
 	return &cobra.Command{
@@ -577,7 +581,8 @@ func dataCheck(format string, check func([]byte) error, extra string) *cobra.Com
 
 ` + dataInputHelp + ` Valid input answers valid: true. Input that is not
 valid ` + up + ` is ` + up + `_INVALID (exit 2), and the message names the line of the
-first mistake. Deeper nesting is DATA_TOO_COMPLEX (exit 2).` + extra,
+first mistake. Empty input (0 bytes) is ` + up + `_INVALID too. Deeper nesting is
+DATA_TOO_COMPLEX (exit 2).` + extra,
 		Example: `  toolips data ` + format + ` check a.` + format + `
   cat a.` + format + ` | toolips data ` + format + ` check`,
 		Args: cobra.MaximumNArgs(1),
@@ -588,6 +593,12 @@ first mistake. Deeper nesting is DATA_TOO_COMPLEX (exit 2).` + extra,
 			}
 			if err := check(b); err != nil {
 				return dataError(err, format)
+			}
+			if len(b) == 0 {
+				// Valid by the spec, but 0 bytes is how a failed download or
+				// export looks; data csv, json and xml check refuse it too.
+				return softFail(cmd, dataCheckOut{Format: format, Valid: false}, out.E(emptyCode[format],
+					"check that the file was written in full: a failed download or export leaves it empty", "the input is empty: 0 bytes"))
 			}
 			return done(cmd, dataCheckOut{Format: format, Valid: true, Bytes: len(b)})
 		},

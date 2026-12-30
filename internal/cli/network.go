@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
@@ -106,7 +107,11 @@ as a URL is not shown at all.`,
 				return out.Usage("%v", err)
 			}
 			if err != nil {
-				return softFail(cmd, httpFailOut{URL: res.URL}, netErr(cmd, err, out.CodeHostUnreachable, "check the URL and the network", err.Error()))
+				e := netErr(cmd, err, out.CodeHostUnreachable, "check the URL and the network", err.Error())
+				if e.Code == out.CodeTLSFailed.Name && !strings.Contains(args[0], "://") {
+					e.Hint = "no scheme was given, so https:// was used; " + e.Hint
+				}
+				return softFail(cmd, httpFailOut{URL: res.URL}, e)
 			}
 			return done(cmd, res)
 		},
@@ -182,6 +187,19 @@ func requireName(arg, what string) error {
 // host that did not answer in time), else code with hint and the message
 // msg. A timeout hint names --timeout where the command has it.
 func netErr(cmd *cobra.Command, err error, code out.Code, hint, msg string) *out.Error {
+	var cve *tls.CertificateVerificationError
+	if errors.As(err, &cve) {
+		host := "HOST"
+		if len(cve.UnverifiedCertificates) > 0 && len(cve.UnverifiedCertificates[0].DNSNames) > 0 {
+			host = cve.UnverifiedCertificates[0].DNSNames[0]
+		}
+		if u := new(url.Error); errors.As(err, &u) {
+			if pu, perr := url.Parse(u.URL); perr == nil && pu.Host != "" {
+				host = pu.Host
+			}
+		}
+		return out.E(out.CodeTLSFailed, "an internal host often uses its own CA: run `toolips network tls check "+host+"` to see the certificate it sent", "the certificate is not trusted on this machine: %v", cve.Err)
+	}
 	if e, ok := classify(err); ok {
 		if e.Code == out.CodeHostTimeout.Name && cmd.Flags().Lookup("timeout") != nil {
 			e.Hint = "the host did not answer in time: check the host and the network, or raise --timeout"

@@ -294,7 +294,8 @@ opens the file.
 
 Global flags: `-o text\|json\|auto`, `--pretty`, `--dry-run` (writes), `--yes`
 (a person's yes; an agent adds it only after you agreed).
-File output: `--to` (one file, its extension names the format) and
+File output: `--to` (one file; its extension names the format where the
+command writes several, and a PDF merge writes a PDF whatever the name) and
 `--to-dir` (many results); `-` is not taken for either. An argument that
 names a file or folder that exists is that file or folder, also when its
 name holds `*`, `?` or `[`; only one that names nothing is read as a glob,
@@ -314,7 +315,7 @@ code has one exit code:
 | 1 | local failure | `READ_FAILED`, `WRITE_FAILED`, `HASH_MISMATCH`, `CANCELLED`, `COMMAND_FAILED` |
 | 2 | invalid or usage | `USAGE`, `PDF_INVALID`, `PDF_TOO_LARGE`, `IMAGE_INVALID`, `FORMAT_UNSUPPORTED`, `QR_TOO_LONG`, `JWT_INVALID`, `SUM_FILE_INVALID`, `ENCODING_INVALID`, `INPUT_TOO_LARGE`, `JSON_INVALID`, `YAML_INVALID`, `CSV_INVALID`, `XML_INVALID`, `TOML_INVALID`, `DATA_TOO_COMPLEX`, `DATA_UNSUPPORTED`, `SUBTITLE_INVALID`, `CERTIFICATE_INVALID`, `CERTIFICATE_CHECK_FAILED`, `CERTIFICATE_KEY_MISMATCH`, `PASSWORD_HASH_INVALID`, `PDF_SIGNATURE_INVALID`, `ARCHIVE_INVALID`, `ARCHIVE_UNSAFE`, `ENCRYPTED_FILE_INVALID` |
 | 3 | not found | `INPUT_NOT_FOUND`, `DOMAIN_NOT_FOUND`, `ENGINE_MISSING` (a target only an engine writes, such as a PDF from Markdown) |
-| 4 | unreachable or wrong password | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG`, `PASSWORD_WRONG` |
+| 4 | unreachable, or a password wrong or missing | `HOST_UNREACHABLE`, `TLS_FAILED`, `PDF_PASSWORD_WRONG` (also a locked PDF given to a command that takes no password), `PASSWORD_WRONG` |
 | 5 | denied or failed on the far side | `HTTP_DENIED`, `SMTP_FAILED` |
 | 6 | approval needed | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | timeout | `HOST_TIMEOUT` (a host or DNS server did not answer in time), `QUERY_TIMEOUT` (a query ran past its `--timeout`), `RUN_WAIT_TIMEOUT` (a long run still goes on after `--wait`; come back with `--attach ID`) |
@@ -326,7 +327,8 @@ its inputs differ: the difference is its answer, in `data.same` and the
 changes, not a failure. A check command fails when the check fails:
 `file check` on a changed file is `HASH_MISMATCH` (exit 1).
 
-A mistake in the arguments or flags is `USAGE`, before any work. A file
+A mistake in the arguments or flags is `USAGE`, before any work. Like every answer, it is text at a terminal and JSON when piped, also
+when the `-o` value itself is not `text`, `json` or `auto`. A file
 that cannot be read is `READ_FAILED` and one that cannot be written is
 `WRITE_FAILED`, in every command.
 
@@ -356,7 +358,7 @@ comes only in v2.0.0. Scripts and agents can rely on it.
 |---|---|
 | Commands | Every command that `toolips schema` lists, and `completion`, keeps its name. A command is `toolips TYPE [KIND] [AREA] VERB INPUT [flags]` |
 | Flags | Each flag of those commands keeps its name and meaning, also the global `-o text\|json\|auto`, `--pretty`, `--dry-run` and `--yes` |
-| JSON | With `-o json` every answer of a command is one object (the help that `--help` prints and the script that `completion` prints stay text): `ok`, `command`, `data`, `error` (`code`, `message`, `hint`) and `meta` (`contract`, `version` and more). `meta.contract` stays 2. A field of `data` is never renamed or removed |
+| JSON | With `-o json` every answer of a command is one object (the help that `--help` prints and the script that `completion` prints stay text): `ok`, `command`, `data`, `error` (`code`, `message`, `hint`) and `meta` (`contract`, `version` and more). `meta.contract` stays 2. A field of `data` is never renamed or removed. For `document pdf show` on a locked PDF, `data.files[].locked` is true: then `pages`, `form` and `signatures` were not read and hold their zero values (0, false), so read `locked` first. |
 | Errors | Each error code in the table of [Commands](#commands) keeps its meaning and its exit code, and the exit codes 0 to 8 keep their meaning |
 | Files | An output file that exists is replaced only with `--overwrite`, and an input never; `agent skill install` alone updates its skill file and keeps the old one as `.bak`. `file check` reads `checksums.txt` files as it does now |
 | Agent skill | `agent skill install` writes to the places it names now (see [Connect your AI agent](#connect-your-ai-agent)) |

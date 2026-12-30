@@ -342,3 +342,19 @@ func TestTheRecoveryWritesTheTapsFormula(t *testing.T) {
 		t.Errorf("the recovery does not write Formula/toolips.rb:\n%s", sec)
 	}
 }
+
+// The environment release takes only v* tags, so tap-key-check run from
+// main is refused before it starts: the workflow and CONTRIBUTING name the
+// run on a release tag.
+func TestTheTapKeyCheckRunsOnATag(t *testing.T) {
+	const want = "gh workflow run tap-key-check.yml --ref vX.Y.Z"
+	for _, f := range [][]string{{".github", "workflows", "tap-key-check.yml"}, {"CONTRIBUTING.md"}} {
+		b, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, f...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), want) {
+			t.Errorf("%s does not say %q", filepath.Join(f...), want)
+		}
+	}
+}

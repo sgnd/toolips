@@ -19,7 +19,8 @@
 - `-o` / `--output`: `text`, `json` or `auto` (terminal → text, else JSON).
 - `--pretty`: indent JSON.
 - `--dry-run`: on write verbs; print destinations, write nothing.
-- `--to`: the file to write; its extension names the format. `--to-dir`:
+- `--to`: the file to write; its extension names the format where the
+  command writes several. `--to-dir`:
   the folder for many results. `--format`: the format where `--to` does not
   say it.
 - `-` is not taken as `--to` or `--to-dir`, by any command: standard output

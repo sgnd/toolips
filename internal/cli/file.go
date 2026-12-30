@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,7 +20,10 @@ func fileHash() *cobra.Command {
 
 Takes several files, a folder (one level deep) or a quoted glob; a file
 that exists is taken as named, also when its name holds *, ? or [, and
-so is the folder of a glob. Text output is in the sha256sum format, so it
+so is the folder of a glob. A folder gives every file in it, dot files
+too, and a symlink to a file is hashed as the file it points to;
+"file list" differs: it leaves dot names out without --all and shows a
+symlink as a link. Text output is in the sha256sum format, so it
 can be saved and checked later with "toolips file check --sum-file FILE".
 Saved with "> FILE", the output is JSON (not a terminal, so -o auto gives
 JSON); "file check" reads that too. Add -o text for a sha256sum file other
@@ -112,7 +116,8 @@ writes it, or by its name when one line has that name.
 
 Every file is reported as ok, mismatch, missing or unlisted (a FILE the list
 does not hold); the command fails (HASH_MISMATCH, exit 1) when any file is
-not ok. A list with no checksum is SUM_FILE_INVALID (exit 2).`,
+not ok. A list with no checksum, or one saved from "file hash --key-file"
+(HMACs, not checksums), is SUM_FILE_INVALID (exit 2).`,
 		Example: `  toolips file check toolips_darwin_arm64.tar.gz --sum-file checksums.txt   # the archive you downloaded
   toolips file check --sum-file checksums.txt                                # every file of the list`,
 		Args: cobra.ArbitraryArgs,
@@ -128,6 +133,9 @@ not ok. A list with no checksum is SUM_FILE_INVALID (exit 2).`,
 				if e, ok := classify(err, sumFile); ok {
 					return e
 				}
+				if errors.Is(err, hashx.ErrKeyed) {
+					return out.E(out.CodeSumFileInvalid, "file check compares plain checksums: make the list with `toolips file hash` without --key-file", "%v", err)
+				}
 				return out.E(out.CodeSumFileInvalid, "check that the list is in the sha256sum format", "%v", err)
 			}
 			res := verifyOut{Files: results}
@@ -139,7 +147,7 @@ not ok. A list with no checksum is SUM_FILE_INVALID (exit 2).`,
 				}
 			}
 			if res.Failed > 0 {
-				e := out.E(out.CodeHashMismatch, "download the files that are not ok again, or check that the list is theirs, and run "+rerun()+" once more", "%d of %d files did not match", res.Failed, len(results))
+				e := out.E(out.CodeHashMismatch, "download the files that are not ok again, or check that the list is theirs, and run "+rerun()+" once more", "%d of %d files are not ok: %s", res.Failed, len(results), notOK(results))
 				return softFail(cmd, res, e)
 			}
 			return done(cmd, res)
@@ -147,6 +155,22 @@ not ok. A list with no checksum is SUM_FILE_INVALID (exit 2).`,
 	}
 	cmd.Flags().StringVar(&sumFile, "sum-file", "", flagDict["sum-file"].usage)
 	return cmd
+}
+
+// notOK counts the files that are not ok by their state, such as
+// "1 mismatch, 2 missing".
+func notOK(results []hashx.Result) string {
+	n := map[string]int{}
+	for _, r := range results {
+		n[r.Status]++
+	}
+	var parts []string
+	for _, s := range []string{hashx.StatusMismatch, hashx.StatusMissing, hashx.StatusUnlisted} {
+		if n[s] > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n[s], s))
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 type verifyOut struct {

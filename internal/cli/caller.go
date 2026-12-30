@@ -26,11 +26,21 @@ var parentAgent = procx.ParentAgent
 // terminal, or a process above toolips is an agent's. Tests replace it. A
 // caller that is not a person at a terminal gets the stops that need a
 // person.
-var callerIsAgent = func() bool {
-	if procx.EnvAgent(os.Getenv) != "" || !stdinIsTerminal() {
-		return true
+var callerIsAgent = func() bool { return notPersonBecause() != "" }
+
+// notPersonBecause names the test of the person check that the caller
+// failed, or is "" for a person at a terminal.
+func notPersonBecause() string {
+	if v := procx.EnvAgent(os.Getenv); v != "" {
+		return "the variable " + v + " is set"
 	}
-	return parentAgent() != ""
+	if !stdinIsTerminal() {
+		return "standard input is not a terminal"
+	}
+	if p := parentAgent(); p != "" {
+		return p + " runs above Toolips"
+	}
+	return ""
 }
 
 // guardTier is the stop that the tier table gives a command, run before the
@@ -89,11 +99,22 @@ func requirePerson(cmd *cobra.Command, lowering string) error {
 		out.P.Need("a person")
 		return nil
 	}
+	why := notPersonBecause()
 	hint := "ask the user to run " + rerun() + " themselves"
+	switch {
+	case strings.HasPrefix(why, "the variable "):
+		v := strings.TrimSuffix(strings.TrimPrefix(why, "the variable "), " is set")
+		hint = "a person runs " + rerun() + " in a terminal where " + v + " is not set; or " + hint
+	case why == "standard input is not a terminal":
+		hint = "run " + rerun() + " in a terminal with nothing piped in; or " + hint
+	}
 	if lowering != "" {
 		hint += "; an agent may run " + rerun(lowering) + " instead"
 	}
-	return out.E(out.CodeNeedsPerson, hint, "this needs a person: an agent may not run it")
+	if why == "" {
+		return out.E(out.CodeNeedsPerson, hint, "this needs a person: an agent may not run it")
+	}
+	return out.E(out.CodeNeedsPerson, hint, "this needs a person at a terminal: %s", why)
 }
 
 // confirmReplace is the stop for a write that replaces more than three

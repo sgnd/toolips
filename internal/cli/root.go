@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"golang.org/x/term"
 
 	"github.com/sgnd/toolips/internal/enginex"
@@ -157,11 +158,12 @@ func executeArgs(args []string) int {
 		name = commandID(cmd)
 	}
 	// A flag or argument error comes before PersistentPreRunE, which reads
-	// -o: the answer follows -o, and the auto rule when -o is not given
-	// (text at a terminal, JSON when piped), as every other answer does.
+	// -o: the answer follows -o, and the auto rule (text at a terminal,
+	// JSON when piped) when -o is not given, is auto, or is a value that
+	// cannot be used, as every other answer does.
 	if f, ok := outputFormat(outputFlag(args)); ok {
 		out.P.Format = f
-	} else if o := strings.ToLower(strings.TrimSpace(outputFlag(args))); o == "" || o == "auto" {
+	} else {
 		out.P.Format = autoFormat()
 	}
 	if msg := err.Error(); cmd != nil && (strings.Contains(msg, "unknown flag") || strings.Contains(msg, "unknown shorthand flag")) {
@@ -222,7 +224,7 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 		},
 	}
 	root.PersistentFlags().StringVarP(&g.output, "output", "o", "auto", "output format: text, json or auto")
-	root.PersistentFlags().BoolVar(&g.pretty, "pretty", false, "pretty-print JSON")
+	root.PersistentFlags().BoolVar(&g.pretty, "pretty", false, "indent JSON when piped (-o json); JSON at a terminal is indented already, and text output has no JSON")
 	root.PersistentFlags().BoolVar(&g.dryRun, "dry-run", false, "show what would change without writing")
 	root.PersistentFlags().BoolVarP(&g.yes, "yes", "y", false, flagDict["yes"].usage)
 
@@ -355,14 +357,15 @@ func unknownCommand(c *cobra.Command, name string) error {
 	return e
 }
 
-// wordAfter is the first argument that is not a flag after the words that
-// named the group c, or "" when there is none.
+// wordAfter is the first argument that is not a flag or the value of one
+// after the words that named the group c, or "" when there is none.
 func wordAfter(c *cobra.Command, args []string) string {
 	skip := len(strings.Fields(c.CommandPath())) - 1
+	takes := valueFlags(c.Root())
 	for i := 0; i < len(args) && args[i] != "--"; i++ {
 		a := args[i]
 		switch {
-		case a == "-o" || a == "--output":
+		case strings.HasPrefix(a, "-") && !strings.Contains(a, "=") && takes[strings.TrimLeft(a, "-")]:
 			i++
 		case strings.HasPrefix(a, "-"):
 		case skip > 0:
@@ -372,6 +375,30 @@ func wordAfter(c *cobra.Command, args []string) string {
 		}
 	}
 	return ""
+}
+
+// valueFlags is the set of flag names and shorthands, anywhere under root,
+// that take a value: the word after such a flag is its value.
+func valueFlags(root *cobra.Command) map[string]bool {
+	takes := map[string]bool{}
+	add := func(f *pflag.Flag) {
+		if f.NoOptDefVal == "" {
+			takes[f.Name] = true
+			if f.Shorthand != "" {
+				takes[f.Shorthand] = true
+			}
+		}
+	}
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		c.LocalFlags().VisitAll(add)
+		c.PersistentFlags().VisitAll(add)
+		for _, ch := range c.Commands() {
+			walk(ch)
+		}
+	}
+	walk(root)
+	return takes
 }
 
 func childNames(c *cobra.Command) []string {

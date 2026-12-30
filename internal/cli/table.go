@@ -124,7 +124,7 @@ func init() {
 		{Type: "network", Kind: "dns", Verb: "check", Use: "DOMAIN", Short: "Check the name servers, zone transfer and DNSSEC of a domain", Batch: 2, Make: dnsCheck},
 		{Type: "network", Kind: "domain", Verb: "check", Use: "DOMAIN", Short: "Say whether a domain name is still free, from DNS", Batch: 2, Make: domainCheck},
 		{Type: "network", Kind: "ip", Verb: "list", Use: "[RANGE]", Short: "List the devices on a local network", Batch: 2, Make: ipList},
-		{Type: "network", Kind: "port", Verb: "list", Use: "HOST", Short: "List the open TCP ports of one host", Batch: 2, Make: portList},
+		{Type: "network", Kind: "port", Verb: "list", Use: "HOST", Short: "List the open TCP ports of one host; another host needs --yes", Batch: 2, Make: portList},
 		{Type: "network", Kind: "route", Verb: "show", Use: "HOST", Short: "Show the route to a host, hop by hop", Batch: 2, Make: routeShow},
 		{Type: "network", Kind: "email", Verb: "read", Use: "FILE", Short: "Read the header of a message or a DMARC report", Batch: 2, Make: emailRead},
 		{Type: "web", Kind: "page", Verb: "read", Use: "URL", Short: "Read a web page as Markdown", Batch: 2, Make: webPageRead},
@@ -380,7 +380,8 @@ var tiers = map[string]tier{
 
 	"network check": tierRead, "network show": tierRead, "network list": tierRead,
 	"network read": tierRead, "network test": tierRead,
-	"network ip list": tierConfirm, "network port list": tierConfirm,
+	// port list asks only for a host other than this computer (its help says so).
+	"network ip list": tierConfirm, "network port list": tierRead,
 	"web read": tierRead, "web extract": tierRead, "web check": tierRead, "web list": tierRead,
 	"security show": tierRead, "security create": tierRead,
 	"security check": tierRead, "security hash": tierRead, "security convert": tierChange,

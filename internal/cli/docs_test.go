@@ -414,3 +414,15 @@ func TestCompareExitCodeIsDocumented(t *testing.T) {
 		}
 	}
 }
+
+// PDF_PASSWORD_WRONG also answers a locked PDF given to a command that takes
+// no password; the tables of exit codes say so, so the name does not
+// mislead a reader who gave no password.
+func TestDocsSayPDFPasswordCodeCoversALockedPDF(t *testing.T) {
+	const want = "`PDF_PASSWORD_WRONG` (also a locked PDF given to a command that takes no password)"
+	for _, f := range []string{"README.md", "skills/toolips/SKILL.md"} {
+		if !strings.Contains(repoFile(t, f), want) {
+			t.Errorf("%s does not say %q", f, want)
+		}
+	}
+}

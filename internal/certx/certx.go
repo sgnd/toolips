@@ -310,7 +310,16 @@ func Run(b *Bundle, o CheckOptions) []Check {
 	leaf := b.Certs[0]
 	if o.Host != "" {
 		if err := leaf.VerifyHostname(o.Host); err != nil {
-			out = append(out, Check{"host", false, "does not name " + o.Host})
+			detail := "does not name " + o.Host
+			if len(leaf.DNSNames) == 0 && len(leaf.IPAddresses) == 0 {
+				// RFC 6125: a client reads the subject alternative names
+				// only, never the common name.
+				detail += ": it has no subject alternative name"
+				if leaf.Subject.CommonName != "" {
+					detail += ", and the common name (" + leaf.Subject.CommonName + ") does not count"
+				}
+			}
+			out = append(out, Check{"host", false, detail})
 		} else {
 			out = append(out, Check{"host", true, "names " + o.Host})
 		}

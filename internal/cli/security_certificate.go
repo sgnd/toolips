@@ -119,6 +119,7 @@ others:
   chain   each certificate is signed by the one after it, in the order of
           the file (the leaf first)
   host    with --host, the first certificate names that host or IP address
+          in its subject alternative names (the common name does not count)
   key     the private key of --private-key, or else the first key in the input,
           belongs to the first certificate
 

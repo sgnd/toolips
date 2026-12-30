@@ -387,3 +387,12 @@ func TestColorExtract(t *testing.T) {
 		t.Errorf("--colors 1: %v", d)
 	}
 }
+
+// A few different pixels in a large picture are not "0%" in the text: the
+// share rounds to two decimals, so a share under 0.01% says so.
+func TestImageCompareTextSmallShare(t *testing.T) {
+	d := imageCompareOut{SameSize: true, Pixels: 120000, DifferentPixels: 2, DifferentPercent: 0, MaxDifference: 9}
+	if got := d.Text(); strings.Contains(got, "(0%)") || !strings.Contains(got, "less than 0.01%") {
+		t.Errorf("text %q; want less than 0.01%%", got)
+	}
+}

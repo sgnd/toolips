@@ -968,3 +968,131 @@ func TestPersonTierWording(t *testing.T) {
 		}
 	}
 }
+
+// A list saved from `file hash --key-file` holds HMACs, not checksums: the
+// check refuses it as SUM_FILE_INVALID with a hint about the key, not as a
+// mismatch that asks for the files to be downloaded again.
+func TestFileCheckRefusesAKeyedList(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("abc"), 0o644)
+	key := filepath.Join(dir, "key")
+	_ = os.WriteFile(key, []byte("secret"), 0o600)
+	raw := runJSONRaw(t, []string{"file", "hash", filepath.Join(dir, "a.txt"), "--key-file", key, "-o", "json"})
+	list := filepath.Join(dir, "sums.json")
+	_ = os.WriteFile(list, []byte(raw), 0o644)
+	code, env := runFailure(t, []string{"file", "check", "--sum-file", list, "-o", "json"})
+	e := errOf(env)
+	hint, _ := e["hint"].(string)
+	if code != out.ExitInvalid || e["code"] != "SUM_FILE_INVALID" || !strings.Contains(hint, "--key-file") {
+		t.Errorf("keyed list: exit %d, error %v; want SUM_FILE_INVALID with a hint about the key", code, e)
+	}
+}
+
+// The summary names what was wrong: a file the list does not hold, or one
+// that is missing, did not "not match".
+func TestFileCheckSummaryNamesTheStates(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("abc"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b"), 0o644)
+	sums := filepath.Join(dir, "sums.txt")
+	_ = os.WriteFile(sums, []byte("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  a.txt\n"+
+		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  gone.txt\n"), 0o644)
+	code, env := runFailure(t, []string{"file", "check", filepath.Join(dir, "b.txt"), "--sum-file", sums, "-o", "json"})
+	msg, _ := errOf(env)["message"].(string)
+	if code != out.ExitFailed || strings.Contains(msg, "did not match") || !strings.Contains(msg, "1 unlisted") {
+		t.Errorf("unlisted: exit %d, message %q; want HASH_MISMATCH naming 1 unlisted", code, msg)
+	}
+	code, env = runFailure(t, []string{"file", "check", "--sum-file", sums, "-o", "json"})
+	msg, _ = errOf(env)["message"].(string)
+	if code != out.ExitFailed || strings.Contains(msg, "did not match") || !strings.Contains(msg, "1 missing") {
+		t.Errorf("missing: exit %d, message %q; want HASH_MISMATCH naming 1 missing", code, msg)
+	}
+}
+
+// `file hash FOLDER` takes dot files and follows symlinks, where `file list`
+// leaves dot names out and shows links as links: its help says so, and the
+// behaviour is pinned.
+func TestFileHashFolderTakesDotFilesAndLinks(t *testing.T) {
+	leaf, _, err := newRoot().Find([]string{"file", "hash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"dot", "symlink", "file list"} {
+		if !strings.Contains(leaf.Long, want) {
+			t.Errorf("file hash help lacks %q:\n%s", want, leaf.Long)
+		}
+	}
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "a"), []byte("a"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, ".hid"), []byte("b"), 0o644)
+	if err := os.Symlink("a", filepath.Join(dir, "link")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	// Compare base names from the parsed answer: in raw JSON a Windows
+	// path has its backslashes escaped.
+	_, env := runFailure(t, []string{"file", "hash", dir, "-o", "json"})
+	files, _ := dataOf(env)["files"].([]any)
+	got := map[string]bool{}
+	for _, f := range files {
+		if m, ok := f.(map[string]any); ok {
+			name, _ := m["file"].(string)
+			got[filepath.Base(name)] = true
+		}
+	}
+	for _, name := range []string{".hid", "link"} {
+		if !got[name] {
+			t.Errorf("file hash %s left out %s: %v", dir, name, files)
+		}
+	}
+}
+
+// NEEDS_PERSON names the test that failed: a person with a pipe on standard
+// input is not "an agent", and the hint says what to change.
+func TestNeedsPersonNamesTheFailedTest(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	cases := []struct {
+		name          string
+		terminal      bool
+		parent, env   string
+		inMsg, inHint string
+	}{
+		{"pipe", false, "", "", "standard input is not a terminal", "nothing piped in"},
+		{"variable", true, "", "CLAUDECODE", "CLAUDECODE is set", "CLAUDECODE"},
+		{"parent", true, "Claude Code", "", "Claude Code runs above", "ask the user"},
+	}
+	for _, c := range cases {
+		noMarkers(t, c.terminal, c.parent)
+		if c.env != "" {
+			t.Setenv(c.env, "1")
+		}
+		code, env := runFailure(t, []string{"agent", "skill", "install", "-o", "json"})
+		e := errOf(env)
+		msg, _ := e["message"].(string)
+		hint, _ := e["hint"].(string)
+		if code != out.ExitRequired || e["code"] != "NEEDS_PERSON" || !strings.Contains(msg, c.inMsg) || !strings.Contains(hint, c.inHint) {
+			t.Errorf("%s: exit %d, error %v; want NEEDS_PERSON with %q in the message and %q in the hint", c.name, code, e, c.inMsg, c.inHint)
+		}
+	}
+}
+
+// A host whose certificate this machine does not trust is TLS_FAILED with a
+// hint to look at the certificate, not HOST_UNREACHABLE with Go's text. A
+// name without a scheme is asked over https, and the answer says so.
+func TestHTTPShowUntrustedCertificate(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer srv.Close()
+	for _, u := range []string{srv.URL, strings.TrimPrefix(srv.URL, "https://")} {
+		code, env := runFailure(t, []string{"network", "http", "show", u, "-o", "json"})
+		e := errOf(env)
+		msg, _ := e["message"].(string)
+		hint, _ := e["hint"].(string)
+		if code != out.ExitUnreachable || e["code"] != "TLS_FAILED" || strings.Contains(msg, `Get "`) || !strings.Contains(hint, "tls check") {
+			t.Errorf("%s: exit %d, error %v; want TLS_FAILED with a hint to run tls check", u, code, e)
+		}
+		if !strings.HasPrefix(u, "https://") && !strings.Contains(hint, "https://") {
+			t.Errorf("%s: hint %q does not say https:// was used", u, hint)
+		}
+	}
+}

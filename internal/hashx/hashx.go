@@ -145,11 +145,16 @@ func firstByte(br *bufio.Reader) (byte, error) {
 	return head[0], nil
 }
 
+// ErrKeyed is a list of HMACs, saved from "toolips file hash --key-file":
+// they are not checksums, so no file can be checked against them.
+var ErrKeyed = errors.New("the list holds HMACs made with a key (file hash --key-file), not checksums")
+
 // parseHashJSON reads the JSON answer of "toolips file hash".
 func parseHashJSON(r io.Reader) ([]Entry, error) {
 	var env struct {
 		Command string `json:"command"`
 		Data    struct {
+			HMAC  bool `json:"hmac"`
 			Files []struct {
 				File string `json:"file"`
 				Sum  string `json:"sum"`
@@ -158,6 +163,9 @@ func parseHashJSON(r io.Reader) ([]Entry, error) {
 	}
 	if err := json.NewDecoder(io.LimitReader(r, 64<<20)).Decode(&env); err != nil || env.Command != "file.hash" {
 		return nil, errors.New(`the list is JSON, but not the answer of "toolips file hash"`)
+	}
+	if env.Data.HMAC {
+		return nil, ErrKeyed
 	}
 	var out []Entry
 	for _, f := range env.Data.Files {

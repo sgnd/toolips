@@ -2,6 +2,34 @@
 
 All notable changes to Toolips are listed here.
 
+## Unreleased
+
+### Changed
+
+These change the exit code of stable commands for an input that a script should not take as good:
+
+- `data yaml check` and `data toml check` on an empty input (0 bytes) are `YAML_INVALID` and `TOML_INVALID` (exit 2), as `data csv check`, `json check` and `xml check` are, not valid (exit 0). An empty file is valid by both specs, but it is how a failed download or export looks.
+
+### Fixed
+
+- A misspelt command name after a flag that takes a value (`toolips document pdf --to x.pdf mrege a.pdf`) names the misspelt word, not the flag's value.
+- `file check --sum-file` refuses a list saved from `file hash --key-file` as `SUM_FILE_INVALID` (exit 2) with a hint about the key. Such a list holds HMACs, not checksums; before, every file was a mismatch (`HASH_MISMATCH`, exit 1) with a hint to download it again.
+- The summary of `file check` names the states that failed (`1 of 2 files are not ok: 1 missing`), not "did not match" for a file that is missing or not in the list.
+- `file move` to a folder that does not exist, or of a folder into itself, says so in plain words, also in a dry run, where it printed the system's error with a hint about write access (and a dry run answered ok).
+- The help of `file hash` says that a folder gives its dot files too and that a symlink is hashed as the file it points to, where `file list` hides dot names without `--all` and shows links as links.
+- `NEEDS_PERSON` names the test the caller failed (`standard input is not a terminal`, `the variable CLAUDECODE is set`, or the agent program above Toolips) and says what to change, where it said "an agent may not run it" also to a person with a pipe on standard input.
+- `security certificate check --host` on a certificate with no subject alternative name says so, and that its common name does not count, where it said only "does not name" the host. The help says the same.
+- `network http show` and the `web` commands answer `TLS_FAILED` (exit 4, as before) for a host whose certificate this machine does not trust, with the reason and a hint to run `network tls check` on it, where they answered `HOST_UNREACHABLE` with Go's error text. Without a scheme, the hint says that https:// was used.
+- `schema` gives `network port list` the tier `read`, and its short help says that another host needs `--yes`. The command asks only for a host other than this computer; the schema said `confirm` for every host.
+- The table of exit codes in the README and the agent skill says that `PDF_PASSWORD_WRONG` also answers a locked PDF given to a command that takes no password.
+- `image compare` says `less than 0.01%` in text for a few different pixels in a large picture, where it said `0%`. In `-o json`, `different_percent` stays cut to two decimals and `different_pixels` has the count.
+- The help of `--pretty` says when it matters: it indents JSON when output is piped; JSON at a terminal is indented already, and text output has no JSON.
+- `document pdf compress` says the size before and after (`9198 bytes to 8040 bytes (87%)`) in its note, also in `-o json` (`data.note`).
+- The help of `--to`, the README and the agent skill say that its extension names the format only where the command writes several; a command with one output format, such as `document pdf merge`, writes that format whatever the name.
+- A `--pages` list with a comma (`1-2,l`, `1,3`) works in `document pdf rotate`, `edit --watermark` and `--number`, `resize` and `crop`, where it failed with `PDF_INVALID` "invalid syntax": the list reached the PDF library as one item.
+- A bad `-o` value (`-o xml`) is a usage error that follows `-o auto`: text at a terminal, JSON when piped. Before, it was JSON at a terminal too.
+- The help of `document pdf show` and the README section "Stability" say that on a locked PDF, `data.files[].locked` is true and `pages`, `form` and `signatures` were not read and hold their zero values, so a reader checks `locked` first. No field changes.
+
 ## v1.5.1 - 2026-12-30
 
 A patch: commands that answered ok on a wrong or partial result now say so.

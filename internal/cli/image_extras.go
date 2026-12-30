@@ -60,8 +60,13 @@ func (d imageCompareOut) Text() string {
 	case d.Same:
 		s = fmt.Sprintf("same: every pixel matches (%s)\n", d.SizeA)
 	default:
-		s = fmt.Sprintf("different: %d of %d pixels (%s%%), largest difference %d of 255\n",
-			d.DifferentPixels, d.Pixels, strconv.FormatFloat(d.DifferentPercent, 'f', -1, 64), d.MaxDifference)
+		share := strconv.FormatFloat(d.DifferentPercent, 'f', -1, 64) + "%"
+		if d.DifferentPercent == 0 && d.DifferentPixels > 0 {
+			// The share is cut to two decimals: under 0.01% it reads 0.
+			share = "less than 0.01%"
+		}
+		s = fmt.Sprintf("different: %d of %d pixels (%s), largest difference %d of 255\n",
+			d.DifferentPixels, d.Pixels, share, d.MaxDifference)
 	}
 	if d.Diff != "" {
 		s += "diff picture: " + out.SafeText(d.Diff) + "\n"
