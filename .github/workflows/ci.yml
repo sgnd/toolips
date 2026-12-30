@@ -42,6 +42,21 @@ jobs:
           go-version-file: go.mod
       - run: make security
 
+  # Committed secrets in the commits of a pull request (gitleaks, pinned by
+  # checksum). Pull requests only: the scan needs a base and a head.
+  secret-scan:
+    name: Secret scan
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Secret scan of the pull request's commits
+        run: sh scripts/secret-scan.sh
+
   # The unit tests and the end to end check on the other two systems toolips
   # ships for. GitHub's own runners, free for a public repository. On
   # Windows, bash is Git Bash.

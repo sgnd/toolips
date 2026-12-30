@@ -30,16 +30,20 @@ func Whole(inFile string) error {
 	if err != nil {
 		return err
 	}
-	size := st.Size()
+	return wholeAt(f, st.Size())
+}
+
+// wholeAt is Whole on the size bytes r holds.
+func wholeAt(r io.ReaderAt, size int64) error {
 	head := make([]byte, min(size, 1024))
-	if _, err := f.ReadAt(head, 0); err != nil && err != io.EOF {
+	if _, err := r.ReadAt(head, 0); err != nil && err != io.EOF {
 		return err
 	}
 	if !bytes.Contains(head, []byte("%PDF-")) {
 		return nil
 	}
 	tail := make([]byte, min(size, 1024))
-	if _, err := f.ReadAt(tail, size-int64(len(tail))); err != nil && err != io.EOF {
+	if _, err := r.ReadAt(tail, size-int64(len(tail))); err != nil && err != io.EOF {
 		return err
 	}
 	if !bytes.Contains(tail, []byte("%%EOF")) {
