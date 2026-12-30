@@ -288,7 +288,7 @@ func TestListPagesSelection(t *testing.T) {
 		{"l", []int{5}},
 		{"4-", []int{4, 5}},
 		{"1-,!2", []int{1, 3, 4, 5}},
-		{"9", nil}, // nothing matches: an empty list, not an error
+		{"!1-5", nil}, // real pages that leave none: an empty list, not an error
 	}
 	for _, c := range cases {
 		l, err := ListPages(context.Background(), five(t), c.sel)
@@ -374,7 +374,8 @@ func TestMovePagesRefusesWhatCannotBeMeant(t *testing.T) {
 		after int
 		want  string // part of the message
 	}{
-		{"nothing matches", "9", 0, `no pages match "9"`},
+		{"a page past the end", "9", 0, `names page 9, and the PDF has 5 pages`},
+		{"nothing matches", "!1-5", 0, `no pages match "!1-5"`},
 		{"an empty selection", "", 0, "page selection is empty"},
 		{"a syntax error", "x", 0, `"x"`},
 		{"after the last page", "1", 6, "after page 6"},
@@ -622,4 +623,22 @@ func checkMoveBytes(t testing.TB, move func(context.Context, string, string, str
 		return
 	}
 	sameInNewOrder(t, in, outFile, moveOrder(before.Count, m.Moved, after))
+}
+
+// fitPages is the one range check of a page selection: every page an item
+// names must be a page of the PDF.
+func TestFitPages(t *testing.T) {
+	cases := []struct {
+		sel string
+		ok  bool
+	}{
+		{"1-5", true}, {"l", true}, {"l-4", true}, {"2-", true}, {"-5", true}, {"even,odd", true}, {"!2,n3", true}, {"2-l-1", true},
+		{"6", false}, {"1-6", false}, {"-6", false}, {"6-", false}, {"l-5", false}, {"0", false}, {"!9", false}, {"1,99999999999999999999", false},
+	}
+	for _, c := range cases {
+		err := fitPages(5, c.sel)
+		if c.ok != (err == nil) || err != nil && !errors.Is(err, ErrPageArg) {
+			t.Errorf("%q: got %v, want ok %t", c.sel, err, c.ok)
+		}
+	}
 }

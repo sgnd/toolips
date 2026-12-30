@@ -55,6 +55,14 @@ current folder.
 			if err != nil {
 				return err
 			}
+			// Each input is read first, the dry run too, so a locked or
+			// broken input fails as the real run would, and the error and
+			// its hint name that input, not the first.
+			for _, in := range args {
+				if err := pdfx.Readable(context.Background(), in); err != nil {
+					return pdfErr("check the input PDFs", err, in)
+				}
+			}
 			if g.dryRun {
 				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would merge "+strconv.Itoa(len(args))+" files", signedNote(signed))))
 			}
@@ -242,6 +250,9 @@ func refuseFilledDir(cmd *cobra.Command, dir string) error {
 // so the message says what is wrong, not where pdfcpu was. A folder given as
 // an input never gets here: requirePDFFiles has refused it.
 func pdfErr(hint string, err error, inputs ...string) *out.Error {
+	if errors.Is(err, pdfx.ErrPageArg) {
+		return out.Usage("%s", err.Error())
+	}
 	var pl *pdfx.PageLimitError
 	if errors.As(err, &pl) {
 		return out.E(out.CodePDFTooLarge, fmt.Sprintf("page list, move, extract and delete read PDFs of up to %d pages", pl.Limit), "%s", pl.Error())

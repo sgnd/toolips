@@ -138,14 +138,15 @@ func TestPDFPageListSelection(t *testing.T) {
 	if pages, _ := d["pages"].([]any); len(pages) != 2 || d["page_count"] != float64(5) {
 		t.Errorf("--pages 2-3: pages %v, page_count %v; want 2 pages of 5", d["pages"], d["page_count"])
 	}
-	// A selection that matches nothing is an empty list that says so.
+	// A page past the end is a usage error, never an empty list with exit 0.
 	code, env := runFailure(t, []string{"document", "pdf", "page", "list", src, "--pages", "9", "-o", "json"})
-	if pages, ok := dataOf(env)["pages"].([]any); code != 0 || !ok || len(pages) != 0 {
-		t.Errorf("--pages 9: exit %d, pages %v; want exit 0 and []", code, dataOf(env)["pages"])
+	if msg, _ := errOf(env)["message"].(string); code != out.ExitInvalid || errOf(env)["code"] != "USAGE" || !strings.Contains(msg, "names page 9, and the PDF has 5 pages") {
+		t.Errorf("--pages 9: exit %d, error %v; want USAGE naming page 9", code, errOf(env))
 	}
-	code, text := runText(t, []string{"document", "pdf", "page", "list", src, "--pages", "9"})
-	if code != 0 || !strings.Contains(text, `no pages match "9"`) {
-		t.Errorf("--pages 9 text: exit %d, %q", code, text)
+	// A selection of real pages that leaves none is an empty list that says so.
+	code, text := runText(t, []string{"document", "pdf", "page", "list", src, "--pages", "!1-5"})
+	if code != 0 || !strings.Contains(text, `no pages match "!1-5"`) {
+		t.Errorf("--pages !1-5 text: exit %d, %q", code, text)
 	}
 }
 
@@ -320,7 +321,8 @@ func TestPDFPageMoveRefusesWhatCannotBeMeant(t *testing.T) {
 		after string
 		want  string
 	}{
-		{"nothing matches", "9", "0", `no pages match "9"`},
+		{"a page past the end", "9", "0", `names page 9, and the PDF has 5 pages`},
+		{"nothing matches", "!1-5", "0", `no pages match "!1-5"`},
 		{"after the last page", "1", "6", "after page 6"},
 		{"after a negative page", "1", "-1", "after page -1"},
 		{"into the moved pages", "2-3", "2", "one of the pages being moved"},

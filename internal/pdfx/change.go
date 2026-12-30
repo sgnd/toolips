@@ -58,6 +58,9 @@ func Resize(ctx context.Context, inFile, outFile, paper string, scale float64, p
 	if err != nil {
 		return argError(err.Error())
 	}
+	if err := fitFile(ctx, inFile, pages); err != nil {
+		return err
+	}
 	if err := refuseLocked(ctx, inFile); err != nil {
 		return err
 	}
@@ -78,6 +81,9 @@ func Crop(ctx context.Context, inFile, outFile, margin string, pages []string) (
 	b, err := api.Box(margin, types.POINTS)
 	if err != nil {
 		return argError(fmt.Sprintf("margin %q is not 1 to 4 numbers in points, or percentages under 50", margin))
+	}
+	if err := fitFile(ctx, inFile, pages); err != nil {
+		return err
 	}
 	if err := refuseLocked(ctx, inFile); err != nil {
 		return err

@@ -122,6 +122,9 @@ func Rotate(ctx context.Context, inFile, outFile string, degrees int, pages []st
 	if degrees%90 != 0 {
 		return fmt.Errorf("rotation must be a multiple of 90 (got %d)", degrees)
 	}
+	if err := fitFile(ctx, inFile, pages); err != nil {
+		return err
+	}
 	return filex.Stage(outFile, func(tmp string) error {
 		return api.RotateFile(ctx, inFile, tmp, degrees, pages, conf())
 	})
@@ -135,6 +138,9 @@ func Watermark(ctx context.Context, inFile, outFile, text, desc string, pages []
 	}
 	if desc == "" {
 		desc = "font:Helvetica, points:48, scale:0.5, op:0.3, rot:45"
+	}
+	if err := fitFile(ctx, inFile, pages); err != nil {
+		return err
 	}
 	c := conf()
 	wm, err := api.TextWatermark(ctx, text, desc, true, false, types.POINTS, c)
@@ -209,6 +215,9 @@ func KeepPages(ctx context.Context, inFile, outFile, sel string) (err error) {
 	if err != nil {
 		return err
 	}
+	if err := fitPages(c.PageCount, sel); err != nil {
+		return err
+	}
 	nrs, err := api.PagesForPageCollection(c.PageCount, pages)
 	if err != nil {
 		return argError(fmt.Sprintf("page selection %q does not fit a PDF of %d pages: %v", sel, c.PageCount, err))
@@ -226,6 +235,9 @@ func RemovePages(ctx context.Context, inFile, outFile, sel string) (err error) {
 	}
 	c, err := readForPages(ctx, inFile, model.REMOVEPAGES)
 	if err != nil {
+		return err
+	}
+	if err := fitPages(c.PageCount, sel); err != nil {
 		return err
 	}
 	set, err := api.RemainingPagesForRemoval(c.PageCount, pages)
@@ -335,6 +347,9 @@ func NumberPages(ctx context.Context, inFile, outFile, text, pos string, pages [
 	offY := 20
 	if pos[0] == 't' {
 		offY = -20
+	}
+	if err := fitFile(ctx, inFile, pages); err != nil {
+		return err
 	}
 	desc := fmt.Sprintf("font:Helvetica, points:10, scale:1 abs, pos:%s, off:0 %d, rot:0, op:1", pos, offY)
 	c := conf()
