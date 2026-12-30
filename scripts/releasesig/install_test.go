@@ -153,8 +153,10 @@ func runInstallIn(t *testing.T, dir, script string, rel release, checker string,
 		write(filepath.Join(served, "checksums.txt.sig"), rel.sig, 0o644)
 	}
 	// curl: the last word is the URL, -o names the file; a file the
-	// release does not have fails as curl -f does on a 404
+	// release does not have fails as curl -f does on a 404. Each call
+	// adds its words to the file curl-args, one line a call.
 	write(filepath.Join(bin, "curl"), `#!/bin/sh
+echo "$*" >> "$SERVED/../curl-args"
 out=
 while [ $# -gt 1 ]; do
   [ "$1" = -o ] && out=$2
@@ -172,12 +174,71 @@ cp "$SERVED/${1##*/}" "$out"
 	}
 	path := filepath.Join(dir, "install.sh")
 	write(path, script, 0o644)
-	cmd := exec.Command("/bin/sh", path)
+	cmd := installCommand(path)
 	cmd.Env = append([]string{"PATH=" + bin, "HOME=" + dir, "SHELL=/bin/sh", "TOOLIPS_INSTALL_DIR=" + dest,
 		"SERVED=" + served, "TMPDIR=" + dir}, env...)
 	b, err := cmd.CombinedOutput()
 	got, _ := os.ReadFile(filepath.Join(dest, "toolips"))
 	return string(b), err == nil, string(got)
+}
+
+// installCommand is the command that runs the install script at path.
+var installCommand = func(path string) *exec.Cmd { return exec.Command("/bin/sh", path) }
+
+// The archive download shows curl's progress bar when the error output is
+// a terminal, and only then; the small files stay silent.
+func TestInstallScriptShowsTheDownload(t *testing.T) {
+	pub, priv, err := newKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := withNewest(t, withKey(t, pub), "v0.5.0")
+	for _, checker := range checkers {
+		if !canCheck(checker) {
+			continue
+		}
+		rel := signed(t, priv, newRelease(t, "v0.5.0", "new"))
+		piped := t.TempDir()
+		if _, ok, _ := runInstallIn(t, piped, script, rel, checker); !ok || strings.Contains(curlArgs(t, piped), "--progress-bar") {
+			t.Errorf("piped (ok=%v): curl ran with %q", ok, curlArgs(t, piped))
+		}
+		// script(1) gives the install a terminal.
+		wrap, err := exec.LookPath("script")
+		if err != nil {
+			t.Skip("no script(1) to give the install a terminal")
+		}
+		old := installCommand
+		installCommand = func(path string) *exec.Cmd {
+			if runtime.GOOS == "darwin" {
+				return exec.Command(wrap, "-q", "/dev/null", "/bin/sh", path)
+			}
+			return exec.Command(wrap, "-qec", "/bin/sh "+path, "/dev/null")
+		}
+		defer func() { installCommand = old }()
+		term := t.TempDir()
+		_, ok, _ := runInstallIn(t, term, script, rel, checker)
+		var shown []string
+		for _, line := range strings.Split(strings.TrimSpace(curlArgs(t, term)), "\n") {
+			if strings.Contains(line, "--progress-bar") {
+				shown = append(shown, line[strings.LastIndex(line, "/")+1:])
+			}
+		}
+		if !ok || len(shown) != 1 || shown[0] != archiveFile() {
+			t.Errorf("at a terminal (ok=%v): progress bar for %v, want only %s", ok, shown, archiveFile())
+		}
+		return
+	}
+	noChecker(t)
+}
+
+// curlArgs is what the stand-in curl was called with in dir.
+func curlArgs(t *testing.T, dir string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, "curl-args"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 func TestInstallScriptChecksTheSignature(t *testing.T) {
