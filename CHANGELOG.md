@@ -4,7 +4,11 @@ All notable changes to Toolips are listed here.
 
 ## v1.5.0 - 2026-12-30
 
-New `file` commands (experimental: the README section "Stability" and each command's help say so), and fixes that make checking commands give no clean verdict after a failure.
+New `file` commands (experimental: the README section "Stability" and each command's help say so), the engine, video, audio, Office and archive commands of v1.4.0 made stable, and fixes that make checking commands give no clean verdict after a failure.
+
+### Now stable
+
+The 22 commands that were experimental in v1.4.0 are now stable, as the v1.4.0 notes promised: `engine install`, `list`, `test` and `uninstall`, `status`, `video convert`, `compress`, `trim`, `extract` and `show`, `audio convert`, `compress` and `trim`, `document word convert`, `sheet convert`, `slide convert` and `pdf convert`, and `archive list`, `check`, `extract`, `create` and `convert`. Until v2.0.0 each keeps its name, each of its flags keeps its name and meaning, and each field of its `-o json` answer keeps its name and type; its error codes keep their meaning and exit code. Their help no longer ends with the experimental sentence. A test runs each of them on local files, with stand-in engines, and pins every field of its `data` with its JSON type. The `file` commands added in this release are experimental.
 
 ### Added
 

@@ -57,11 +57,11 @@ The rows marked experimental may still change in the next minor release
 | Time and numbers | `time show`, `convert`, `compare` and `cron show`; `number convert` and `number unit convert` |
 | Subtitles | `video subtitle convert` (SubRip and WebVTT) and `edit` (`--shift`, `--stretch`) |
 | Snippets and settings | `snippet create`, `edit`, `exec`, `list`, `show`, `rename`, `remove` (a saved chain of Toolips commands) and `config get`, `set`, `show`. Both are JSON files in the folder `toolips` of the user's config folder |
-| Engines | `engine install`, `list`, `test`, `uninstall`, experimental. Some commands run an outside program: ffmpeg 9.1 or LibreOffice 26.8.4. Toolips uses the copy it installed and checked, else the one on PATH. It downloads one only on `engine install NAME`, after one yes, and checks its pinned size and SHA-256 before it unpacks it |
-| Video and audio | `video convert`, `compress`, `trim`, `extract`, `show` and `audio convert`, `compress`, `trim` (ffmpeg), experimental. Local files only |
-| Office | `document word convert`, `sheet convert`, `slide convert` (to PDF or another format of their kind) and `document pdf convert` (PDF to DOCX or ODT), through LibreOffice, experimental. Macros never run |
-| Long runs | `status`, experimental. A `video`, `audio` or Office command that runs longer than `--wait` goes on in the background; `--attach ID` waits for it again, stops or removes it, and `status` lists the runs. On Windows these commands run in the foreground |
-| Archives | `archive list`, `check`, `extract`, `create`, `convert` for zip, tar and tar.gz, experimental. An entry whose name or link leaves its folder is refused, and `extract` writes nothing then |
+| Engines | `engine install`, `list`, `test`, `uninstall`. Some commands run an outside program: ffmpeg 9.1 or LibreOffice 26.8.4. Toolips uses the copy it installed and checked, else the one on PATH. It downloads one only on `engine install NAME`, after one yes, and checks its pinned size and SHA-256 before it unpacks it |
+| Video and audio | `video convert`, `compress`, `trim`, `extract`, `show` and `audio convert`, `compress`, `trim` (ffmpeg). Local files only |
+| Office | `document word convert`, `sheet convert`, `slide convert` (to PDF or another format of their kind) and `document pdf convert` (PDF to DOCX or ODT), through LibreOffice. Macros never run |
+| Long runs | `status`. A `video`, `audio` or Office command that runs longer than `--wait` goes on in the background; `--attach ID` waits for it again, stops or removes it, and `status` lists the runs. On Windows these commands run in the foreground |
+| Archives | `archive list`, `check`, `extract`, `create`, `convert` for zip, tar and tar.gz. An entry whose name or link leaves its folder is refused, and `extract` writes nothing then |
 | Agents | `agent skill install` writes the Toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint. A command that takes several files answers one result per file, and one failure does not stop the others |
 | Built in | `list`, `version`, `schema`, `completion` |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux), Scoop (Windows) or the release page |
