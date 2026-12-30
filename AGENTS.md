@@ -193,7 +193,7 @@ instead.
 - `toolips network email test`: Test a mail server: greeting, STARTTLS, certificate, relay
 - `toolips network http show`: Show the status, redirects and headers of a URL
 - `toolips network ip list`: List the devices on a local network
-- `toolips network port list`: List the open TCP ports of one host
+- `toolips network port list`: List the open TCP ports of one host; another host needs --yes
 - `toolips network route show`: Show the route to a host, hop by hop
 - `toolips network tls check`: Check the TLS certificate of a host
 - `toolips number convert`: Write a number in other bases and as a Roman numeral

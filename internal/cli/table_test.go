@@ -441,3 +441,13 @@ func TestBuildTreeTopGroupsAndOrder(t *testing.T) {
 		}
 	}
 }
+
+// `network port list` asks only for a host other than this computer, so
+// the schema does not give it the static tier confirm; its short help says
+// when --yes is needed, as `web site list` says it for its cap.
+func TestPortListSchemaSaysConfirmForAnotherHost(t *testing.T) {
+	raw := runJSONRaw(t, []string{"schema", "network", "port", "list", "-o", "json"})
+	if !strings.Contains(raw, `"tier":"read"`) || !strings.Contains(raw, "another host needs --yes") {
+		t.Errorf("schema network port list: %s; want tier read and a short help naming --yes for another host", raw)
+	}
+}

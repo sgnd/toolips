@@ -14,6 +14,7 @@ All notable changes to Toolips are listed here.
 - `NEEDS_PERSON` names the test the caller failed (`standard input is not a terminal`, `the variable CLAUDECODE is set`, or the agent program above Toolips) and says what to change, where it said "an agent may not run it" also to a person with a pipe on standard input.
 - `security certificate check --host` on a certificate with no subject alternative name says so, and that its common name does not count, where it said only "does not name" the host. The help says the same.
 - `network http show` and the `web` commands answer `TLS_FAILED` (exit 4, as before) for a host whose certificate this machine does not trust, with the reason and a hint to run `network tls check` on it, where they answered `HOST_UNREACHABLE` with Go's error text. Without a scheme, the hint says that https:// was used.
+- `schema` gives `network port list` the tier `read`, and its short help says that another host needs `--yes`. The command asks only for a host other than this computer; the schema said `confirm` for every host.
 - `toolips help` says that help is the `--help` flag at every level, instead of only `unknown command "help"`.
 
 ## v1.5.1 - 2026-12-30
