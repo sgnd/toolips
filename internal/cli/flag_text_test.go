@@ -84,3 +84,26 @@ func TestRotateWithoutPagesTurnsEveryPage(t *testing.T) {
 		}
 	}
 }
+
+// A --pages list with commas reaches pdfcpu item by item: "1-2,l" turns
+// pages 1, 2 and the last, not "invalid syntax" from a list it could not read.
+func TestPagesListWithCommas(t *testing.T) {
+	src := fivePages(t)
+	for sel, want := range map[string][]float64{
+		"1-2,l": {90, 90, 0, 0, 90},
+		"1,3":   {90, 0, 90, 0, 0},
+	} {
+		dst := filepath.Join(t.TempDir(), "turned.pdf")
+		if code, env := runFailure(t, []string{"document", "pdf", "rotate", src, "--degrees", "90", "--pages", sel, "--to", dst, "-o", "json"}); code != 0 {
+			t.Errorf("--pages %s: exit %d, error %v", sel, code, errOf(env))
+			continue
+		}
+		_, env := runFailure(t, []string{"document", "pdf", "page", "list", dst, "-o", "json"})
+		pages, _ := dataOf(env)["pages"].([]any)
+		for i, p := range pages {
+			if m, _ := p.(map[string]any); i < len(want) && m["rotation_degrees"] != want[i] {
+				t.Errorf("--pages %s, page %d: %v, want rotation %v", sel, i+1, m["rotation_degrees"], want[i])
+			}
+		}
+	}
+}

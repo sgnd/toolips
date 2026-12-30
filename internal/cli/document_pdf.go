@@ -193,11 +193,13 @@ func pdfRotate() *cobra.Command {
 	return cmd
 }
 
+// pageSel is the --pages list as pdfcpu reads it: one item per comma.
+// Given whole, "1-2,l" reads as one range and fails as "invalid syntax".
 func pageSel(pages string) []string {
 	if pages == "" {
 		return nil
 	}
-	return []string{pages}
+	return strings.Split(pages, ",")
 }
 
 func pdfImageExtract() *cobra.Command {
