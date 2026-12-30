@@ -315,18 +315,6 @@ func TestPDFShowLockedSaysUnknown(t *testing.T) {
 	}
 }
 
-// `help` is not a command: the answer says that help is --help at each level.
-func TestHelpWordPointsToTheFlag(t *testing.T) {
-	for _, args := range [][]string{{"help"}, {"document", "pdf", "help"}, {"help", "document"}} {
-		code, env := runFailure(t, append(args, "-o", "json"))
-		e := errOf(env)
-		msg, _ := e["message"].(string)
-		if code != out.ExitInvalid || !strings.Contains(msg, "--help") {
-			t.Errorf("%v: exit %d, error %v; want USAGE naming --help", args, code, e)
-		}
-	}
-}
-
 // A usage error with an empty -o value (as a script passes an unset
 // variable) follows the auto rule, as a run with no -o does, and as the
 // command does once it runs: text at a terminal, JSON when piped. With no
@@ -334,6 +322,26 @@ func TestHelpWordPointsToTheFlag(t *testing.T) {
 // the empty case of that rule.
 func TestUsageErrorWithAnEmptyOutputFlag(t *testing.T) {
 	for _, args := range [][]string{{"file", "show", "-o", ""}, {"file", "show", "--output="}} {
+		code, so, se := runAuto(t, true, args)
+		if code != out.ExitInvalid || strings.Contains(so+se, `"ok":false`) || !strings.Contains(se, "USAGE") {
+			t.Errorf("%q at a terminal: exit %d, stdout %q, stderr %q; want text", args, code, so, se)
+		}
+		code, so, _ = runAuto(t, false, args)
+		if code != out.ExitInvalid || !strings.Contains(so, `"ok":false`) {
+			t.Errorf("%q piped: exit %d, stdout %q; want JSON", args, code, so)
+		}
+	}
+}
+
+// A bad -o value is a usage error that follows the auto rule: the value
+// itself cannot be used, so the answer is text at a terminal and JSON when
+// piped.
+func TestBadOutputFlagFollowsAutoFormat(t *testing.T) {
+	for _, args := range [][]string{
+		{"document", "pdf", "merge", "a.pdf", "b.pdf", "--to", "x.pdf", "-o", "xml"},
+		{"file", "show", "--output=yaml"},
+		{"file", "show", "a.txt", "-o", "xml"},
+	} {
 		code, so, se := runAuto(t, true, args)
 		if code != out.ExitInvalid || strings.Contains(so+se, `"ok":false`) || !strings.Contains(se, "USAGE") {
 			t.Errorf("%q at a terminal: exit %d, stdout %q, stderr %q; want text", args, code, so, se)

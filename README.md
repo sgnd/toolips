@@ -327,7 +327,8 @@ its inputs differ: the difference is its answer, in `data.same` and the
 changes, not a failure. A check command fails when the check fails:
 `file check` on a changed file is `HASH_MISMATCH` (exit 1).
 
-A mistake in the arguments or flags is `USAGE`, before any work. A file
+A mistake in the arguments or flags is `USAGE`, before any work. Like every answer, it is text at a terminal and JSON when piped, also
+when the `-o` value itself is not `text`, `json` or `auto`. A file
 that cannot be read is `READ_FAILED` and one that cannot be written is
 `WRITE_FAILED`, in every command.
 
@@ -357,7 +358,7 @@ comes only in v2.0.0. Scripts and agents can rely on it.
 |---|---|
 | Commands | Every command that `toolips schema` lists, and `completion`, keeps its name. A command is `toolips TYPE [KIND] [AREA] VERB INPUT [flags]` |
 | Flags | Each flag of those commands keeps its name and meaning, also the global `-o text\|json\|auto`, `--pretty`, `--dry-run` and `--yes` |
-| JSON | With `-o json` every answer of a command is one object (the help that `--help` prints and the script that `completion` prints stay text): `ok`, `command`, `data`, `error` (`code`, `message`, `hint`) and `meta` (`contract`, `version` and more). `meta.contract` stays 2. A field of `data` is never renamed or removed |
+| JSON | With `-o json` every answer of a command is one object (the help that `--help` prints and the script that `completion` prints stay text): `ok`, `command`, `data`, `error` (`code`, `message`, `hint`) and `meta` (`contract`, `version` and more). `meta.contract` stays 2. A field of `data` is never renamed or removed For `document pdf show` on a locked PDF, `data.files[].locked` is true: then `pages`, `form` and `signatures` were not read and hold their zero values (0, false), so read `locked` first. |
 | Errors | Each error code in the table of [Commands](#commands) keeps its meaning and its exit code, and the exit codes 0 to 8 keep their meaning |
 | Files | An output file that exists is replaced only with `--overwrite`, and an input never; `agent skill install` alone updates its skill file and keeps the old one as `.bak`. `file check` reads `checksums.txt` files as it does now |
 | Agent skill | `agent skill install` writes to the places it names now (see [Connect your AI agent](#connect-your-ai-agent)) |

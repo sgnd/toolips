@@ -320,7 +320,9 @@ whether it is encrypted, has a form or holds a signature.
 A PDF that needs a password to open (as document pdf encrypt makes it) is
 shown without one: its version, size and "encrypted true", with locked true
 in JSON. Its pages and metadata need the password: unlock a copy with
-document pdf decrypt --password-file first.`,
+document pdf decrypt --password-file first.
+In JSON, when data.files[].locked is true, pages, form and signatures were
+not read and hold their zero values (0, false): read locked first.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			rs := newResults(cmd, args)

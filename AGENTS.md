@@ -62,8 +62,8 @@ instead.
    runs above it; do not give yourself a terminal or clear those variables
    to pass it.
 8. Exit codes: 0 ok, 1 local failure, 2 invalid or usage, 3 not found,
-   4 unreachable or wrong password, 5 denied or failed on the far side,
-   6 approval needed, 7 timeout, 8 output exists. A host or DNS server
+   4 unreachable, or a password wrong or missing,
+   5 denied or failed on the far side, 6 approval needed, 7 timeout, 8 output exists. A host or DNS server
    that does not answer in time is `HOST_TIMEOUT` (exit 7): try again, or
    raise `--timeout`. A `data json query` or `data xml query` that runs
    past its `--timeout` is `QUERY_TIMEOUT` (exit 7). A video or audio run

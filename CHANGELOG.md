@@ -27,7 +27,8 @@ These change the exit code of stable commands for an input that a script should 
 - `document pdf compress` says the size before and after (`9198 bytes to 8040 bytes (87%)`) in its note, also in `-o json` (`data.note`).
 - The help of `--to`, the README and the agent skill say that its extension names the format only where the command writes several; a command with one output format, such as `document pdf merge`, writes that format whatever the name.
 - A `--pages` list with a comma (`1-2,l`, `1,3`) works in `document pdf rotate`, `edit --watermark` and `--number`, `resize` and `crop`, where it failed with `PDF_INVALID` "invalid syntax": the list reached the PDF library as one item.
-- `toolips help` says that help is the `--help` flag at every level, instead of only `unknown command "help"`.
+- A bad `-o` value (`-o xml`) is a usage error that follows `-o auto`: text at a terminal, JSON when piped. Before, it was JSON at a terminal too.
+- The help of `document pdf show` and the README section "Stability" say that on a locked PDF, `data.files[].locked` is true and `pages`, `form` and `signatures` were not read and hold their zero values, so a reader checks `locked` first. No field changes.
 
 ## v1.5.1 - 2026-12-30
 

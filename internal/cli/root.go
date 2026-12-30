@@ -158,11 +158,12 @@ func executeArgs(args []string) int {
 		name = commandID(cmd)
 	}
 	// A flag or argument error comes before PersistentPreRunE, which reads
-	// -o: the answer follows -o, and the auto rule when -o is not given
-	// (text at a terminal, JSON when piped), as every other answer does.
+	// -o: the answer follows -o, and the auto rule (text at a terminal,
+	// JSON when piped) when -o is not given, is auto, or is a value that
+	// cannot be used, as every other answer does.
 	if f, ok := outputFormat(outputFlag(args)); ok {
 		out.P.Format = f
-	} else if o := strings.ToLower(strings.TrimSpace(outputFlag(args))); o == "" || o == "auto" {
+	} else {
 		out.P.Format = autoFormat()
 	}
 	if msg := err.Error(); cmd != nil && (strings.Contains(msg, "unknown flag") || strings.Contains(msg, "unknown shorthand flag")) {
@@ -349,11 +350,6 @@ func plural(n int, word string) string {
 func unknownCommand(c *cobra.Command, name string) error {
 	e := out.Usage("unknown command %q for %q", name, c.CommandPath())
 	e.Hint = "run `" + c.CommandPath() + " --help` to see the commands"
-	if name == "help" {
-		e = out.Usage("there is no help command: help is the --help flag, at every level")
-		e.Hint = "run `" + c.CommandPath() + " --help`, or `toolips COMMAND --help` for one command"
-		return e
-	}
 	c.SuggestionsMinimumDistance = 2
 	if s := c.SuggestionsFor(name); len(s) > 0 {
 		e.Suggestion = s[0]
