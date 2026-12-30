@@ -10,6 +10,7 @@ import (
 
 	"github.com/sgnd/toolips/internal/out"
 	"github.com/sgnd/toolips/internal/pdfx"
+	"github.com/sgnd/toolips/internal/pdfx/pdftest"
 )
 
 // lockedPDF is a PDF of five pages that needs a password to open.
@@ -297,5 +298,58 @@ func TestAnUnopenableInputIsReadFailed(t *testing.T) {
 		if code != out.ExitFailed || e["code"] != "READ_FAILED" || !strings.Contains(msg, locked) || !strings.Contains(msg, "permission denied") {
 			t.Errorf("%s: exit %d, error %v; want READ_FAILED, exit 1, naming the file and the cause", c.name, code, e)
 		}
+	}
+}
+
+// A merge input that is not a PDF is named in the error.
+func TestMergeNamesTheInputThatIsNotAPDF(t *testing.T) {
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "fake.pdf")
+	if err := os.WriteFile(fake, []byte("plain text\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, env := runFailure(t, []string{"document", "pdf", "merge", fivePages(t), fake, "--to", filepath.Join(dir, "z.pdf"), "-o", "json"})
+	e := errOf(env)
+	if msg, _ := e["message"].(string); code != out.ExitInvalid || e["code"] != "PDF_INVALID" || msg != fake+" is not a PDF (no header version available)" {
+		t.Errorf("exit %d, error %v", code, e)
+	}
+}
+
+// Merge reads a quoted glob as its files in name order; an input it finds
+// that way is never the output, and one file is too few.
+func TestMergeReadsAGlob(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"b.pdf", "a.pdf"} {
+		if err := os.WriteFile(filepath.Join(dir, n), pdftest.Plain(1), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	glob := filepath.Join(dir, "*.pdf")
+	to := filepath.Join(t.TempDir(), "all.pdf")
+	if code, env := runFailure(t, []string{"document", "pdf", "merge", glob, "--to", to, "-o", "json"}); code != 0 {
+		t.Fatalf("exit %d, %v", code, env)
+	}
+	if n := pageCount(t, to); n != 2 {
+		t.Errorf("%d pages, want 2", n)
+	}
+	code, env := runFailure(t, []string{"document", "pdf", "merge", glob, "--to", filepath.Join(dir, "a.pdf"), "--overwrite", "-o", "json"})
+	if e := errOf(env); code != out.ExitInvalid || !strings.Contains(e["message"].(string), "is the input and the output") {
+		t.Errorf("glob onto an input: exit %d, error %v", code, e)
+	}
+	code, env = runFailure(t, []string{"document", "pdf", "merge", filepath.Join(dir, "a*.pdf"), "--to", to, "-o", "json"})
+	if e := errOf(env); code != out.ExitInvalid || e["message"] != "merge needs at least 2 PDFs, got 1" {
+		t.Errorf("one file: exit %d, error %v", code, e)
+	}
+}
+
+// A dry run onto an output that exists says it stops as the real run would.
+func TestDryRunOntoAnOutputThatExists(t *testing.T) {
+	to := filepath.Join(t.TempDir(), "out.pdf")
+	if err := os.WriteFile(to, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, env := runFailure(t, []string{"document", "pdf", "merge", fivePages(t), fivePages(t), "--to", to, "--dry-run", "-o", "json"})
+	if e := errOf(env); code != out.ExitExists || e["message"] != to+" already exists; a dry run stops here as the real run would" {
+		t.Errorf("exit %d, error %v", code, e)
 	}
 }

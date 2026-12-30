@@ -333,3 +333,19 @@ func TestEbookTextNumbersChapters(t *testing.T) {
 		}
 	}
 }
+
+// html read labels a link of a file on disk that names no host as
+// relative, not as another host.
+func TestHTMLReadLabelsRelativeLinks(t *testing.T) {
+	page := filepath.Join(t.TempDir(), "page.html")
+	if err := os.WriteFile(page, []byte(`<a href="/x">X</a>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, text := runText(t, []string{"document", "html", "read", page})
+	if code != 0 || !strings.Contains(text, "  /x  (relative)  X\n") {
+		t.Errorf("exit %d:\n%s", code, text)
+	}
+	if isRelative("//other.example/y") || isRelative("https://a.example/") || !isRelative("docs/a.html") {
+		t.Error("isRelative judges a host-relative or absolute URL as relative, or a path as not")
+	}
+}

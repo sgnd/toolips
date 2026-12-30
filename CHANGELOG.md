@@ -16,8 +16,29 @@ The 22 commands that were experimental in v1.4.0 are now stable, as the v1.4.0 n
 - `file encrypt` and `decrypt` (experimental), in the age format through `filippo.io/age` v1.4.0: to post-quantum public keys (`--recipient-file` with `age1pq1...` recipients, ML-KEM-768 with X25519; a classic `age1...` key is refused) or with a passphrase (scrypt) from `--passphrase-file` or asked at a terminal with no echo, never as an argument. Outputs get mode 0600 and appear only when whole, through the no-replace rename of `file move`: without `--overwrite` neither command replaces a file, also one that appears while it runs. A recipient file is read whole (up to 1 MiB, at most 100 recipients) or refused. A key or passphrase that does not open the file is `PASSWORD_WRONG` (exit 4); a damaged or changed file is the new `ENCRYPTED_FILE_INVALID` (exit 2). Make a key pair with `age-keygen -pq`.
 - New flags in the shared dictionary: `--recursive`, `--all`, `--passphrase-file`, `--recipient-file`, `--identity-file`.
 - New modules: `filippo.io/age` v1.4.0 and `filippo.io/hpke` v0.4.0 (both BSD-3-Clause).
+- `toolips --version` and `toolips -v` print what `toolips version` prints, as text, like `--help`.
+- `document pdf merge` reads a quoted glob (`"*.pdf"`) as its files, in name order, as the image commands do. A file it finds that way is never the output.
+- `install.sh` shows curl's progress bar while it downloads the archive, when its error output is a terminal.
 
 ### Changed
+
+Four answers change for an input that is missing or empty. A script that relied on the old answer sees a different exit code or message:
+
+- A `text` command with no TEXT, no `--file` and nothing on standard input is `USAGE` (exit 2), not the answer for an empty text (`text hash` gave the SHA-256 of nothing). Give `""` for the empty text.
+- An empty password, token, key or passphrase read from standard input (as `security password check` reads one) says "no password was given: standard input was empty", with the hint on how to give it, not only "the password is empty".
+- A wrong number of arguments says it in words with the usage line: `toolips document pdf show needs at least 1 argument, got 0`, hint `usage: toolips document pdf show FILE [FILE...]`, not cobra's "requires at least 1 arg(s), only received 0". The code stays `USAGE` (exit 2).
+- `document pdf merge` with fewer than two PDFs, after a glob is read, says `merge needs at least 2 PDFs, got 1`.
+
+Other text in the answers:
+
+- `snippet exec` in text mode prints each step line once, on stderr as the step ends; the answer no longer prints them again. The hint of a failed step leaves out the `-o json` the step ran with.
+- `snippet create`, `show`, `list` and `exec` say what the tier means: `tier confirm: needs a yes`, `tier read: only looks`. The help of the snippet commands explains the tiers.
+- A PDF command whose input is not a PDF names it: `fake.pdf is not a PDF (no header version available)`.
+- `document html read` labels a link with no host in a file on disk `relative`, not `other host`.
+- `web page read` and `document html convert` keep a space between a link or picture and the next one.
+- An output folder that is missing and cannot be made says so: `cannot write /x: the folder does not exist and could not be made (...)`. Missing folders that can be made are still made; the help of `--to` now says so.
+- A dry run onto an output that exists still stops with `OUTPUT_EXISTS` (exit 8), as the real run would, and now says that in its message.
+- The help of `document pdf merge` says it adds a bookmark per input and writes `merged.pdf` without `--to`; the help of `schema` says `completion` is not in it. The README says a bare level answers `USAGE` when piped, and to run `agent skill install` in your own terminal.
 
 - The help of `agent skill install`, the README, AGENTS.md and the skill say exactly which callers the person tier stops: a caller counts as a person only when standard input is a terminal, no agent variable Toolips knows is set, and no agent program it knows runs above it. More agent environment variables are recognised: `AI_AGENT`, `CLAUDE_CODE`, `CODEX_CI`, `CODEX_THREAD_ID`, `OPENCODE_CLIENT`, `AUGMENT_AGENT`, `ANTIGRAVITY_AGENT`, `COPILOT_CLI` and `COPILOT_AGENT_SESSION_ID`.
 

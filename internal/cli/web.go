@@ -198,6 +198,9 @@ func (p pageExtractOut) Text() string {
 			where = "this host"
 		case strings.HasPrefix(l.URL, "mailto:"):
 			where = "mail"
+		case isRelative(l.URL):
+			// A file read from disk has no host to judge a link by.
+			where = "relative"
 		}
 		fmt.Fprintf(&b, "  %s  (%s)  %s\n", l.URL, where, l.Text)
 	}
@@ -381,4 +384,11 @@ func (s siteListOut) Text() string {
 	}
 	problemsText(&b, s.Problems, s.failed)
 	return b.String()
+}
+
+// isRelative says whether u names no scheme and no host, as "/x" and
+// "docs/a.html" do; "//host/x" names a host.
+func isRelative(u string) bool {
+	p, err := url.Parse(u)
+	return err == nil && p.Scheme == "" && p.Host == ""
 }

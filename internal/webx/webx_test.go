@@ -612,6 +612,17 @@ func TestCrawlFollowsWhereThePageLanded(t *testing.T) {
 	}
 }
 
+// A link or a picture right after another keeps a space between them.
+func TestMarkdownKeepsLinksApart(t *testing.T) {
+	doc, err := Parse([]byte(`<p><a href="/a">A</a><img src="/p.png" alt="pic"><a href="/b">B</a></p>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := Markdown(doc, mustURL(t, "https://site.test/")), "[A](https://site.test/a) ![pic](https://site.test/p.png) [B](https://site.test/b)\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // Each request that gives no page is counted in Failed and named in
 // Problems: a fetch that fails, a redirect to another host, a status of 400
 // or more, and a sitemap robots.txt names that cannot be read. The usual

@@ -21,7 +21,7 @@ type flagDef struct {
 }
 
 var flagDict = map[string]flagDef{
-	"to":              {"string", "the file to write; its extension names the format"},
+	"to":              {"string", "the file to write; its extension names the format; missing folders are made"},
 	"to-dir":          {"string", "the folder for many results; each takes its input's name"},
 	"format":          {"string", "the format to write where --to does not say it"},
 	"overwrite":       {"bool", "replace an output file that exists; the input is never replaced"},
@@ -270,7 +270,11 @@ func refuseOverwrite(cmd *cobra.Command, path string) error {
 		return nil
 	}
 	if _, err := os.Lstat(path); err == nil {
-		return out.E(out.CodeOutputExists, "to replace it, run "+rerun("--overwrite"), "%s already exists", path)
+		e := out.E(out.CodeOutputExists, "to replace it, run "+rerun("--overwrite"), "%s already exists", path)
+		if g.dryRun {
+			e.Message += "; a dry run stops here as the real run would"
+		}
+		return e
 	}
 	return nil
 }
@@ -278,11 +282,16 @@ func refuseOverwrite(cmd *cobra.Command, path string) error {
 // refuseInputAsOutput stops a write onto one of the command's own inputs;
 // --overwrite does not lift it.
 func refuseInputAsOutput(cmd *cobra.Command, path string) error {
+	return refuseInputsAsOutput(path, cmd.Flags().Args())
+}
+
+// refuseInputsAsOutput stops a write onto one of inputs.
+func refuseInputsAsOutput(path string, inputs []string) error {
 	dst, err := os.Stat(path)
 	if err != nil {
 		return nil
 	}
-	for _, a := range cmd.Flags().Args() {
+	for _, a := range inputs {
 		if src, err := os.Stat(a); err == nil && os.SameFile(src, dst) {
 			return out.E(out.CodeUsage, "choose another --to; the input is never replaced", "%s is the input and the output", path)
 		}

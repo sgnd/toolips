@@ -157,13 +157,22 @@ func Scratch(out string) (string, func(), error) {
 // Mode is the mode of a written file before the user's umask.
 const Mode fs.FileMode = 0o644
 
-// ensureParent makes the folder that path goes in.
+// ensureParent makes the folder that path goes in, with the folders above
+// it that are missing. When that fails, the error says the folder is
+// missing, not only why it could not be made.
 func ensureParent(path string) error {
 	dir := filepath.Dir(path)
 	if dir == "" || dir == "." {
 		return nil
 	}
-	return os.MkdirAll(dir, 0o755)
+	err := os.MkdirAll(dir, 0o755)
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		if _, statErr := os.Stat(pe.Path); errors.Is(statErr, fs.ErrNotExist) {
+			pe.Err = fmt.Errorf("the folder does not exist and could not be made (%w)", pe.Err)
+		}
+	}
+	return err
 }
 
 // Stage writes outFile through write, which writes the whole file to the path

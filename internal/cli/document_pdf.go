@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,9 +25,19 @@ import (
 
 func pdfMerge() *cobra.Command {
 	cmd := &cobra.Command{
-		Long: "Write one PDF with the pages of every input, in the order given.\n\n" + signedHelp,
-		Args: cobra.MinimumNArgs(2),
+		Long: `Write one PDF with the pages of every input, in the order given. A quoted
+glob ("*.pdf") is read as its files, in name order. Each input becomes a
+bookmark named by its file name. Without --to it writes merged.pdf in the
+current folder.
+
+` + signedHelp,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			args = expandGlobs(args)
+			if len(args) < 2 {
+				return out.Usage("merge needs at least 2 PDFs, got %d", len(args)).
+					WithHint("name two or more PDFs, or a quoted glob such as \"*.pdf\" that matches two or more")
+			}
 			if err := requirePDFFiles(args); err != nil {
 				return err
 			}
@@ -34,6 +46,9 @@ func pdfMerge() *cobra.Command {
 				outPath = "merged.pdf"
 			}
 			if err := refuseOverwrite(cmd, outPath); err != nil {
+				return err
+			}
+			if err := refuseInputsAsOutput(outPath, args); err != nil {
 				return err
 			}
 			signed, err := stopIfSigned(cmd, "merging it", args...)
@@ -251,7 +266,26 @@ func pdfErr(hint string, err error, inputs ...string) *out.Error {
 	if i := strings.LastIndex(msg, ": "); i >= 0 {
 		msg = msg[i+2:]
 	}
+	// pdfcpu's message does not say which input it read.
+	for _, in := range inputs {
+		if !looksLikePDF(in) {
+			return out.E(out.CodePDFInvalid, hint, "%s is not a PDF (%s)", in, msg)
+		}
+	}
 	return out.E(out.CodePDFInvalid, hint, "%s", msg)
+}
+
+// looksLikePDF says whether the first KiB of path holds the %PDF- header,
+// where readers look for it. A file that cannot be read is not judged.
+func looksLikePDF(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	head := make([]byte, 1024)
+	n, _ := io.ReadFull(f, head)
+	return bytes.Contains(head[:n], []byte("%PDF-"))
 }
 
 func pdfShow() *cobra.Command {

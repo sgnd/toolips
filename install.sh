@@ -92,9 +92,21 @@ fetch() {
   curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -o "$2" "$1"
 }
 
-# get URL FILE: download, or say in words why not
+# fetch_shown URL FILE: fetch, with curl's progress bar when the error
+# output is a terminal (the archive is about 9 MB; a slow line takes minutes)
+fetch_shown() {
+  if [ -t 2 ]; then
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fSL --progress-bar -o "$2" "$1"
+  else
+    fetch "$1" "$2"
+  fi
+}
+
+# get URL FILE [shown]: download, or say in words why not
 get() {
-  if fetch "$1" "$2"; then return 0; fi
+  if [ "${3:-}" = shown ]; then
+    if fetch_shown "$1" "$2"; then return 0; fi
+  elif fetch "$1" "$2"; then return 0; fi
   if [ -n "$v" ]; then
     echo "Could not download Toolips $v. Is there such a version? See https://github.com/$REPO/releases" >&2
   else
@@ -325,7 +337,7 @@ check_version() {
 }
 
 echo "Downloading $file ..."
-get "$base/$file" "$tmp/$file"
+get "$base/$file" "$tmp/$file" shown
 get "$base/checksums.txt" "$tmp/checksums.txt"
 
 # A release up to v0.4.0 has no signature. Asked for by version, it

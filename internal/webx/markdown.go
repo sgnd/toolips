@@ -239,12 +239,15 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		case href == "":
 			m.inline.WriteString(t)
 		case t == "":
+			m.apart()
 			m.inline.WriteString("<" + href + ">")
 		default:
+			m.apart()
 			m.inline.WriteString("[" + oneLine(t) + "](" + href + ")")
 		}
 	case atom.Img:
 		if src := m.link(attr(n, "src")); src != "" && !strings.HasPrefix(src, "mailto:") {
+			m.apart()
 			m.inline.WriteString("![" + escape(oneLine(attr(n, "alt"))) + "](" + src + ")")
 		}
 	case atom.Strong, atom.B:
@@ -307,6 +310,14 @@ func (m *mdWriter) space() {
 	t := m.inline.String()
 	if t != "" && !strings.HasSuffix(t, " ") && !strings.HasSuffix(t, "\n") {
 		m.inline.WriteString(" ")
+	}
+}
+
+// apart adds a space when the text built so far ends with a link or an
+// image, so the next one does not run into it.
+func (m *mdWriter) apart() {
+	if t := m.inline.String(); strings.HasSuffix(t, ")") || strings.HasSuffix(t, ">") {
+		m.space()
 	}
 }
 

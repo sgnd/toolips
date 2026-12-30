@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -305,4 +306,17 @@ func TestSecuritySecretCreate(t *testing.T) {
 	wantCode(t, []string{"security", "secret", "create", "--bytes", "15"}, "USAGE")
 	wantCode(t, []string{"security", "secret", "create", "--bytes", "1025"}, "USAGE")
 	wantCode(t, []string{"security", "secret", "create", "--encoding", "html"}, "USAGE")
+}
+
+// Nothing on standard input is a missing text, not the empty text; "" is
+// the empty text.
+func TestTextHashNeedsAText(t *testing.T) {
+	code, env := runIn(t, "", []string{"text", "hash"})
+	if e := errOf(env); code != out.ExitInvalid || e["message"] != "no text was given: standard input was empty" {
+		t.Errorf("empty stdin: exit %d, error %v", code, e)
+	}
+	code, env = runFailure(t, []string{"text", "hash", "", "-o", "json"})
+	if d := dataOf(env); code != 0 || !strings.Contains(fmt.Sprint(d), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") {
+		t.Errorf("\"\": exit %d, data %v", code, d)
+	}
 }

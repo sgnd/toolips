@@ -133,7 +133,7 @@ func TestSnippetCommands(t *testing.T) {
 		t.Errorf("list: exit %d %v", code, data)
 	}
 	code, text := runText(t, []string{"snippet", "list"})
-	if code != 0 || !strings.HasPrefix(text, "small") || !strings.Contains(text, "1 step, tier confirm") {
+	if code != 0 || !strings.HasPrefix(text, "small") || !strings.Contains(text, "1 step, tier confirm: needs a yes") {
 		t.Errorf("list text: %q", text)
 	}
 	if code := runCaptured(t, []string{"snippet", "remove", "small", "--dry-run", "-o", "json"}); code != 0 {
@@ -384,9 +384,9 @@ func TestSnippetShowText(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"snippet", "show", "sums"}, "sums (tier read)\nSHA-512 of files\n  1. toolips file hash --algo sha512\n  2. toolips time show\nfile: " + sums + "\n"},
-		{[]string{"snippet", "show", "bare"}, "bare (tier read)\n  1. toolips time show\nfile: " + bare + "\n"},
-		{[]string{"snippet", "create", "other", "--step", "time show", "--dry-run"}, "other (tier read)\n  1. toolips time show\nfile: " + newFile + "\nwould save this snippet\n"},
+		{[]string{"snippet", "show", "sums"}, "sums (tier read: only looks)\nSHA-512 of files\n  1. toolips file hash --algo sha512\n  2. toolips time show\nfile: " + sums + "\n"},
+		{[]string{"snippet", "show", "bare"}, "bare (tier read: only looks)\n  1. toolips time show\nfile: " + bare + "\n"},
+		{[]string{"snippet", "create", "other", "--step", "time show", "--dry-run"}, "other (tier read: only looks)\n  1. toolips time show\nfile: " + newFile + "\nwould save this snippet\n"},
 	} {
 		if code, got := runText(t, c.args); code != 0 || got != c.want {
 			t.Errorf("%v: exit %d\ngot  %q\nwant %q", c.args, code, got, c.want)
@@ -475,6 +475,10 @@ func TestSnippetExecText(t *testing.T) {
 	}
 	if got, want := (execOut{Steps: steps[:1], Note: "watched x"}).Text(), "ok     toolips file hash a\nwatched x\n"; got != want {
 		t.Errorf("with a note: got %q, want %q", got, want)
+	}
+	// Lines already shown on stderr as each step ended are not repeated.
+	if got, want := (execOut{Steps: steps, Note: "watched x", shown: true}).Text(), "watched x\n"; got != want {
+		t.Errorf("shown: got %q, want %q", got, want)
 	}
 }
 
