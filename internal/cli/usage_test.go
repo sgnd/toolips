@@ -124,3 +124,31 @@ func TestOutputFormatIgnoresTheEnvironment(t *testing.T) {
 		t.Errorf("version: exit %d, envelope %v; want a JSON success", code, env)
 	}
 }
+
+// A wrong number of arguments says how many the command takes, and the hint
+// shows its usage line.
+func TestArgumentCountNamesTheUsage(t *testing.T) {
+	code, env := runFailure(t, []string{"document", "pdf", "show", "-o", "json"})
+	e := errOf(env)
+	if code != out.ExitInvalid || e["message"] != "toolips document pdf show needs at least 1 argument, got 0" ||
+		!strings.HasPrefix(e["hint"].(string), "usage: toolips document pdf show FILE [FILE...];") {
+		t.Errorf("exit %d, error %v", code, e)
+	}
+	code, env = runFailure(t, []string{"version", "x", "-o", "json"})
+	if e := errOf(env); code != out.ExitInvalid || e["code"] != "USAGE" {
+		t.Errorf("version x: exit %d, error %v", code, e)
+	}
+}
+
+// --version and -v print what `toolips version` prints.
+func TestVersionFlag(t *testing.T) {
+	for _, flag := range []string{"--version", "-v"} {
+		var b strings.Builder
+		root := newRoot()
+		root.SetOut(&b)
+		root.SetArgs([]string{flag})
+		if _, err := root.ExecuteC(); err != nil || !strings.HasPrefix(b.String(), "toolips "+Version+" (go") {
+			t.Errorf("%s: %q, %v", flag, b.String(), err)
+		}
+	}
+}

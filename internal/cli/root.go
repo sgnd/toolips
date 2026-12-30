@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -212,6 +213,9 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 	root.PersistentFlags().BoolVar(&g.dryRun, "dry-run", false, "show what would change without writing")
 	root.PersistentFlags().BoolVarP(&g.yes, "yes", "y", false, flagDict["yes"].usage)
 
+	// --version and -v print what `toolips version` prints, as text.
+	root.Version = Version
+	root.SetVersionTemplate(versionOut{Version: Version, Go: runtime.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH}.Text())
 	buildTree(root)
 	// Help is `--help` at each level. There is no `help` command.
 	root.SetHelpCommand(&cobra.Command{Hidden: true})
@@ -255,7 +259,7 @@ func markUsageErrors(cmd *cobra.Command) {
 	if args := cmd.Args; args != nil {
 		cmd.Args = func(c *cobra.Command, a []string) error {
 			if err := args(c, a); err != nil {
-				return out.Usage("%s", err.Error())
+				return argCountErr(c, err)
 			}
 			return nil
 		}
@@ -276,6 +280,54 @@ func markUsageErrors(cmd *cobra.Command) {
 	for _, sub := range cmd.Commands() {
 		markUsageErrors(sub)
 	}
+}
+
+// argCountErr is the USAGE error for a wrong number of arguments: cobra's
+// count in plain words, and the usage line, which names the arguments.
+// Any other error of an argument check keeps its text.
+func argCountErr(c *cobra.Command, err error) *out.Error {
+	msg := err.Error()
+	var want, most, got int
+	switch {
+	case scan(msg, "requires at least %d arg(s), only received %d", &want, &got):
+		msg = fmt.Sprintf("needs at least %d %s, got %d", want, plural(want, "argument"), got)
+	case scan(msg, "accepts at most %d arg(s), received %d", &want, &got):
+		msg = fmt.Sprintf("takes at most %d %s, got %d", want, plural(want, "argument"), got)
+	case scan(msg, "accepts between %d and %d arg(s), received %d", &want, &most, &got):
+		msg = fmt.Sprintf("takes %d to %d arguments, got %d", want, most, got)
+	case scan(msg, "accepts %d arg(s), received %d", &want, &got):
+		msg = fmt.Sprintf("takes %d %s, got %d", want, plural(want, "argument"), got)
+	default:
+		return out.Usage("%s", msg)
+	}
+	use := strings.TrimSuffix(c.UseLine(), " [flags]")
+	return out.Usage("%s %s", c.CommandPath(), msg).
+		WithHint("usage: " + use + "; run `" + c.CommandPath() + " --help` for the arguments and flags")
+}
+
+// scan says whether s is exactly format with its numbers filled in.
+func scan(s, format string, n ...*int) bool {
+	a := make([]any, len(n))
+	for i := range n {
+		a[i] = n[i]
+	}
+	k, err := fmt.Sscanf(s, format, a...)
+	return err == nil && k == len(n) && fmt.Sprintf(format, deref(n)...) == s
+}
+
+func deref(n []*int) []any {
+	a := make([]any, len(n))
+	for i := range n {
+		a[i] = *n[i]
+	}
+	return a
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
 }
 
 // unknownCommand is the plain "unknown command" answer. It names no new path
