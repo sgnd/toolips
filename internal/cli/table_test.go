@@ -460,3 +460,17 @@ func TestPrettyFlagSaysWhenItMatters(t *testing.T) {
 		t.Errorf("--pretty usage %q; want it to name -o json and text output", f.Usage)
 	}
 }
+
+// --to names the format only where a command writes several: a PDF merge
+// writes a PDF whatever the name. The dictionary and the docs say so.
+func TestToFlagSaysWhenTheExtensionCounts(t *testing.T) {
+	const want = "where the command writes several"
+	if !strings.Contains(flagDict["to"].usage, want) {
+		t.Errorf("--to usage %q; want %q", flagDict["to"].usage, want)
+	}
+	for _, f := range []string{"README.md", "skills/toolips/SKILL.md"} {
+		if strings.Contains(strings.Join(strings.Fields(repoFile(t, f)), " "), "extension names the format)") {
+			t.Errorf("%s says the extension of --to always names the format", f)
+		}
+	}
+}

@@ -34,7 +34,7 @@ command line.
    command would write, and the approvals the real run needs
    (`meta.would_need`), then run it again without the flag.
 2. **Name the output.** `--to FILE` for one result (its extension names the
-   format), `--to-dir DIR` for many. `-o` is only the output format (`text`
+   format where the command writes several), `--to-dir DIR` for many. `-o` is only the output format (`text`
    or `json`), never a file. An existing output stops the command with
    `OUTPUT_EXISTS` (exit 8); pass `--overwrite` only when the human wants it
    replaced. `--to -` is refused: standard output carries the result.

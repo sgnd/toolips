@@ -23,7 +23,7 @@ type flagDef struct {
 }
 
 var flagDict = map[string]flagDef{
-	"to":              {"string", "the file to write; its extension names the format; missing folders are made"},
+	"to":              {"string", "the file to write; its extension names the format where the command writes several; missing folders are made"},
 	"to-dir":          {"string", "the folder for many results; each takes its input's name"},
 	"format":          {"string", "the format to write where --to does not say it"},
 	"overwrite":       {"bool", "replace an output file that exists; the input is never replaced"},
