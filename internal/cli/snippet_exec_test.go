@@ -128,25 +128,29 @@ func TestSnippetExecWatchRunsOnNewFiles(t *testing.T) {
 	if code := runCaptured(t, []string{"snippet", "create", "sums", "--step", "file hash", "-o", "json"}); code != 0 {
 		t.Fatal(code)
 	}
-	for limit := 5 * time.Second; limit <= 40*time.Second; limit *= 2 {
-		stdout, ran := watchUntilTimeout(t, inbox, limit)
+	for i, limit := 0, 5*time.Second; limit <= 40*time.Second; i, limit = i+1, limit*2 {
+		name := fmt.Sprintf("new-%d.txt", i)
+		stdout, stderr, ran := watchUntilTimeout(t, inbox, name, limit)
 		if !ran {
 			continue
 		}
-		steps := strings.Count(stdout, " toolips file hash ")
-		if steps < 1 || strings.Contains(stdout, "old.txt") || strings.Count(stdout, string(filepath.Separator)+"new-") != steps ||
-			!strings.Contains(stdout, fmt.Sprintf("until --timeout; ran on %d files", steps)) {
-			t.Errorf("watch result: %s", stdout)
+		// One file, one step: the step line is on stderr once, and the
+		// answer counts that one file.
+		if strings.Count(stderr, " toolips file hash ") != 1 || !strings.Contains(stderr, string(filepath.Separator)+name) ||
+			strings.Contains(stderr, "old.txt") || stdout != "watched "+inbox+" until --timeout; ran on 1 files\n" {
+			t.Errorf("watch result: stdout %q, stderr %q", stdout, stderr)
 		}
 		return
 	}
 	t.Fatal("no watch ran a step, with up to 40 s")
 }
 
-// watchUntilTimeout watches dir in text mode until limit, writes a new
-// file every 3 seconds until a step ran, and returns what the watch
-// answered and whether a step ran.
-func watchUntilTimeout(t *testing.T, dir string, limit time.Duration) (string, bool) {
+// watchUntilTimeout watches dir in text mode until limit, writes the file
+// name in it once the watch has read the folder, and returns what the
+// watch wrote on stdout and stderr and whether a step ran. A watch that
+// started late may take the file as already there; the caller then tries
+// again with a new name.
+func watchUntilTimeout(t *testing.T, dir, name string, limit time.Duration) (string, string, bool) {
 	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
@@ -162,35 +166,23 @@ func watchUntilTimeout(t *testing.T, dir string, limit time.Duration) (string, b
 	if err := c.Start(); err != nil {
 		t.Fatal(err)
 	}
-	ran := make(chan struct{})
+	var lines strings.Builder
+	read := make(chan struct{})
 	go func() {
+		defer close(read)
 		sc := bufio.NewScanner(stderr)
-		once := false
 		for sc.Scan() {
-			if !once && strings.Contains(sc.Text(), " toolips file hash ") {
-				once = true
-				close(ran)
-			}
+			lines.WriteString(sc.Text() + "\n")
 		}
 	}()
-	done := make(chan error, 1)
-	go func() { done <- c.Wait() }()
-	stepRan := false
-	for i := 0; ; i++ {
-		if !stepRan {
-			_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("new-%d.txt", i)), []byte("abc"), 0o644)
-		}
-		select {
-		case <-ran:
-			stepRan, ran = true, nil
-		case err := <-done:
-			if err != nil {
-				t.Fatalf("watch: %v %s", err, stdout.String())
-			}
-			return stdout.String(), stepRan
-		case <-time.After(3 * time.Second):
-		}
+	// The plan lines come before the watch reads the folder.
+	time.Sleep(500 * time.Millisecond)
+	_ = os.WriteFile(filepath.Join(dir, name), []byte("abc"), 0o644)
+	<-read
+	if err := c.Wait(); err != nil {
+		t.Fatalf("watch: %v %s", err, stdout.String())
 	}
+	return stdout.String(), lines.String(), strings.Contains(lines.String(), " toolips file hash ")
 }
 
 // Ctrl-C ends a watch with CANCELLED (exit 1).
@@ -355,7 +347,7 @@ func TestSnippetExecTextShowsSteps(t *testing.T) {
 	out.P = &out.Printer{Format: "text", Version: Version, Start: time.Now(), W: io.Discard, Err: io.Discard}
 	defer func() { out.P = old }()
 	_, _ = cmd.ExecuteC()
-	if want := "Snippet now (tier read) runs:\n  toolips time show\nok     toolips time show\n"; stderr.String() != want {
+	if want := "Snippet now (tier read: only looks) runs:\n  toolips time show\nok     toolips time show\n"; stderr.String() != want {
 		t.Errorf("stderr %q, want %q", stderr.String(), want)
 	}
 }
@@ -387,6 +379,18 @@ func TestSnippetFailedStepExit(t *testing.T) {
 	_, e = runSteps(context.Background(), &cobra.Command{}, steps, "", false)
 	if e == nil || e.Message != "step 1 (time show) failed: bad" || e.Exit != out.ExitFailed || e.Code != "USAGE" {
 		t.Errorf("exit 0: %+v", e)
+	}
+}
+
+// The hint of a failed step names the command as the person types it: the
+// -o json the step ran with is left out.
+func TestSnippetFailedStepHintWithoutJSONFlag(t *testing.T) {
+	jsonPrinter(t)
+	steps := []stepInfo{{Args: []string{"image", "compress"}, Command: "image compress"}}
+	runAs(t, script(t, `printf '%s' '{"ok":false,"error":{"code":"OUTPUT_EXISTS","message":"x exists","hint":"to replace it, run `+"`toolips image compress x.jpg -o json --overwrite`"+`"}}'; exit 8`))
+	_, e := runSteps(context.Background(), &cobra.Command{}, steps, "x.jpg", false)
+	if e == nil || e.Hint != "to replace it, run `toolips image compress x.jpg --overwrite`" {
+		t.Errorf("error %+v", e)
 	}
 }
 

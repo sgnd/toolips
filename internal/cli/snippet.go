@@ -31,7 +31,27 @@ person may run.
 Snippets are files in the folder "toolips/snippets" inside your config folder
 (~/.config on Linux, ~/Library/Application Support on macOS, %AppData% on
 Windows), one JSON file each, mode 0600 in a folder of mode 0700. On Windows
-the file takes the access rules of its folder, which is in your profile.`
+the file takes the access rules of its folder, which is in your profile.
+
+The tier of a snippet says what it may do: "read" steps only look and run
+at once; "confirm" steps write files or use the network, and the snippet
+needs a yes; "safety" steps change a safety setting, and need a yes too.`
+
+// tierWords explains a snippet's tier in the text answers. A snippet is
+// read, confirm or safety (snippetPlan).
+var tierWords = map[string]string{
+	string(tierRead):    "only looks",
+	string(tierConfirm): "needs a yes",
+	string(tierSafety):  "needs a yes",
+}
+
+// tierText is "tier NAME: what it means".
+func tierText(t string) string {
+	if w := tierWords[t]; w != "" {
+		return "tier " + t + ": " + w
+	}
+	return "tier " + t
+}
 
 // stepWords splits the text of --step into arguments: on spaces, with text
 // in single or double quotes kept as one argument. Nothing is expanded.
@@ -194,7 +214,7 @@ type snippetOut struct {
 
 func (s snippetOut) Text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s (tier %s)\n", s.Name, s.Tier)
+	fmt.Fprintf(&b, "%s (%s)\n", s.Name, tierText(s.Tier))
 	if s.Description != "" {
 		b.WriteString(s.Description + "\n")
 	}
@@ -371,7 +391,7 @@ func (l snippetListOut) Text() string {
 		if len(s.Steps) == 1 {
 			unit = "step"
 		}
-		fmt.Fprintf(&b, "%-20s %d %s, tier %s", s.Name, len(s.Steps), unit, s.Tier)
+		fmt.Fprintf(&b, "%-20s %d %s, %s", s.Name, len(s.Steps), unit, tierText(s.Tier))
 		if s.Description != "" {
 			b.WriteString("  " + s.Description)
 		}
@@ -506,12 +526,17 @@ type execOut struct {
 	Watch   string    `json:"watch,omitempty"`
 	Files   int       `json:"files,omitempty"`
 	Note    string    `json:"note,omitempty"`
+	// shown says the step lines were printed on stderr as each step
+	// ended; the answer then does not print them again.
+	shown bool
 }
 
 func (e execOut) Text() string {
 	var b strings.Builder
-	for _, r := range e.Steps {
-		b.WriteString(stepLine(r))
+	if !e.shown {
+		for _, r := range e.Steps {
+			b.WriteString(stepLine(r))
+		}
 	}
 	if e.Note != "" {
 		b.WriteString(e.Note + "\n")
@@ -643,7 +668,9 @@ func runSteps(ctx context.Context, cmd *cobra.Command, steps []stepInfo, input s
 		if !r.OK {
 			e := &out.Error{Code: out.CodeCommandFailed.Name, Exit: out.ExitFailed, Message: fmt.Sprintf("step %d failed", i+1)}
 			if r.Error != nil {
-				e = &out.Error{Code: r.Error.Code, Exit: r.Exit, Hint: r.Error.Hint,
+				// The step ran with -o json; the person did not type it.
+				hint := strings.ReplaceAll(r.Error.Hint, " -o json", "")
+				e = &out.Error{Code: r.Error.Code, Exit: r.Exit, Hint: hint,
 					Message: fmt.Sprintf("step %d (%s) failed: %s", i+1, st.Command, r.Error.Message)}
 			}
 			if e.Exit <= 0 {
@@ -708,7 +735,7 @@ folder (--to-dir) to keep DIR for new inputs.
 			}
 			if out.P.Format == "text" {
 				var b strings.Builder
-				fmt.Fprintf(&b, "Snippet %s (tier %s) runs:\n", name, t)
+				fmt.Fprintf(&b, "Snippet %s (%s) runs:\n", name, tierText(string(t)))
 				for _, st := range steps {
 					fmt.Fprintf(&b, "  toolips %s\n", strings.Join(st.Args, " "))
 				}
@@ -730,7 +757,7 @@ folder (--to-dir) to keep DIR for new inputs.
 				ctx, cancel = context.WithTimeout(ctx, timeout)
 				defer cancel()
 			}
-			res := execOut{Snippet: name, Tier: string(t), Steps: []stepRun{}}
+			res := execOut{Snippet: name, Tier: string(t), Steps: []stepRun{}, shown: out.P.Format == "text"}
 			if watch == "" {
 				if len(inputs) == 0 {
 					runs, e := runSteps(ctx, cmd, steps, "", approved)

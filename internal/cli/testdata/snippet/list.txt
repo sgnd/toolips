@@ -1,3 +1,3 @@
-shrink               2 steps, tier confirm  Small photos without details
-sums                 1 step, tier read
-zone                 1 step, tier read
+shrink               2 steps, tier confirm: needs a yes  Small photos without details
+sums                 1 step, tier read: only looks
+zone                 1 step, tier read: only looks
