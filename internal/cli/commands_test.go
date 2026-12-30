@@ -1028,10 +1028,20 @@ func TestFileHashFolderTakesDotFilesAndLinks(t *testing.T) {
 	if err := os.Symlink("a", filepath.Join(dir, "link")); err != nil {
 		t.Skip("no symlinks here:", err)
 	}
-	raw := runJSONRaw(t, []string{"file", "hash", dir, "-o", "json"})
+	// Compare base names from the parsed answer: in raw JSON a Windows
+	// path has its backslashes escaped.
+	_, env := runFailure(t, []string{"file", "hash", dir, "-o", "json"})
+	files, _ := dataOf(env)["files"].([]any)
+	got := map[string]bool{}
+	for _, f := range files {
+		if m, ok := f.(map[string]any); ok {
+			name, _ := m["file"].(string)
+			got[filepath.Base(name)] = true
+		}
+	}
 	for _, name := range []string{".hid", "link"} {
-		if !strings.Contains(raw, filepath.Join(dir, name)) {
-			t.Errorf("file hash %s left out %s: %s", dir, name, raw)
+		if !got[name] {
+			t.Errorf("file hash %s left out %s: %v", dir, name, files)
 		}
 	}
 }
