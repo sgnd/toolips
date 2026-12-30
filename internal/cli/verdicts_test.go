@@ -326,3 +326,21 @@ func TestHelpWordPointsToTheFlag(t *testing.T) {
 		}
 	}
 }
+
+// A usage error with an empty -o ("-o ''", as a script passes an unset
+// variable) follows the auto rule, as a run with no -o does, and as the
+// command does once it runs: text at a terminal, JSON when piped. With no
+// -o at all the -o reader answers "auto", so only an empty value reaches
+// the empty case of that rule.
+func TestUsageErrorWithAnEmptyOutputFlag(t *testing.T) {
+	for _, args := range [][]string{{"file", "show", "-o", ""}, {"file", "show", "--output="}} {
+		code, so, se := runAuto(t, true, args)
+		if code != out.ExitInvalid || strings.Contains(so+se, `"ok":false`) || !strings.Contains(se, "USAGE") {
+			t.Errorf("%q at a terminal: exit %d, stdout %q, stderr %q; want text", args, code, so, se)
+		}
+		code, so, _ = runAuto(t, false, args)
+		if code != out.ExitInvalid || !strings.Contains(so, `"ok":false`) {
+			t.Errorf("%q piped: exit %d, stdout %q; want JSON", args, code, so)
+		}
+	}
+}
