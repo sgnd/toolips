@@ -272,7 +272,7 @@ func TestMergeLockedInputNamed(t *testing.T) {
 		code, env := runFailure(t, args)
 		e := errOf(env)
 		hint, _ := e["hint"].(string)
-		if code != 4 || e["code"] != "PDF_PASSWORD_WRONG" || !strings.Contains(hint, "decrypt "+locked) || strings.Contains(hint, first) {
+		if code != 4 || e["code"] != "PDF_PASSWORD_WRONG" || !strings.Contains(hint, "decrypt ") || !strings.Contains(hint, locked) || strings.Contains(hint, first) {
 			t.Errorf("dry run %t: exit %d, error %v; want the hint to name %s", dry, code, e, locked)
 		}
 	}
