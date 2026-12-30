@@ -195,9 +195,11 @@ not pushed. When the tap's check changes, change that script with it.
 The push uses a deploy key that can write to the tap only. Its private
 half is the secret `HOMEBREW_TAP_DEPLOY_KEY` of the environment
 `release`. To check the key without a release, run the workflow
-[tap-key-check](.github/workflows/tap-key-check.yml) by hand (Actions,
-tap-key-check): one `git ls-remote` of the tap with that key; it reads
-only and fails when the secret is missing or does not open the tap.
+[tap-key-check](.github/workflows/tap-key-check.yml) by hand on a release
+tag, as the environment `release` takes only `v*` tags:
+`gh workflow run tap-key-check.yml --ref vX.Y.Z` (from main it is refused
+before it starts). It does one `git ls-remote` of the tap with that key; it
+reads only and fails when the secret is missing or does not open the tap.
 Until that secret exists, the step writes a warning and does nothing
 else, so there is no formula, and the verify-release workflow skips its
 Homebrew check. Once the tap has ever held `Formula/toolips.rb`, a
