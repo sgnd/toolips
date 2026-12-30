@@ -70,7 +70,9 @@ when a command of `toolips schema` was not run.
    The release pull request turns that section into `## vX.Y.Z - YYYY-MM-DD`.
 3. Open the pull request. CI runs lint and `make security` on Linux, the
    unit tests and `make e2e` on Linux, macOS and Windows, a cross build for
-   Linux, macOS and Windows, and the size and memory budgets below.
+   Linux, macOS and Windows, and the size and memory budgets below. On a
+   pull request it also scans the commits for committed secrets
+   (`tools/secret-scan.sh`).
 
 ## Size and memory budgets
 
