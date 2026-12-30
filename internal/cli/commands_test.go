@@ -1066,3 +1066,23 @@ func TestNeedsPersonNamesTheFailedTest(t *testing.T) {
 		}
 	}
 }
+
+// A host whose certificate this machine does not trust is TLS_FAILED with a
+// hint to look at the certificate, not HOST_UNREACHABLE with Go's text. A
+// name without a scheme is asked over https, and the answer says so.
+func TestHTTPShowUntrustedCertificate(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer srv.Close()
+	for _, u := range []string{srv.URL, strings.TrimPrefix(srv.URL, "https://")} {
+		code, env := runFailure(t, []string{"network", "http", "show", u, "-o", "json"})
+		e := errOf(env)
+		msg, _ := e["message"].(string)
+		hint, _ := e["hint"].(string)
+		if code != out.ExitUnreachable || e["code"] != "TLS_FAILED" || strings.Contains(msg, `Get "`) || !strings.Contains(hint, "tls check") {
+			t.Errorf("%s: exit %d, error %v; want TLS_FAILED with a hint to run tls check", u, code, e)
+		}
+		if !strings.HasPrefix(u, "https://") && !strings.Contains(hint, "https://") {
+			t.Errorf("%s: hint %q does not say https:// was used", u, hint)
+		}
+	}
+}
