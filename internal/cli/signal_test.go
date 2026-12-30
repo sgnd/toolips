@@ -116,13 +116,14 @@ func TestASignalRemovesTheStagingFolder(t *testing.T) {
 				t.Errorf("exit %d, want 1", code)
 			}
 			var env struct {
-				OK    bool `json:"ok"`
-				Error struct {
+				OK      bool   `json:"ok"`
+				Command string `json:"command"`
+				Error   struct {
 					Code string `json:"code"`
 				} `json:"error"`
 			}
-			if err := json.Unmarshal(stdout.Bytes(), &env); err != nil || env.OK || env.Error.Code != "CANCELLED" {
-				t.Errorf("answer %q (%v), want one JSON object with error CANCELLED", stdout.String(), err)
+			if err := json.Unmarshal(stdout.Bytes(), &env); err != nil || env.OK || env.Error.Code != "CANCELLED" || env.Command != "image.rotate" {
+				t.Errorf("answer %q (%v), want one JSON object from image.rotate with error CANCELLED", stdout.String(), err)
 			}
 			if names := staging(t, outDir); len(names) > 0 {
 				t.Errorf("left %v behind", names)
