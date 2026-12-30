@@ -1035,3 +1035,34 @@ func TestFileHashFolderTakesDotFilesAndLinks(t *testing.T) {
 		}
 	}
 }
+
+// NEEDS_PERSON names the test that failed: a person with a pipe on standard
+// input is not "an agent", and the hint says what to change.
+func TestNeedsPersonNamesTheFailedTest(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	cases := []struct {
+		name          string
+		terminal      bool
+		parent, env   string
+		inMsg, inHint string
+	}{
+		{"pipe", false, "", "", "standard input is not a terminal", "nothing piped in"},
+		{"variable", true, "", "CLAUDECODE", "CLAUDECODE is set", "CLAUDECODE"},
+		{"parent", true, "Claude Code", "", "Claude Code runs above", "ask the user"},
+	}
+	for _, c := range cases {
+		noMarkers(t, c.terminal, c.parent)
+		if c.env != "" {
+			t.Setenv(c.env, "1")
+		}
+		code, env := runFailure(t, []string{"agent", "skill", "install", "-o", "json"})
+		e := errOf(env)
+		msg, _ := e["message"].(string)
+		hint, _ := e["hint"].(string)
+		if code != out.ExitRequired || e["code"] != "NEEDS_PERSON" || !strings.Contains(msg, c.inMsg) || !strings.Contains(hint, c.inHint) {
+			t.Errorf("%s: exit %d, error %v; want NEEDS_PERSON with %q in the message and %q in the hint", c.name, code, e, c.inMsg, c.inHint)
+		}
+	}
+}

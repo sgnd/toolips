@@ -11,6 +11,7 @@ All notable changes to Toolips are listed here.
 - The summary of `file check` names the states that failed (`1 of 2 files are not ok: 1 missing`), not "did not match" for a file that is missing or not in the list.
 - `file move` to a folder that does not exist, or of a folder into itself, says so in plain words, also in a dry run, where it printed the system's error with a hint about write access (and a dry run answered ok).
 - The help of `file hash` says that a folder gives its dot files too and that a symlink is hashed as the file it points to, where `file list` hides dot names without `--all` and shows links as links.
+- `NEEDS_PERSON` names the test the caller failed (`standard input is not a terminal`, `the variable CLAUDECODE is set`, or the agent program above Toolips) and says what to change, where it said "an agent may not run it" also to a person with a pipe on standard input.
 - `toolips help` says that help is the `--help` flag at every level, instead of only `unknown command "help"`.
 
 ## v1.5.1 - 2026-12-30
