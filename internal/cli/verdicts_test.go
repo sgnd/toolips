@@ -327,7 +327,7 @@ func TestHelpWordPointsToTheFlag(t *testing.T) {
 	}
 }
 
-// A usage error with an empty -o ("-o ''", as a script passes an unset
+// A usage error with an empty -o value (as a script passes an unset
 // variable) follows the auto rule, as a run with no -o does, and as the
 // command does once it runs: text at a terminal, JSON when piped. With no
 // -o at all the -o reader answers "auto", so only an empty value reaches
