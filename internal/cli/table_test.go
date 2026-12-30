@@ -451,3 +451,12 @@ func TestPortListSchemaSaysConfirmForAnotherHost(t *testing.T) {
 		t.Errorf("schema network port list: %s; want tier read and a short help naming --yes for another host", raw)
 	}
 }
+
+// --pretty does nothing to text output, and JSON at a terminal is indented
+// already: its help says when it matters.
+func TestPrettyFlagSaysWhenItMatters(t *testing.T) {
+	f := newRoot().PersistentFlags().Lookup("pretty")
+	if f == nil || !strings.Contains(f.Usage, "-o json") || !strings.Contains(f.Usage, "text") {
+		t.Errorf("--pretty usage %q; want it to name -o json and text output", f.Usage)
+	}
+}

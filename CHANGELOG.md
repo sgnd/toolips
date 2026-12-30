@@ -17,6 +17,7 @@ All notable changes to Toolips are listed here.
 - `schema` gives `network port list` the tier `read`, and its short help says that another host needs `--yes`. The command asks only for a host other than this computer; the schema said `confirm` for every host.
 - The table of exit codes in the README and the agent skill says that `PDF_PASSWORD_WRONG` also answers a locked PDF given to a command that takes no password.
 - `image compare` says `less than 0.01%` in text for a few different pixels in a large picture, where it said `0%`. In `-o json`, `different_percent` stays cut to two decimals and `different_pixels` has the count.
+- The help of `--pretty` says when it matters: it indents JSON when output is piped; JSON at a terminal is indented already, and text output has no JSON.
 - `toolips help` says that help is the `--help` flag at every level, instead of only `unknown command "help"`.
 
 ## v1.5.1 - 2026-12-30

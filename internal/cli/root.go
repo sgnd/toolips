@@ -223,7 +223,7 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 		},
 	}
 	root.PersistentFlags().StringVarP(&g.output, "output", "o", "auto", "output format: text, json or auto")
-	root.PersistentFlags().BoolVar(&g.pretty, "pretty", false, "pretty-print JSON")
+	root.PersistentFlags().BoolVar(&g.pretty, "pretty", false, "indent JSON when piped (-o json); JSON at a terminal is indented already, and text output has no JSON")
 	root.PersistentFlags().BoolVar(&g.dryRun, "dry-run", false, "show what would change without writing")
 	root.PersistentFlags().BoolVarP(&g.yes, "yes", "y", false, flagDict["yes"].usage)
 
