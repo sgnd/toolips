@@ -178,6 +178,10 @@ publishes it.
    (it starts when the release workflow ends green, or by hand with the tag)
    must end green: it checks the signature, sums and provenance of the
    downloads and installs the release on Linux, macOS and Windows.
+4. Within the hour of the tag, open the pull request in the site repository
+   ([efolusi/toolips](https://github.com/efolusi/toolips)) that moves the
+   site to the new release. Its CI test `release-is-latest` names the files
+   to change, and a daily run there fails while the site is behind.
 
 ## The Homebrew formula
 
