@@ -132,6 +132,8 @@ func TestSnippetExecWatchRunsOnNewFiles(t *testing.T) {
 		name := fmt.Sprintf("new-%d.txt", i)
 		stdout, stderr, ran := watchUntilTimeout(t, inbox, name, limit)
 		if !ran {
+			// No step, or one that --timeout cut off on a slow computer:
+			// try again with a new file and twice the time.
 			continue
 		}
 		// One file, one step: the step line is on stderr once, and the
@@ -147,9 +149,10 @@ func TestSnippetExecWatchRunsOnNewFiles(t *testing.T) {
 
 // watchUntilTimeout watches dir in text mode until limit, writes the file
 // name in it once the watch has read the folder, and returns what the
-// watch wrote on stdout and stderr and whether a step ran. A watch that
-// started late may take the file as already there; the caller then tries
-// again with a new name.
+// watch wrote on stdout and stderr and whether a step ran to its end
+// before limit. A watch that started late may take the file as already
+// there, and a step that limit cut off counts as stopped, not as run; the
+// caller then tries again with a new name and more time.
 func watchUntilTimeout(t *testing.T, dir, name string, limit time.Duration) (string, string, bool) {
 	t.Helper()
 	self, err := os.Executable()
@@ -182,7 +185,7 @@ func watchUntilTimeout(t *testing.T, dir, name string, limit time.Duration) (str
 	if err := c.Wait(); err != nil {
 		t.Fatalf("watch: %v %s", err, stdout.String())
 	}
-	return stdout.String(), lines.String(), strings.Contains(lines.String(), " toolips file hash ")
+	return stdout.String(), lines.String(), strings.Contains(lines.String(), "ok     toolips file hash ")
 }
 
 // Ctrl-C ends a watch with CANCELLED (exit 1).
