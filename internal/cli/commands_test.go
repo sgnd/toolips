@@ -968,3 +968,43 @@ func TestPersonTierWording(t *testing.T) {
 		}
 	}
 }
+
+// A list saved from `file hash --key-file` holds HMACs, not checksums: the
+// check refuses it as SUM_FILE_INVALID with a hint about the key, not as a
+// mismatch that asks for the files to be downloaded again.
+func TestFileCheckRefusesAKeyedList(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("abc"), 0o644)
+	key := filepath.Join(dir, "key")
+	_ = os.WriteFile(key, []byte("secret"), 0o600)
+	raw := runJSONRaw(t, []string{"file", "hash", filepath.Join(dir, "a.txt"), "--key-file", key, "-o", "json"})
+	list := filepath.Join(dir, "sums.json")
+	_ = os.WriteFile(list, []byte(raw), 0o644)
+	code, env := runFailure(t, []string{"file", "check", "--sum-file", list, "-o", "json"})
+	e := errOf(env)
+	hint, _ := e["hint"].(string)
+	if code != out.ExitInvalid || e["code"] != "SUM_FILE_INVALID" || !strings.Contains(hint, "--key-file") {
+		t.Errorf("keyed list: exit %d, error %v; want SUM_FILE_INVALID with a hint about the key", code, e)
+	}
+}
+
+// The summary names what was wrong: a file the list does not hold, or one
+// that is missing, did not "not match".
+func TestFileCheckSummaryNamesTheStates(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("abc"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b"), 0o644)
+	sums := filepath.Join(dir, "sums.txt")
+	_ = os.WriteFile(sums, []byte("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  a.txt\n"+
+		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  gone.txt\n"), 0o644)
+	code, env := runFailure(t, []string{"file", "check", filepath.Join(dir, "b.txt"), "--sum-file", sums, "-o", "json"})
+	msg, _ := errOf(env)["message"].(string)
+	if code != out.ExitFailed || strings.Contains(msg, "did not match") || !strings.Contains(msg, "1 unlisted") {
+		t.Errorf("unlisted: exit %d, message %q; want HASH_MISMATCH naming 1 unlisted", code, msg)
+	}
+	code, env = runFailure(t, []string{"file", "check", "--sum-file", sums, "-o", "json"})
+	msg, _ = errOf(env)["message"].(string)
+	if code != out.ExitFailed || strings.Contains(msg, "did not match") || !strings.Contains(msg, "1 missing") {
+		t.Errorf("missing: exit %d, message %q; want HASH_MISMATCH naming 1 missing", code, msg)
+	}
+}
