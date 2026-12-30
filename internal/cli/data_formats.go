@@ -570,8 +570,9 @@ The result is printed, or written to --to.`,
 	return cmd
 }
 
-// emptyCode is the error code of an empty input in data FORMAT check.
-var emptyCode = map[string]out.Code{"yaml": out.CodeYAMLInvalid, "toml": out.CodeTOMLInvalid, "xml": out.CodeXMLInvalid}
+// emptyCode is the error code of an empty input in data yaml and toml
+// check; data xml check refuses an empty input before this.
+var emptyCode = map[string]out.Code{"yaml": out.CodeYAMLInvalid, "toml": out.CodeTOMLInvalid}
 
 func dataCheck(format string, check func([]byte) error, extra string) *cobra.Command {
 	up := strings.ToUpper(format)

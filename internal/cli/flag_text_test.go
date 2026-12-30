@@ -100,8 +100,12 @@ func TestPagesListWithCommas(t *testing.T) {
 		}
 		_, env := runFailure(t, []string{"document", "pdf", "page", "list", dst, "-o", "json"})
 		pages, _ := dataOf(env)["pages"].([]any)
+		if len(pages) != len(want) {
+			t.Errorf("--pages %s: %d pages listed, want %d", sel, len(pages), len(want))
+			continue
+		}
 		for i, p := range pages {
-			if m, _ := p.(map[string]any); i < len(want) && m["rotation_degrees"] != want[i] {
+			if m, _ := p.(map[string]any); m["rotation_degrees"] != want[i] {
 				t.Errorf("--pages %s, page %d: %v, want rotation %v", sel, i+1, m["rotation_degrees"], want[i])
 			}
 		}
@@ -121,5 +125,18 @@ func TestPagesWithoutAnInputIsUsage(t *testing.T) {
 	code, so, se := runAuto(t, true, args)
 	if code != 2 || strings.Contains(so+se, `"ok":false`) || !strings.Contains(se, "USAGE") {
 		t.Errorf("text: exit %d, stdout %q, stderr %q; want USAGE as text, exit 2", code, so, se)
+	}
+}
+
+// crop shares the --pages helper with rotate, watermark, number and resize:
+// a comma list cuts only the pages it names.
+func TestCropPagesListWithCommas(t *testing.T) {
+	src := fivePages(t)
+	dst := filepath.Join(t.TempDir(), "cut.pdf")
+	if code, env := runFailure(t, []string{"document", "pdf", "crop", src, "--margin", "2", "--pages", "2,l", "--to", dst, "-o", "json"}); code != 0 {
+		t.Fatalf("exit %d, error %v", code, errOf(env))
+	}
+	if got, want := pageSizes(t, dst), []int{10, 16, 30, 40, 46}; !slices.Equal(got, want) {
+		t.Errorf("widths %v, want %v", got, want)
 	}
 }
