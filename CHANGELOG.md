@@ -16,6 +16,7 @@ All notable changes to Toolips are listed here.
 - `network http show` and the `web` commands answer `TLS_FAILED` (exit 4, as before) for a host whose certificate this machine does not trust, with the reason and a hint to run `network tls check` on it, where they answered `HOST_UNREACHABLE` with Go's error text. Without a scheme, the hint says that https:// was used.
 - `schema` gives `network port list` the tier `read`, and its short help says that another host needs `--yes`. The command asks only for a host other than this computer; the schema said `confirm` for every host.
 - The table of exit codes in the README and the agent skill says that `PDF_PASSWORD_WRONG` also answers a locked PDF given to a command that takes no password.
+- `image compare` says `less than 0.01%` in text for a few different pixels in a large picture, where it said `0%`. In `-o json`, `different_percent` stays cut to two decimals and `different_pixels` has the count.
 - `toolips help` says that help is the `--help` flag at every level, instead of only `unknown command "help"`.
 
 ## v1.5.1 - 2026-12-30
