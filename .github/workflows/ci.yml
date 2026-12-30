@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Secret scan of the pull request's commits
-        run: sh tools/secret-scan.sh
+        run: sh scripts/secret-scan.sh
 
   # The unit tests and the end to end check on the other two systems toolips
   # ships for. GitHub's own runners, free for a public repository. On

@@ -72,7 +72,7 @@ when a command of `toolips schema` was not run.
    unit tests and `make e2e` on Linux, macOS and Windows, a cross build for
    Linux, macOS and Windows, and the size and memory budgets below. On a
    pull request it also scans the commits for committed secrets
-   (`tools/secret-scan.sh`).
+   (`scripts/secret-scan.sh`).
 
 ## Size and memory budgets
 
