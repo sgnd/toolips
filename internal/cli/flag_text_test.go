@@ -107,3 +107,19 @@ func TestPagesListWithCommas(t *testing.T) {
 		}
 	}
 }
+
+// A --pages command with no input file is a usage error, in JSON and in
+// text. Every --pages command takes exactly one input, and cobra checks the
+// count before the shared flag check runs, so the range check never sees
+// an empty argument list.
+func TestPagesWithoutAnInputIsUsage(t *testing.T) {
+	args := []string{"document", "pdf", "rotate", "--pages", "1", "--degrees", "90"}
+	code, env := runFailure(t, append(args, "-o", "json"))
+	if e := errOf(env); code != 2 || e["code"] != "USAGE" {
+		t.Errorf("JSON: exit %d, error %v; want USAGE, exit 2", code, e)
+	}
+	code, so, se := runAuto(t, true, args)
+	if code != 2 || strings.Contains(so+se, `"ok":false`) || !strings.Contains(se, "USAGE") {
+		t.Errorf("text: exit %d, stdout %q, stderr %q; want USAGE as text, exit 2", code, so, se)
+	}
+}
