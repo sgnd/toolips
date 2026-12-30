@@ -2,7 +2,7 @@
 
 All notable changes to Toolips are listed here.
 
-## v1.5.2 - 2027-01-02
+## v1.5.2 - 2026-12-31
 
 A patch: smaller fixes found in a newcomer walk.
 
