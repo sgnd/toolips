@@ -179,9 +179,9 @@ func pdfWrite(cmd *cobra.Command, args []string, suffix, doing string, check fun
 		return err
 	}
 	if g.dryRun {
-		return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
+		return done(cmd, pdfOut(outPath, signed, "would write "+outPath))
 	}
-	files := newFilesOut([]string{outPath}, signedNote(signed))
+	files := pdfOut(outPath, signed)
 	res, err := run(args[0], outPath, files)
 	if err != nil {
 		return pageErr(err, args...)

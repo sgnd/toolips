@@ -28,7 +28,8 @@ func pdfMerge() *cobra.Command {
 		Long: `Write one PDF with the pages of every input, in the order given. A quoted
 glob ("*.pdf") is read as its files, in name order. Each input becomes a
 bookmark named by its file name. Without --to it writes merged.pdf in the
-current folder.
+current folder. The output is a PDF whatever its name; the result says so
+when the name does not end in .pdf.
 
 ` + signedHelp,
 		Example: `  toolips document pdf merge a.pdf b.pdf --to all.pdf
@@ -66,12 +67,12 @@ current folder.
 				}
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would merge "+strconv.Itoa(len(args))+" files", signedNote(signed))))
+				return done(cmd, pdfOut(outPath, signed, "would merge "+strconv.Itoa(len(args))+" files"))
 			}
 			if err := pdfx.Merge(context.Background(), args, outPath); err != nil {
 				return pdfErr("check the input PDFs", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+			return done(cmd, pdfOut(outPath, signed))
 		},
 	}
 	addWriteFlags(cmd)
@@ -139,12 +140,12 @@ func pdfCompress() *cobra.Command {
 				return err
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+				return done(cmd, pdfOut(outPath, signed))
 			}
 			if err := pdfx.Compress(context.Background(), args[0], outPath); err != nil {
 				return pdfErr("check the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, joinNotes(sizesNote(args[0], outPath), signedNote(signed))))
+			return done(cmd, pdfOut(outPath, signed, sizesNote(args[0], outPath)))
 		},
 	}
 	addWriteFlags(cmd)
@@ -190,12 +191,12 @@ func pdfRotate() *cobra.Command {
 				return err
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+				return done(cmd, pdfOut(outPath, signed))
 			}
 			if err := pdfx.Rotate(context.Background(), args[0], outPath, degrees, pageSel(pages)); err != nil {
 				return pdfErr("check the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+			return done(cmd, pdfOut(outPath, signed))
 		},
 	}
 	addDegrees(cmd, &degrees)
@@ -475,7 +476,7 @@ appear in the process list or shell history.`
 				}
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
+				return done(cmd, pdfOut(outPath, signed, "would write "+outPath))
 			}
 			pw, err := readSecretLine(cmd, pwFile, "password", "check --password-file", 4096)
 			if err != nil {
@@ -487,7 +488,7 @@ appear in the process list or shell history.`
 				}
 				return pdfErr("check the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+			return done(cmd, pdfOut(outPath, signed))
 		},
 	}
 	cmd.Flags().StringVar(&pwFile, "password-file", "", flagDict["password-file"].usage)
@@ -534,12 +535,12 @@ func pdfPageCmd(suffix, doing, long, example string, fn func(context.Context, st
 				return err
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
+				return done(cmd, pdfOut(outPath, signed, "would write "+outPath))
 			}
 			if err := fn(context.Background(), args[0], outPath, pages); err != nil {
 				return pageErr(err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+			return done(cmd, pdfOut(outPath, signed))
 		},
 	}
 	addPages(cmd, &pages, "required")
@@ -594,12 +595,12 @@ prints "3 of 10". --number-position is bl, bc, br (bottom) or tl, tc, tr (top).
 				return err
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
+				return done(cmd, pdfOut(outPath, signed, "would write "+outPath))
 			}
 			if err := runPDFSteps(args[0], outPath, steps); err != nil {
 				return pdfErr("check the flags and the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+			return done(cmd, pdfOut(outPath, signed))
 		},
 	}
 	cmd.Flags().SortFlags = false
