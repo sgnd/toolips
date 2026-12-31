@@ -33,6 +33,8 @@ cannot act on the terminal; such a line does not match the file in
 "file check". -o json keeps the exact name.
 sha1 and md5 are for checking old sums only; they are not safe for
 security use.`,
+		Example: `  toolips file hash release.tar.gz
+  toolips file hash "dist/*.tar.gz" --algo sha512 -o text`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !slices.Contains(hashx.Algos, algo) {

@@ -8,6 +8,8 @@ import (
 
 func cmdVersion() *cobra.Command {
 	return &cobra.Command{
+		Example: `  toolips version
+  toolips version -o json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			data := versionOut{

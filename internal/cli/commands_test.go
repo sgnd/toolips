@@ -138,17 +138,17 @@ func TestImageConvertFormat(t *testing.T) {
 	}
 }
 
-// The refusal names the exact command to run next, with --overwrite.
+// The refusal names the exact command to run next, with --overwrite, quoted
+// for a shell: the expected text is written out here, not built.
 func TestOutputExistsHintNamesTheCommand(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(dir, "a.png")
+	t.Chdir(t.TempDir())
+	src, dst := "Ann's photo.png", "o.png"
 	writePNG(t, src, 8, 8)
-	dst := filepath.Join(dir, "o.png")
 	writePNG(t, dst, 2, 2)
 	code, env := runFailure(t, []string{"image", "resize", src, "--width", "4", "--to", dst, "--dry-run", "-o", "json"})
 	e, _ := env["error"].(map[string]any)
 	hint, _ := e["hint"].(string)
-	want := "`toolips image resize " + shellQuote(src) + " --width 4 --to " + shellQuote(dst) + " -o json --overwrite`"
+	want := `toolips image resize 'Ann'\''s photo.png' --width 4 --to o.png -o json --overwrite`
 	if code != out.ExitExists || !strings.Contains(hint, want) || strings.Contains(hint, "--dry-run") {
 		t.Errorf("exit %d, hint %q, want it to hold %s", code, hint, want)
 	}

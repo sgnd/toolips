@@ -197,7 +197,12 @@ Private: document, image, file, data, security and text commands work on
 local files only and never use the network. Network commands connect to the
 host you name; "network http show" follows redirects to other hosts, the DNS
 commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
-		Example:       "Start: toolips list",
+		Example: `Start:
+  toolips list                                   # what Toolips can do
+  toolips document pdf --help                    # the commands under one name
+  toolips document pdf merge --help              # the flags of one command
+  toolips image strip photo.jpg --dry-run        # say what would be written, write nothing
+  toolips schema -o json                         # every command and flag, for a program`,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
@@ -223,7 +228,7 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 			return guardTier(cmd)
 		},
 	}
-	root.PersistentFlags().StringVarP(&g.output, "output", "o", "auto", "output format: text, json or auto")
+	root.PersistentFlags().StringVarP(&g.output, "output", "o", "auto", "output format: text, json or auto; auto is text at a terminal and JSON when piped or saved to a file")
 	root.PersistentFlags().BoolVar(&g.pretty, "pretty", false, "indent JSON when piped (-o json); JSON at a terminal is indented already, and text output has no JSON")
 	root.PersistentFlags().BoolVar(&g.dryRun, "dry-run", false, "show what would change without writing")
 	root.PersistentFlags().BoolVarP(&g.yes, "yes", "y", false, flagDict["yes"].usage)
@@ -241,8 +246,8 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 	return root
 }
 
-// usageTemplate is cobra's, with the worked example last: a level lists its
-// commands in groups and ends with one example.
+// usageTemplate is cobra's, with the examples last: the root ends with its Start
+// list, a level with one example, a command with its own.
 const usageTemplate = `Usage:{{if .Runnable}}
   {{.UseLine}}{{end}}{{if .HasAvailableSubCommands}}
   {{.CommandPath}} COMMAND{{end}}
@@ -259,7 +264,7 @@ Flags:
 Global flags:
 {{.InheritedFlags.FlagUsages | trimTrailingWhitespaces}}
 {{end}}{{if .HasExample}}
-{{if .HasParent}}Example:
+{{if .HasParent}}Examples:
 {{end}}{{.Example}}
 {{end}}`
 

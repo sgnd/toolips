@@ -31,6 +31,8 @@ bookmark named by its file name. Without --to it writes merged.pdf in the
 current folder.
 
 ` + signedHelp,
+		Example: `  toolips document pdf merge a.pdf b.pdf --to all.pdf
+  toolips document pdf merge "scans/*.pdf" --to scans.pdf`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			args = expandGlobs(args)
@@ -80,6 +82,8 @@ func pdfSplit() *cobra.Command {
 	var span int
 	cmd := &cobra.Command{
 		Long: "Write a PDF of every --span pages of the input into a folder.\n\n" + signedHelp,
+		Example: `  toolips document pdf split book.pdf --to-dir pages
+  toolips document pdf split book.pdf --span 10 --to-dir parts`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if span < 1 {
@@ -116,8 +120,9 @@ func pdfSplit() *cobra.Command {
 
 func pdfCompress() *cobra.Command {
 	cmd := &cobra.Command{
-		Long: "Write a smaller copy of a PDF, and say its size before and after.\n\n" + signedHelp,
-		Args: cobra.ExactArgs(1),
+		Long:    "Write a smaller copy of a PDF, and say its size before and after.\n\n" + signedHelp,
+		Example: `  toolips document pdf compress scan.pdf --to small.pdf`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
 				return err
@@ -162,6 +167,8 @@ func pdfRotate() *cobra.Command {
 	var pages string
 	cmd := &cobra.Command{
 		Long: "Write a copy of a PDF with its pages turned by --degrees.\n\n" + signedHelp,
+		Example: `  toolips document pdf rotate scan.pdf --degrees 90 --to upright.pdf
+  toolips document pdf rotate scan.pdf --degrees 180 --pages 2,4 --to upright.pdf`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -208,7 +215,8 @@ func pdfImageExtract() *cobra.Command {
 
 This saves the pictures the PDF holds. It does not draw the pages as pictures:
 that needs CGO, and Toolips stays CGO_ENABLED=0.`,
-		Args: cobra.ExactArgs(1),
+		Example: `  toolips document pdf image extract a.pdf --to-dir pictures`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
 				return err
@@ -323,6 +331,8 @@ in JSON. Its pages and metadata need the password: unlock a copy with
 document pdf decrypt --password-file first.
 In JSON, when data.files[].locked is true, pages, form and signatures were
 not read and hold their zero values (0, false): read locked first.`,
+		Example: `  toolips document pdf show a.pdf
+  toolips document pdf show a.pdf b.pdf -o json`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			rs := newResults(cmd, args)
@@ -391,11 +401,11 @@ func (r infoOut) Text() string {
 }
 
 func pdfEncrypt() *cobra.Command {
-	return pdfPasswordCmd(".protected", "locking it", pdfx.Protect)
+	return pdfPasswordCmd(".protected", "locking it", `  toolips document pdf encrypt a.pdf --password-file pw.txt --to locked.pdf`, pdfx.Protect)
 }
 
 func pdfDecrypt() *cobra.Command {
-	return pdfPasswordCmd(".unlocked", "", pdfx.Unlock)
+	return pdfPasswordCmd(".unlocked", "", `  toolips document pdf decrypt locked.pdf --password-file pw.txt --to open.pdf`, pdfx.Unlock)
 }
 
 // pdfPasswordCmd builds encrypt and decrypt. The password comes from a file
@@ -403,7 +413,7 @@ func pdfDecrypt() *cobra.Command {
 // shell history. doing names the change for the rule of a signed input;
 // decrypt has none, as it cannot see the signatures of a PDF whose password
 // hides them before it opens it.
-func pdfPasswordCmd(suffix, doing string, fn func(context.Context, string, string, string) error) *cobra.Command {
+func pdfPasswordCmd(suffix, doing, example string, fn func(context.Context, string, string, string) error) *cobra.Command {
 	var pwFile string
 	long := `The password is read from --password-file (the first line), or from stdin
 with --password-file -. It is never taken as a flag value, so it does not
@@ -412,8 +422,9 @@ appear in the process list or shell history.`
 		long += "\n\n" + signedHelp
 	}
 	cmd := &cobra.Command{
-		Long: long,
-		Args: cobra.ExactArgs(1),
+		Long:    long,
+		Example: example,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
 				return err
@@ -459,20 +470,23 @@ appear in the process list or shell history.`
 func pdfPageExtract() *cobra.Command {
 	return pdfPageCmd(".extracted", "taking pages out of it", fmt.Sprintf(`Write a new PDF with only the pages in --pages, in the order given: "3,1-2"
 puts page 3 first. Pages use the pdfcpu syntax: "1-3,5", "even", "odd",
-"l" for the last page. Reads PDFs of up to %d pages.`, pdfx.Limits.Pages), pdfx.KeepPages)
+"l" for the last page. Reads PDFs of up to %d pages.`, pdfx.Limits.Pages), `  toolips document pdf page extract a.pdf --pages 1-3 --to b.pdf
+  toolips document pdf page extract a.pdf --pages 3,1-2 --to b.pdf      # page 3 first`, pdfx.KeepPages)
 }
 
 func pdfPageDelete() *cobra.Command {
 	return pdfPageCmd(".deleted", "deleting its pages", fmt.Sprintf(`Write a new PDF with every page except the ones in --pages. Pages use the
 pdfcpu syntax: "1-3,5", "even", "odd", "l" for the last page. Reads PDFs of up
-to %d pages.`, pdfx.Limits.Pages), pdfx.RemovePages)
+to %d pages.`, pdfx.Limits.Pages), `  toolips document pdf page delete a.pdf --pages 2-3 --to b.pdf
+  toolips document pdf page delete a.pdf --pages l --to b.pdf      # without the last page`, pdfx.RemovePages)
 }
 
-func pdfPageCmd(suffix, doing, long string, fn func(context.Context, string, string, string) error) *cobra.Command {
+func pdfPageCmd(suffix, doing, long, example string, fn func(context.Context, string, string, string) error) *cobra.Command {
 	var pages string
 	cmd := &cobra.Command{
-		Long: long + "\n\n" + signedHelp,
-		Args: cobra.ExactArgs(1),
+		Long:    long + "\n\n" + signedHelp,
+		Example: example,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
 				return err
@@ -528,6 +542,9 @@ prints "3 of 10". --number-position is bl, bc, br (bottom) or tl, tc, tr (top).
 --nup N puts N pages on each sheet; --booklet N arranges pages for folding.
 
 ` + signedHelp,
+		Example: `  toolips document pdf edit report.pdf --watermark DRAFT --to draft.pdf
+  toolips document pdf edit report.pdf --number --number-text "%p of %P" --to numbered.pdf
+  toolips document pdf edit slides.pdf --nup 4 --paper A4 --to handout.pdf`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {

@@ -81,6 +81,8 @@ of a link. Nothing is unpacked or written. The names are data from the archive:
 a name that leaves the folder is shown as it is; archive check flags it.
 
 ` + archiveCaps,
+		Example: `  toolips archive list site.tar.gz
+  toolips archive list site.zip -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireArchive(args); err != nil {
@@ -135,7 +137,8 @@ entry made. Devices, FIFOs and files with the setuid, setgid or sticky bit
 are listed under special; they do not fail the check.
 
 ` + archiveCaps,
-		Args: cobra.ExactArgs(1),
+		Example: `  toolips archive check download.zip`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireArchive(args); err != nil {
 				return err

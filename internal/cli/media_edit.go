@@ -96,6 +96,8 @@ quality setting, 18 to 35: higher makes a smaller file and a softer
 picture; 26 is a good start. The size of the picture stays.
 
 ` + ffmpegHelp,
+		Example: `  toolips video compress clip.mov --to small.mp4
+  toolips video compress clip.mov --crf 30 --to small.mp4`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if crf < 18 || crf > 35 {
@@ -124,6 +126,8 @@ format of the --to extension: ` + strings.Join(compressAudioFormats, ", ") + `.
 A video's picture is left out.
 
 ` + ffmpegHelp,
+		Example: `  toolips audio compress talk.wav --to talk.mp3
+  toolips audio compress talk.wav --bitrate 64 --to talk.mp3`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if kbps < 32 || kbps > 320 {
@@ -138,10 +142,11 @@ A video's picture is left out.
 }
 
 // mediaTrim is video trim or audio trim.
-func mediaTrim(long string, formats []string, extra ...string) *cobra.Command {
+func mediaTrim(long, example string, formats []string, extra ...string) *cobra.Command {
 	cmd := &cobra.Command{
-		Long: long + "\n\n" + timeHelp + "\n\n" + ffmpegHelp,
-		Args: cobra.ExactArgs(1),
+		Long:    long + "\n\n" + timeHelp + "\n\n" + ffmpegHelp,
+		Example: example,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			r, err := timeRange(cmd, true)
 			if err != nil {
@@ -157,12 +162,14 @@ func mediaTrim(long string, formats []string, extra ...string) *cobra.Command {
 
 func videoTrim() *cobra.Command {
 	return mediaTrim(`Write the part of a video from --start to --end, in the format of the
---to extension: `+strings.Join(videoFormats, ", ")+`.`, videoFormats)
+--to extension: `+strings.Join(videoFormats, ", ")+`.`, `  toolips video trim clip.mp4 --start 0:10 --end 1:30 --to part.mp4
+  toolips video trim clip.mp4 --start 90 --to rest.mp4`, videoFormats)
 }
 
 func audioTrim() *cobra.Command {
 	return mediaTrim(`Write the part of an audio file from --start to --end, in the format
-of the --to extension: `+strings.Join(audioFormats, ", ")+`.`, audioFormats, "-vn")
+of the --to extension: `+strings.Join(audioFormats, ", ")+`.`, `  toolips audio trim talk.mp3 --start 0:10 --end 1:30 --to part.mp3
+  toolips audio trim talk.mp3 --end 60 --to intro.mp3`, audioFormats, "-vn")
 }
 
 func videoExtract() *cobra.Command {
@@ -176,6 +183,8 @@ at --start (default: the first).
 ` + timeHelp + `
 
 ` + ffmpegHelp,
+		Example: `  toolips video extract clip.mp4 --to sound.mp3
+  toolips video extract clip.mp4 --start 1:30 --to frame.png`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			to, _ := outTarget(cmd)
@@ -293,6 +302,8 @@ audio file: the codec of each, the picture size of a video stream, the
 sample rate and channels of a sound stream. It writes nothing.
 
 ` + ffmpegHelp,
+		Example: `  toolips video show clip.mp4
+  toolips video show talk.mp3 -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			src, err := mediaInput(args[0])

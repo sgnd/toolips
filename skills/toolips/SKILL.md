@@ -68,8 +68,9 @@ command line.
    `web` commands fetch only the page or the host you name and follow a
    redirect only on that host; `toolips web site list` keeps to
    robots.txt, sends one request at a time and lists more than 20 pages
-   only with `--yes`. Both HTTP commands use
-   `HTTP_PROXY` or `HTTPS_PROXY` when set. `toolips engine install` downloads
+   only with `--yes`. `toolips network http show`,
+   `toolips network domain list`, the `web` commands and `toolips engine
+   install` use `HTTP_PROXY` or `HTTPS_PROXY` when set. `toolips engine install` downloads
    the engine it names, with its pinned size and SHA-256, after the human
    said yes (`--yes` for you, only then). Every other command works on
    local files only; a command whose engine is missing is `ENGINE_MISSING`:
