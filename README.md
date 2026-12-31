@@ -86,6 +86,18 @@ brew install sgnd/tap/toolips
 
 Updates come with `brew upgrade toolips`.
 
+With [Go](https://go.dev/dl/) 1.27.5 or newer, on any of these systems:
+
+```sh
+go install github.com/sgnd/toolips/cmd/toolips@latest
+```
+
+This builds the newest release from source, into `$GOBIN`, or the
+folder `bin` of `go env GOPATH` (`~/go/bin` by default) when that is not
+set. It does not check the release signature; by default Go checks the
+source against its public checksum database instead. Run the same line
+again to update.
+
 To check a download yourself, use the build provenance of the release
 workflow:
 
@@ -435,8 +447,8 @@ script, and fails when one is over.
    rm -f /usr/local/bin/toolips ~/.local/bin/toolips
    ```
 
-   If you chose another folder, or built from source, `command -v toolips`
-   shows where it is. On Windows, delete `toolips.exe` where you put it, or run
+   If you chose another folder, used `go install`, or built from source,
+   `command -v toolips` shows where it is. On Windows, delete `toolips.exe` where you put it, or run
    `scoop uninstall toolips` when Scoop installed it, and on macOS and Linux
    run `brew uninstall toolips` when Homebrew installed it.
 2. Remove the skill folders that `toolips agent skill install` wrote, with
