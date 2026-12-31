@@ -4,6 +4,7 @@
 package webx
 
 import (
+	"bytes"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -125,9 +126,16 @@ type mdWriter struct {
 	inCell bool // the text is a table cell: one line, its pipes escaped
 	inLink bool // the text is the text of a link: no link inside it
 	prefix string
-	last   string          // the prefix of the block written last
-	inline strings.Builder // the text of the block being built
+	last   string // the prefix of the block written last
+	inline []byte // the text of the block being built
+	code   int    // the length of inline just after a code span was written
 }
+
+// write adds s to the text of the block being built.
+func (m *mdWriter) write(s string) { m.inline = append(m.inline, s...) }
+
+// endsWith says whether the text of the block being built ends with s.
+func (m *mdWriter) endsWith(s string) bool { return bytes.HasSuffix(m.inline, []byte(s)) }
 
 // sub is a writer for a part built apart, such as a list item, with the
 // settings of m.
@@ -137,8 +145,8 @@ func (m *mdWriter) sub() *mdWriter {
 
 // flush ends the block being built: its text, each line with the prefix.
 func (m *mdWriter) flush() {
-	t := strings.TrimSpace(m.inline.String())
-	m.inline.Reset()
+	t := strings.TrimSpace(string(m.inline))
+	m.inline, m.code = nil, 0
 	if t == "" {
 		return
 	}
@@ -203,7 +211,7 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 	}
 	switch n.Type {
 	case html.TextNode:
-		m.text(n)
+		m.text(n.Data)
 		return
 	case html.ElementNode:
 	default:
@@ -216,7 +224,7 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		if hasAttr(n, "checked") {
 			mark = "[x] "
 		}
-		m.inline.WriteString(mark)
+		m.write(mark)
 		return
 	}
 	if skipped[a] || (m.whole && aroundMain[a]) || hasAttr(n, "hidden") {
@@ -247,15 +255,12 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 	case atom.Pre:
 		if m.inCell {
 			m.space()
-			m.code(m.preText(n, depth))
+			m.codeSpan(m.preText(n, depth))
 			return
 		}
 		m.flush()
 		code := strings.Trim(m.preText(n, depth), "\n")
-		fence := "```"
-		for strings.Contains(code, fence) {
-			fence += "`"
-		}
+		fence := strings.Repeat("`", max(3, longestTicks(code)+1))
 		m.para(fence + codeLanguage(n) + "\n" + code + "\n" + fence)
 	case atom.Blockquote:
 		m.flush()
@@ -291,15 +296,18 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		switch {
 		case t == "":
 			m.apart()
-			m.inline.WriteString("<" + href + ">")
+			m.write("<" + href + ">")
 		default:
 			m.apart()
-			m.inline.WriteString("[" + oneLine(t) + "](" + href + m.title(n) + ")")
+			if m.endsWith("!") { // else the link is an image
+				m.inline = append(m.inline[:len(m.inline)-1], `\!`...)
+			}
+			m.write("[" + oneLine(t) + "](" + href + m.title(n) + ")")
 		}
 	case atom.Img:
 		if src := m.link(attr(n, "src")); src != "" && !strings.HasPrefix(src, "mailto:") {
 			m.apart()
-			m.inline.WriteString("![" + escape(oneLine(attr(n, "alt"))) + "](" + src + m.title(n) + ")")
+			m.write("![" + escape(oneLine(attr(n, "alt"))) + "](" + src + m.title(n) + ")")
 		}
 	case atom.Strong, atom.B:
 		m.wrap(n, depth, "**")
@@ -308,7 +316,7 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 	case atom.Del, atom.S:
 		m.wrap(n, depth, "~~")
 	case atom.Code, atom.Kbd, atom.Samp:
-		m.code(textOf(n))
+		m.codeSpan(textOf(n))
 	default:
 		m.children(n, depth)
 	}
@@ -370,16 +378,27 @@ func (m *mdWriter) preText(pre *html.Node, depth int) string {
 
 var lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
-// code writes text as a code span.
-func (m *mdWriter) code(text string) {
+// longestTicks is the length of the longest run of backticks in s.
+func longestTicks(s string) int {
+	longest, run := 0, 0
+	for i := range len(s) {
+		if s[i] != '`' {
+			run = 0
+			continue
+		}
+		run++
+		longest = max(longest, run)
+	}
+	return longest
+}
+
+// codeSpan writes text as a code span.
+func (m *mdWriter) codeSpan(text string) {
 	t := oneLine(text)
 	if t == "" {
 		return
 	}
-	tick := "`"
-	for strings.Contains(t, tick) {
-		tick += "`"
-	}
+	tick := strings.Repeat("`", longestTicks(t)+1)
 	if strings.HasPrefix(t, "`") || strings.HasSuffix(t, "`") {
 		t = " " + t + " " // Markdown takes one space off each end
 	}
@@ -387,10 +406,11 @@ func (m *mdWriter) code(text string) {
 		t = strings.ReplaceAll(t, "|", `\|`)
 	}
 	// Two code spans with nothing between would join their backticks.
-	if b := m.inline.String(); strings.HasSuffix(b, "`") && !strings.HasSuffix(b, "\\`") {
+	if m.code > 0 && m.code == len(m.inline) {
 		m.space()
 	}
-	m.inline.WriteString(tick + t + tick)
+	m.write(tick + t + tick)
+	m.code = len(m.inline)
 }
 
 // codeLanguage is the language of the code block pre: NAME of a class
@@ -474,10 +494,9 @@ func hasAttr(n *html.Node, key string) bool {
 	return false
 }
 
-// text adds the text node n: runs of white space become one space, and the
+// text adds the text s: runs of white space become one space, and the
 // characters Markdown would read as marks are escaped.
-func (m *mdWriter) text(n *html.Node) {
-	s := n.Data
+func (m *mdWriter) text(s string) {
 	if s == "" {
 		return
 	}
@@ -488,39 +507,18 @@ func (m *mdWriter) text(n *html.Node) {
 	if words == "" {
 		return
 	}
-	words = escape(words)
-	if strings.HasSuffix(s, "!") && beforeLink(n) {
-		words = strings.TrimSuffix(words, "!") + `\!` // else the link is an image
-	}
-	m.inline.WriteString(words)
+	m.write(escape(words))
 	if isSpace(s[len(s)-1]) {
 		m.space()
 	}
-}
-
-// beforeLink says whether a link follows n with nothing between.
-func beforeLink(n *html.Node) bool {
-	for n != nil && n.NextSibling == nil {
-		n = n.Parent
-	}
-	if n == nil {
-		return false
-	}
-	for c := n.NextSibling; c != nil; c = c.FirstChild {
-		if c.DataAtom == atom.A {
-			return true
-		}
-	}
-	return false
 }
 
 func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' }
 
 // space adds one space unless the text built so far ends with one.
 func (m *mdWriter) space() {
-	t := m.inline.String()
-	if t != "" && !strings.HasSuffix(t, " ") && !strings.HasSuffix(t, "\n") {
-		m.inline.WriteString(" ")
+	if len(m.inline) > 0 && !m.endsWith(" ") && !m.endsWith("\n") {
+		m.write(" ")
 	}
 }
 
@@ -528,24 +526,23 @@ func (m *mdWriter) space() {
 // since Markdown reads a bare one as a space. Two breaks in a row make an
 // empty line, and more make no more of them.
 func (m *mdWriter) lineBreak() {
-	t := m.inline.String()
 	switch {
-	case t == "":
-		m.inline.WriteString("\n")
-	case strings.HasSuffix(t, "\n\n"):
-	case strings.HasSuffix(t, "\n"):
-		m.inline.WriteString("\n")
-	case strings.HasSuffix(t, " "): // space leaves one at most
-		m.inline.WriteString(" \n")
+	case len(m.inline) == 0:
+		m.write("\n")
+	case m.endsWith("\n\n"):
+	case m.endsWith("\n"):
+		m.write("\n")
+	case m.endsWith(" "): // space leaves one at most
+		m.write(" \n")
 	default:
-		m.inline.WriteString("  \n")
+		m.write("  \n")
 	}
 }
 
 // apart adds a space when the text built so far ends with a link or an
 // image, so the next one does not run into it.
 func (m *mdWriter) apart() {
-	if t := m.inline.String(); strings.HasSuffix(t, ")") || strings.HasSuffix(t, ">") {
+	if m.endsWith(")") || m.endsWith(">") {
 		m.space()
 	}
 }
@@ -553,18 +550,17 @@ func (m *mdWriter) apart() {
 // inlineOf is the inline Markdown of n's children, built apart from the
 // current block.
 func (m *mdWriter) inlineOf(n *html.Node, depth int) string {
-	saved := m.inline.String()
-	m.inline.Reset()
+	inline, code := m.inline, m.code
+	m.inline, m.code = nil, 0
 	m.children(n, depth)
-	t := strings.TrimSpace(m.inline.String())
-	m.inline.Reset()
-	m.inline.WriteString(saved)
+	t := strings.TrimSpace(string(m.inline))
+	m.inline, m.code = inline, code
 	return t
 }
 
 func (m *mdWriter) wrap(n *html.Node, depth int, mark string) {
 	if t := m.inlineOf(n, depth); t != "" {
-		m.inline.WriteString(mark + t + mark)
+		m.write(mark + t + mark)
 	}
 }
 
