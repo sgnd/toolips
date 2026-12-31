@@ -61,7 +61,8 @@ type webFail struct {
 
 func (webFail) Text() string { return "" }
 
-// fetchErr is the error of a failed fetch of u.
+// fetchErr is the error of a failed fetch of u, for a command whose argument
+// is the URL.
 func fetchErr(cmd *cobra.Command, u string, err error) error {
 	if errors.Is(err, secx.ErrURL) || errors.Is(err, secx.ErrURLUnreadable) {
 		return out.Usage("%v", err)
@@ -74,7 +75,7 @@ func fetchErr(cmd *cobra.Command, u string, err error) error {
 	if secx.ErrNotFollowed(err) {
 		return softFail(cmd, webFail{URL: u}, out.E(out.CodeHTTPDenied, "name the URL it points to, if you mean to reach it", "%v", err))
 	}
-	return softFail(cmd, webFail{URL: u}, urlErr(cmd, err))
+	return softFail(cmd, webFail{URL: u}, urlErr(cmd, cmd.Flags().Arg(0), err))
 }
 
 // shownURL is the URL that answered, without a user name and password.

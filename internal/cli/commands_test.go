@@ -429,6 +429,10 @@ func TestPlainHTTPServerNamesTheAddress(t *testing.T) {
 		{"network http show", "https://" + host + "/a?b=c", ""},
 		{"web page read", "https://" + host, ""},
 		{"web page read", "https://" + host + "/a/b", "/a/b"},
+		{"web page read", "https://ann:pw@" + host + "/a/b", "/a/b"},
+		// It asks for /robots.txt first; the hint names the address given.
+		{"web site list", "https://" + host + "/", ""},
+		{"web site list", "https://" + host + "/docs", "/docs"},
 	} {
 		code, env := runFailure(t, append(strings.Fields(c.command), c.arg, "-o", "json"))
 		e, _ := env["error"].(map[string]any)
@@ -446,16 +450,20 @@ func TestPlainHTTPServerNamesTheAddress(t *testing.T) {
 		"https://[::1]/":                "'http://[::1]:443'",
 		"https://site.test:8443/a%20b":  "http://site.test:8443/a%20b",
 		"https://site.test/a;b'c":       `'http://site.test:443/a;b'\''c'`,
-		"https://ann:pw@site.test/a":    "http://site.test:443",
-		"https://ann@site.test/a":       "http://site.test:443",
+		"https://ann:pw@site.test/a":    "http://site.test:443/a",
 		"https://site.test/a?token=abc": "http://site.test:443",
 		"https://site.test/a?":          "http://site.test:443",
 		"https://site.test/a#part":      "http://site.test:443/a",
 	} {
-		e := urlErr(httpShow(), &url.Error{Op: "Get", URL: u, Err: http.ErrSchemeMismatch})
+		e := urlErr(httpShow(), u, &url.Error{Op: "Get", URL: u, Err: http.ErrSchemeMismatch})
 		if !strings.Contains(e.Hint, " "+want+"`") {
 			t.Errorf("%s: hint %q does not name %s", u, e.Hint, want)
 		}
+	}
+	// A redirect to another server: the path given is not one of that server.
+	e := urlErr(httpShow(), "http://site.test/a", &url.Error{Op: "Get", URL: "https://site.test/b", Err: http.ErrSchemeMismatch})
+	if !strings.Contains(e.Hint, " http://site.test:443`") {
+		t.Errorf("after a redirect: hint %q", e.Hint)
 	}
 }
 
