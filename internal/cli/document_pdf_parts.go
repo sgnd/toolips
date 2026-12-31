@@ -35,6 +35,8 @@ checked on this machine only: no revocation list or time stamp server is
 asked. One that cannot be checked in full here (a certificate not traced to
 a trusted root, or signed bytes that cannot be read) is "unknown", listed
 with the problems found; it does not fail the check, so read its problems.`,
+		Example: `  toolips document pdf check contract.pdf
+  toolips document pdf check a.pdf b.pdf --strict`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			rs := newResults(cmd, args)
@@ -187,6 +189,8 @@ Tabloid and more; a name it does not know is USAGE, and the message lists
 them all.
 
 ` + signedHelp,
+		Example: `  toolips document pdf resize letter.pdf --paper A4 --to a4.pdf
+  toolips document pdf resize a.pdf --factor 0.5 --to half.pdf`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return pdfWrite(cmd, args, ".resized", "resizing its pages", func() error {
@@ -223,6 +227,8 @@ The cut sets each page's crop box: a reader shows and prints only what is
 inside it, but the content outside stays in the file.
 
 ` + signedHelp,
+		Example: `  toolips document pdf crop scan.pdf --margin 20 --to cropped.pdf
+  toolips document pdf crop scan.pdf --margin "5% 10%" --pages 2- --to cropped.pdf`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return pdfWrite(cmd, args, ".cropped", "cropping its pages", func() error {
@@ -274,6 +280,8 @@ removed. Pictures are not touched: to remove the metadata of a picture,
 use toolips image strip.
 
 ` + signedHelp,
+		Example: `  toolips document pdf strip report.pdf --to clean.pdf
+  toolips document pdf strip report.pdf --metadata --scripts --to clean.pdf`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !p.Metadata && !p.Annotations && !p.Scripts && !p.EmptyPages {
@@ -323,6 +331,8 @@ name on the page, its size in pixels, bits per component, colour space, the
 filter it is stored with (DCTDecode is JPEG) and its stored size in bytes. A
 picture used on two pages is listed on each. To save them, use toolips
 document pdf image extract.`,
+		Example: `  toolips document pdf image list a.pdf
+  toolips document pdf image list a.pdf --pages 1-3 -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -372,6 +382,8 @@ func pdfBookmarkList() *cobra.Command {
 the entries under it indented. In JSON the list is the same shape that
 document pdf bookmark edit --from reads, so a list can be changed and
 written back.`,
+		Example: `  toolips document pdf bookmark list a.pdf
+  toolips document pdf bookmark list a.pdf -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -426,6 +438,8 @@ no page before it.
 Up to %d bookmarks, %d levels deep, titles up to %d bytes.
 
 `+signedHelp, pdfx.MaxBookmarks, pdfx.MaxBookmarkDepth, pdfx.MaxTitleBytes),
+		Example: `  toolips document pdf bookmark edit a.pdf --from bookmarks.json --to b.pdf
+  toolips document pdf bookmark edit a.pdf --from more.json --add --to b.pdf`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var bms []pdfx.Bookmark
@@ -500,7 +514,8 @@ func pdfAttachmentList() *cobra.Command {
 description, when it was changed, and its size in bytes. Each file is read
 to count its size; a file over %d MiB, or more than %d files, is
 PDF_TOO_LARGE.`, pdfx.Limits.DecodeBytes>>20, pdfx.MaxAttachments),
-		Args: cobra.ExactArgs(1),
+		Example: `  toolips document pdf attachment list a.pdf`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
 				return err
@@ -552,6 +567,8 @@ A file stored as is or packed with Flate (most are) is copied a piece at a
 time, so a large one takes little memory; one packed another way is read
 whole first, and may be up to %d MiB.`,
 			pdfx.MaxAttachments, pdfx.Limits.DecodeBytes>>20, pdfx.MaxAttachmentBytes>>20, pdfx.MaxFilteredAttachment>>20),
+		Example: `  toolips document pdf attachment extract a.pdf --to-dir files
+  toolips document pdf attachment extract a.pdf --name data.csv --to-dir files`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -593,6 +610,8 @@ func pdfFormShow() *cobra.Command {
 (text, date, checkbox, radio, combo or list), its value and default, the
 options of a radio, combo or list field, whether it is locked, and its
 pages. A field is set by its name with document pdf form edit.`,
+		Example: `  toolips document pdf form show form.pdf
+  toolips document pdf form show form.pdf -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -649,6 +668,8 @@ USAGE, and nothing is written. Fields the file does not name keep their
 value. document pdf form show lists the names, types and options.
 
 ` + signedHelp,
+		Example: `  toolips document pdf form edit form.pdf --from values.json --to filled.pdf
+  echo '{"name": "Ada Lovelace"}' | toolips document pdf form edit form.pdf --from - --to filled.pdf`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var values map[string]any

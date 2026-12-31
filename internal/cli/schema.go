@@ -82,6 +82,8 @@ func cmdSchema() *cobra.Command {
 		Long: `Print every command with its flags and tier, as JSON, or only those under
 TYPE, KIND and VERB. "completion" is not in it: it prints a shell script
 for your shell, not an answer.`,
+		Example: `  toolips schema -o json
+  toolips schema document pdf -o json`,
 		Args: cobra.MaximumNArgs(maxDepth),
 		RunE: func(cmd *cobra.Command, prefix []string) error {
 			root := cmd.Root()

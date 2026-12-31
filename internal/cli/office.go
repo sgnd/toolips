@@ -169,13 +169,14 @@ func (m officeConvertOut) Text() string {
 	return m.filesOut.Text() + "libreoffice: " + out.SafeText(m.Engine.Path) + " (" + m.Engine.From + ")\n"
 }
 
-func officeCommand(what string, ins officeFilters, outs []string, note string) func() *cobra.Command {
+func officeCommand(what, example string, ins officeFilters, outs []string, note string) func() *cobra.Command {
 	return func() *cobra.Command {
 		cmd := &cobra.Command{
 			Long: "Convert " + what + " (" + ins.exts() + ") to the format of the --to\nextension: " +
 				strings.Join(outs, ", ") + "." + note + "\n\n" + officeHelp,
-			Args: cobra.ExactArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error { return officeConvert(cmd, args[0], ins, outs) },
+			Example: example,
+			Args:    cobra.ExactArgs(1),
+			RunE:    func(cmd *cobra.Command, args []string) error { return officeConvert(cmd, args[0], ins, outs) },
 		}
 		addWriteFlags(cmd)
 		return cmd
@@ -183,9 +184,9 @@ func officeCommand(what string, ins officeFilters, outs []string, note string) f
 }
 
 var (
-	wordConvert  = officeCommand("a text document", wordIn, []string{".pdf", ".docx", ".odt", ".rtf"}, "")
-	sheetConvert = officeCommand("a spreadsheet", sheetIn, []string{".pdf", ".xlsx", ".ods"}, " A PDF holds every sheet.")
-	slideConvert = officeCommand("a presentation", slideIn, []string{".pdf", ".pptx", ".odp"}, " A PDF has one page per slide.")
-	pdfConvert   = officeCommand("a PDF", pdfIn, []string{".docx", ".odt"},
+	wordConvert  = officeCommand("a text document", `  toolips document word convert report.docx --to report.pdf`, wordIn, []string{".pdf", ".docx", ".odt", ".rtf"}, "")
+	sheetConvert = officeCommand("a spreadsheet", `  toolips document sheet convert book.xlsx --to book.pdf`, sheetIn, []string{".pdf", ".xlsx", ".ods"}, " A PDF holds every sheet.")
+	slideConvert = officeCommand("a presentation", `  toolips document slide convert deck.pptx --to deck.pdf`, slideIn, []string{".pdf", ".pptx", ".odp"}, " A PDF has one page per slide.")
+	pdfConvert   = officeCommand("a PDF", `  toolips document pdf convert report.pdf --to report.docx`, pdfIn, []string{".docx", ".odt"},
 		"\nLibreOffice reads each page as positioned text boxes and pictures: the\nresult looks like the PDF but is hard to edit, and a scanned page stays a\npicture.")
 )

@@ -49,7 +49,10 @@
 - `Short` is one line: an imperative phrase, sentence case, no full stop.
   `Long` only when behaviour is surprising (e.g. `document pdf image
   extract` saves embedded pictures, it does not draw pages).
-- A level above the verbs ends its help with one worked example.
+- The root help ends with a `Start:` list, a level above the verbs with one
+  worked example, and a command with one or more of its own (`Example` where
+  the command is built). A test reads each one against the command tree: the
+  command, its flags and the number of its arguments.
 - Typed errors via `out.E` with a code from the catalogue in
   `internal/out/codes.go` (`SUBJECT_OUTCOME`, one code, one meaning, one
   exit code) and a hint with the next step.

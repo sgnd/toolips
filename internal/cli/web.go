@@ -115,6 +115,8 @@ mailto keeps its text only. Marks in the page's text are escaped, so they
 stay text. The text form starts with a comment that names the page.
 
 ` + webFetchHelp,
+		Example: `  toolips web page read https://example.com
+  toolips web page read https://example.com -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			page, doc, err := fetchHTML(cmd, args[0], timeout, false)
@@ -155,6 +157,8 @@ images and %d headings are listed; the rest are counted. Each text is cut
 at 2048 bytes.
 
 `, webx.MaxLinks, webx.MaxImages, webx.MaxHeadings) + webFetchHelp,
+		Example: `  toolips web page extract https://example.com
+  toolips web page extract https://example.com -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			page, doc, err := fetchHTML(cmd, args[0], timeout, false)
@@ -233,7 +237,8 @@ that answers 400 or more is not the page: the result still prints, and the
 run ends in HTTP_DENIED (exit 5). It follows no link of the page.
 
 ` + webFetchHelp,
-		Args: cobra.ExactArgs(1),
+		Example: `  toolips web page check https://example.com`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			page, doc, err := fetchHTML(cmd, args[0], timeout, true)
 			if err != nil {
@@ -305,6 +310,8 @@ CONFIRM_REQUIRED (exit 6) and adds --yes only after the user agreed, and a
 person at a terminal is asked.
 
 `, 10, webWait, webSiteDefault, webx.MaxSitePages, webSiteDefault) + webFetchHelp,
+		Example: `  toolips web site list https://example.com
+  toolips web site list https://example.com --max-pages 10 -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if limit < 1 || limit > webx.MaxSitePages {

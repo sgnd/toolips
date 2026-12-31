@@ -245,6 +245,8 @@ func cmdStatus() *cobra.Command {
 the queued and running ones, and the ended ones nobody has come back to
 with --attach. It only shows; it stops and removes nothing. On Windows,
 where commands run in the foreground, it is refused.`,
+		Example: `  toolips status
+  toolips status -o json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !enginex.RunsSupported {

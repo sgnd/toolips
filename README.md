@@ -21,8 +21,9 @@ Cursor, Gemini CLI, your own bot) can both use:
   `network domain check` asks only your DNS resolver, and `network domain
   list` asks crt.sh, a public certificate log service. `network ip list`
   knocks on the addresses of a local range, and `network email read` reads
-  a file only. `network http show` and `network domain list` use
-  `HTTP_PROXY` or `HTTPS_PROXY` when set. `network http show` does not
+  a file only. `network http show`, `network domain list`, the `web`
+  commands and `engine install` use `HTTP_PROXY` or `HTTPS_PROXY` when
+  set. `network http show` does not
   follow a redirect to an internal address (loopback, private, link-local,
   unique local, CGNAT or 0.0.0.0/8, also carried inside an IPv6 address), or
   to the host and port of a proxy, unless the first request was answered

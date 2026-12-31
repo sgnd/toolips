@@ -67,7 +67,8 @@ differs in either is HASH_MISMATCH (exit 1) and nothing is kept. Only
 https is used, and redirects only to the hosts pinned for the build.
 Installing again replaces the installed copy. A system with no pinned
 build is COMMAND_FAILED (exit 1): put the engine on PATH yourself.`,
-		Args: cobra.ExactArgs(1),
+		Example: `  toolips engine install ffmpeg`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			e, err := lookupEngine(args[0])
 			if err != nil {
@@ -174,7 +175,8 @@ func engineList() *cobra.Command {
 		Long: `List the engines Toolips can install: version, licence, download size,
 and which copy a command runs: the one Toolips installed and checked
 first, else the one on PATH.`,
-		Args: cobra.NoArgs,
+		Example: `  toolips engine list`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res := engineListOut{Engines: []engineListItem{}}
 			for _, e := range enginex.Catalogue {
@@ -215,7 +217,8 @@ func engineUninstall() *cobra.Command {
 	return &cobra.Command{
 		Long: `Remove the copy of an engine that Toolips installed. A copy on PATH is
 the machine's own and is never touched.`,
-		Args: cobra.ExactArgs(1),
+		Example: `  toolips engine uninstall ffmpeg`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			e, err := lookupEngine(args[0])
 			if err != nil {
@@ -258,7 +261,8 @@ and checked first, else the one on PATH) and print its version. It runs
 the program with its version flag only: it reads no file and downloads nothing.
 Without either copy it is ENGINE_MISSING (exit 3); a copy that does not
 run is COMMAND_FAILED (exit 1).`,
-		Args: cobra.ExactArgs(1),
+		Example: `  toolips engine test ffmpeg`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			e, err := lookupEngine(args[0])
 			if err != nil {

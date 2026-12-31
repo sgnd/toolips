@@ -20,6 +20,8 @@ The token is read from FILE, or from stdin when FILE is left out or is "-",
 never from an argument, so it does not show in the process list or shell
 history. A leading "Bearer " is removed. The signature is not checked, and
 the token never leaves this machine.`,
+		Example: `  toolips security jwt show token.txt
+  cat token.txt | toolips security jwt show`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := "-"
