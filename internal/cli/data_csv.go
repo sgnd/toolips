@@ -200,7 +200,7 @@ to commas. Cells are kept as they are, spaces included.
 The result is printed, or written to --to.`,
 		Example: `  toolips data csv format export.csv
   toolips data csv format excel.csv --delimiter ";" --to-delimiter "," --to clean.csv
-  toolips data csv format big.tsv --delimiter tab --crlf --to big.csv`,
+  toolips data csv format big.tsv --delimiter tab --to-delimiter "," --crlf --to big.csv`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in, o, err := f.commas()

@@ -2,6 +2,17 @@
 
 All notable changes to Toolips are listed here.
 
+## Unreleased
+
+### Changed
+
+- `toolips help [COMMAND]` prints the help of that command, as `toolips [COMMAND] --help` does (exit 0). Before, it was an unknown command (exit 2).
+
+### Fixed
+
+- `network http show` and the `web` commands name a server that answers in plain HTTP on an https address, with the command to run instead.
+- `file encrypt` says where `age-keygen` comes from.
+
 ## v1.5.2 - 2026-12-31
 
 A patch: smaller fixes found in a newcomer walk.

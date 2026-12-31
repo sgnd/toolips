@@ -111,7 +111,7 @@ as a URL is not shown at all.`,
 				return out.Usage("%v", err)
 			}
 			if err != nil {
-				e := netErr(cmd, err, out.CodeHostUnreachable, "check the URL and the network", err.Error())
+				e := urlErr(cmd, err)
 				if e.Code == out.CodeTLSFailed.Name && !strings.Contains(args[0], "://") {
 					e.Hint = "no scheme was given, so https:// was used; " + e.Hint
 				}
@@ -187,6 +187,25 @@ func requireName(arg, what string) error {
 		return out.Usage("the %s is empty", what)
 	}
 	return nil
+}
+
+// urlErr is the error of a command that fetches the URL it was given. A
+// server that speaks plain HTTP on an https address is told apart: the hint
+// is the command with the http:// address of that server. The port is always
+// named, as http:// alone would go to port 80, not to the one that answered.
+func urlErr(cmd *cobra.Command, err error) *out.Error {
+	if u := new(url.Error); errors.Is(err, http.ErrSchemeMismatch) && errors.As(err, &u) {
+		if pu, perr := url.Parse(u.URL); perr == nil && pu.Hostname() != "" {
+			port := pu.Port()
+			if port == "" {
+				port = "443"
+			}
+			host := net.JoinHostPort(pu.Hostname(), port)
+			return out.E(out.CodeHostUnreachable, "give the address with http://: run `"+cmd.CommandPath()+" "+shellQuote("http://"+host)+"`",
+				"%s answers in plain HTTP, not HTTPS", host)
+		}
+	}
+	return netErr(cmd, err, out.CodeHostUnreachable, "check the URL and the network", err.Error())
 }
 
 // netErr is the error of a network command: what classify knows of err (a

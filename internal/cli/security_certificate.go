@@ -237,7 +237,7 @@ write it to a folder only you can read.
 ` + certInputHelp,
 		Example: `  toolips security certificate convert server.pem --to server.der
   toolips security certificate convert server.der --to server.pem
-  toolips security certificate convert server.pem --to server.pfx --password-file pw.txt
+  toolips security certificate convert server-and-key.pem --to server.pfx --password-file pw.txt
   toolips security certificate convert bundle.pfx --password-file pw.txt --to bundle.pem --include-key`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
