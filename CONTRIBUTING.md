@@ -189,7 +189,8 @@ publishes it.
    must end green: it checks the signature, sums and provenance of the
    downloads and installs the release on Linux, macOS and Windows. On Linux
    and macOS it then installs the published release before it over the new
-   one with `TOOLIPS_VERSION`, and runs it.
+   one with `TOOLIPS_VERSION`, and runs it. It also builds the tag with
+   `go install` and checks the version that binary prints.
 4. Within the hour of the tag, open the pull request in the site repository
    ([efolusi/toolips](https://github.com/efolusi/toolips)) that moves the
    site to the new release. Its CI test `release-is-latest` names the files

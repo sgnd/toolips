@@ -8,7 +8,9 @@ name: verify-release
 # fresh folder; Scoop on Windows; Homebrew on macOS once the tap has the
 # formula) and `toolips version` compared with the tag. On Ubuntu and macOS
 # it then goes back to the release before, as the release notes' Rollback
-# line does, and runs that one.
+# line does, and runs that one. A last job installs the tag with
+# `go install`, whose binary takes its version from the module, not from
+# the release build.
 #
 # It runs when the Release workflow ends green. It listens for that run and
 # not for the release itself: release.yml publishes with GITHUB_TOKEN, and
@@ -153,6 +155,38 @@ jobs:
           case "$line" in
             "toolips $previous ("*) echo "ok: went back from $TAG to $previous: $line" ;;
             *) echo "::error::after going back to $previous, toolips version says: $line"; exit 1 ;;
+          esac
+
+  go-install:
+    name: go install on ubuntu-latest
+    needs: files
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          cache: false # builds from what the module proxy serves
+          go-version-file: go.mod
+      # the module proxy can take some minutes to know a new tag
+      - name: Install with go install
+        run: |
+          export GOBIN="$RUNNER_TEMP/go-bin"
+          for try in 1 2 3 4 5; do
+            [ "$try" = 1 ] || sleep 60
+            if CGO_ENABLED=0 go install "github.com/sgnd/toolips/cmd/toolips@$TAG"; then exit 0; fi
+          done
+          echo "::error::go install of $TAG failed five times"
+          exit 1
+      - name: The binary of go install names the tag
+        run: |
+          line=$("$RUNNER_TEMP/go-bin/toolips" version -o text)
+          case "$line" in
+            "toolips $TAG ("*) echo "ok: $line" ;;
+            *) echo "::error::go install of $TAG built a toolips whose version says: $line"; exit 1 ;;
           esac
 
   windows:

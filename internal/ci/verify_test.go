@@ -10,17 +10,23 @@ import (
 
 // runVerifyStep runs a step of verify-release.yml for the tag v1.10.0 with
 // the shell options GitHub uses and the given stand-in programs, each a
-// shell script, in front of the PATH. It returns the output and whether
-// the step failed.
+// shell script, in front of the PATH; one named go-bin/NAME is in that folder
+// of RUNNER_TEMP instead. It returns the output and whether the step failed.
 func runVerifyStep(t *testing.T, step string, programs map[string]string) (string, bool) {
 	t.Helper()
 	skipWithoutShell(t)
 	bin, tmp := t.TempDir(), t.TempDir()
-	if err := os.Mkdir(filepath.Join(tmp, "fresh-bin"), 0o700); err != nil {
-		t.Fatal(err)
+	for _, dir := range []string{"fresh-bin", "go-bin"} {
+		if err := os.Mkdir(filepath.Join(tmp, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for name, body := range programs {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
+		dir := bin
+		if strings.HasPrefix(name, "go-bin/") {
+			dir = tmp
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -65,5 +71,34 @@ func TestVerifyGoesBackToTheReleaseBefore(t *testing.T) {
 				t.Errorf("failed %v, want %v with %q:\n%s", failed, c.failed, c.want, out)
 			}
 		})
+	}
+}
+
+// go install is tried five times, a minute apart, for the tag; the version
+// line of its binary must name the tag, which a binary with no version
+// ("dev") does not.
+func TestVerifyChecksTheGoInstallBinary(t *testing.T) {
+	const install = "Install with go install"
+	fakes := map[string]string{
+		"go":    `[ "$*" = "install github.com/sgnd/toolips/cmd/toolips@v1.10.0" ] && [ -n "$GOBIN" ] && echo "asked"; exit 1`,
+		"sleep": `echo "slept $1"`,
+	}
+	out, failed := runVerifyStep(t, install, fakes)
+	if !failed || strings.Count(out, "asked") != 5 || strings.Count(out, "slept 60") != 4 {
+		t.Errorf("a go install that never works: failed %v:\n%s", failed, out)
+	}
+	fakes["go"] = "echo asked"
+	if out, failed := runVerifyStep(t, install, fakes); failed || strings.Count(out, "asked") != 1 {
+		t.Errorf("a go install that works: failed %v:\n%s", failed, out)
+	}
+	for line, want := range map[string]bool{
+		"toolips v1.10.0 (go1.27.5 linux/amd64)": false,
+		"toolips dev (go1.27.5 linux/amd64)":     true,
+		"toolips v1.9.0 (go1.27.5 linux/amd64)":  true,
+	} {
+		out, failed := runVerifyStep(t, "The binary of go install names the tag", map[string]string{"go-bin/toolips": "echo '" + line + "'"})
+		if failed != want {
+			t.Errorf("%q: failed %v, want %v:\n%s", line, failed, want, out)
+		}
 	}
 }
