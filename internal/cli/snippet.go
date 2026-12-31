@@ -611,6 +611,11 @@ func runStep(ctx context.Context, args []string, input string, approved bool) st
 	c.Stderr = io.Discard
 	c.Stdin = nil
 	if err := c.Start(); err != nil {
+		if ctx.Err() != nil {
+			// The time ended between two steps: this one never ran.
+			r.Exit, r.Error = out.ExitFailed, out.E(out.CodeCancelled, "run it again", "the step was stopped")
+			return r
+		}
 		r.Exit, r.Error = out.ExitFailed, out.E(out.CodeCommandFailed, "run the step yourself", "cannot start the step: %v", err)
 		return r
 	}
@@ -636,6 +641,13 @@ func runStep(ctx context.Context, args []string, input string, approved bool) st
 		return r
 	}
 	r.Command, r.Data, r.Error, r.OK = env.Command, env.Data, env.Error, env.OK && r.Exit == 0
+	if !r.OK && r.Error == nil && ctx.Err() != nil {
+		// Stopped after it printed its answer and before it ended.
+		r.Error = out.E(out.CodeCancelled, "run it again", "the step was stopped")
+		if r.Exit <= 0 {
+			r.Exit = out.ExitFailed
+		}
+	}
 	if r.Error != nil {
 		r.Error.Exit = r.Exit
 	}
