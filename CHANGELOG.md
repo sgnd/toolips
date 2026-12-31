@@ -7,10 +7,19 @@ All notable changes to Toolips are listed here.
 ### Changed
 
 - `toolips help [COMMAND]` prints the help of that command, as `toolips [COMMAND] --help` does (exit 0). Before, it was an unknown command (exit 2).
+- `web page check` on an answer of 400 or more that is no web page is `HTTP_DENIED` (exit 5) and names the status, as for an HTML page. Before, it was `DATA_UNSUPPORTED` (exit 2), without the status.
+- `image compress`, `resize`, `crop`, `rotate`, `edit` and `strip` refuse a `--to` that names a format Toolips does not write (`.webp`, `.bmp`, `.tif`, `.tiff`, `.heic`, `.heif`, `.avif`) as `USAGE` (exit 2). Before, they wrote another format under that name (exit 0).
+- `snippet exec` shows the answer of each step in text output, up to 64 KiB for each step. The JSON is the same.
+- `file list` says in text how many hidden files and folders it left out; its help and that of `file hash` say what each does with them.
+- An everyday synonym of a command, such as `info` for `show` or `join` for `merge`, gets that command as a suggestion. It stays an unknown command (exit 2).
 
 ### Fixed
 
-- `network http show` and the `web` commands name a server that answers in plain HTTP on an https address, with the command to run instead.
+- `network http show` and the `web` commands name a server that answers in plain HTTP on an https address, with the command to run instead. The command keeps the path of the address, unless the address has a query.
+- `--help` and `-h` show the help also right before `-o` (`toolips --help -o text`), where they gave a usage error (exit 2).
+- `snippet exec -o json` has the key `snippet` once in `data`: the name of the snippet.
+- `web page read`, `extract` and `check` say in a sentence that an answer without a Content-Type is no web page, where they said `answered -`.
+- `image convert` says that WebP, BMP and TIFF are read but not written, and that HEIC and AVIF are neither.
 - `file encrypt` says where `age-keygen` comes from.
 
 ## v1.5.2 - 2026-12-31
