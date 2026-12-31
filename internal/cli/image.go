@@ -34,6 +34,8 @@ it is larger.
 --dry-run compresses each picture in memory, as the real run does, to say
 whether the result would be smaller, so it takes as long and as much memory
 as the real run; it writes nothing.`,
+		Example: `  toolips image compress photo.jpg --to small.jpg
+  toolips image compress photos --quality 60 --to-dir small`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if quality < 1 || quality > 100 {
@@ -104,6 +106,8 @@ func imageResize() *cobra.Command {
 		Long: `Change the size of images. The picture keeps its shape when one side is
 left out.
 The result is at most 100 megapixels (10000x10000); a larger size is USAGE.`,
+		Example: `  toolips image resize photo.jpg --width 800 --to small.jpg
+  toolips image resize "*.png" --height 200 --to-dir thumbs`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if width < 0 || height < 0 {
@@ -144,6 +148,8 @@ func imageConvert() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Save images as jpg, png or gif. The format is the extension of --to; with
 --to-dir, or when --to has no known extension, --format says it (default png).`,
+		Example: `  toolips image convert photo.webp --to photo.jpg
+  toolips image convert photos --format png --to-dir png`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			to, _ := outTarget(cmd)
@@ -197,7 +203,8 @@ func convertFormat(to, format string) (imgx.Format, error) {
 func imageCrop() *cobra.Command {
 	var x, y, w, h int
 	cmd := &cobra.Command{
-		Args: cobra.MinimumNArgs(1),
+		Example: `  toolips image crop photo.jpg --x 100 --y 50 --width 640 --height 480 --to part.jpg`,
+		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if w <= 0 || h <= 0 {
 				return out.Usage("--width and --height must be positive")
@@ -229,7 +236,8 @@ func imageCrop() *cobra.Command {
 func imageRotate() *cobra.Command {
 	var degrees int
 	cmd := &cobra.Command{
-		Args: cobra.MinimumNArgs(1),
+		Example: `  toolips image rotate photo.jpg --degrees 90 --to upright.jpg`,
+		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runImageBatch(cmd, args, ".rotated", nil, plain(func(in, dest string) error {
 				img, format, err := imgx.Open(in)
@@ -258,6 +266,8 @@ func imageEdit() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Make one or more changes in one run. The changes apply in the order of the
 flags below: --watermark, then --grayscale.`,
+		Example: `  toolips image edit photo.jpg --watermark "(c) Example" --to marked.jpg
+  toolips image edit photos --grayscale --to-dir gray`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if watermark == "" && !gray {
@@ -553,6 +563,8 @@ refused: convert them to JPG or PNG first.
 
 Each result names what was removed in its note, such as "removed exif, xmp"
 (exif, xmp, iptc, comment, mpf for JPG; exif, text, time for PNG).`,
+		Example: `  toolips image strip photo.jpg --to clean.jpg
+  toolips image strip photos --to-dir clean`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runImageBatch(cmd, args, ".stripped", nil, func(in, dest string, dry bool) (string, bool, error) {
@@ -598,6 +610,8 @@ func imageMerge() *cobra.Command {
 		Long: `Put the images into one PDF, one image on each page, in the order given.
 A folder or a quoted glob gives its images in name order; a file named twice
 is put in twice. To split a PDF again, use "toolips document pdf split".`,
+		Example: `  toolips image merge page1.jpg page2.jpg --to scan.pdf
+  toolips image merge "scans/*.png" --to scan.pdf`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			args, err := mergeInputs(args)

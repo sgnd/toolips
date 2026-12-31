@@ -26,6 +26,8 @@ another name, expired) is TLS_FAILED (exit 4), and the answer still shows
 its dates, subject and issuer (data.untrusted is true).
 The host may be a name, host:port or an https:// URL; a port there wins over
 the default of --port.`,
+		Example: `  toolips network tls check example.com
+  toolips network tls check mail.example.com --port 993`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			host, p, err := tlsTarget(args[0], port, cmd.Flags().Changed("port"))
@@ -99,6 +101,8 @@ to 2048 bytes with a name of up to 256 bytes; a longer value or name is cut
 and marked. At most 64 KiB of the body is read, then dropped. A user name
 and password in the URL are sent, and not shown. A text that cannot be read
 as a URL is not shown at all.`,
+		Example: `  toolips network http show https://example.com
+  toolips network http show example.com -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			showArgAs(args[0], secx.WithoutUserinfo(args[0]))
@@ -132,6 +136,8 @@ func domainList() *cobra.Command {
 		Long: `List the certificates the public certificate transparency logs hold for a
 domain (crt.sh). The log is slow for large domains, so --timeout is 30
 seconds unless you give it.`,
+		Example: `  toolips network domain list example.com
+  toolips network domain list example.com --timeout 60s -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requireName(args[0], "domain"); err != nil {
@@ -222,6 +228,8 @@ func dnsShow() *cobra.Command {
 		Long: `Show the A, AAAA, MX, SPF and DMARC records of a domain. It asks the system's
 DNS resolver, or --server. To see which mail records are missing or
 published more than once, use "toolips network email check".`,
+		Example: `  toolips network dns show example.com
+  toolips network dns show example.com --server 1.1.1.1`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := dnsLookup(cmd, args[0], server, timeout)
@@ -261,6 +269,8 @@ the DMARC policy is p=none, with what the RFC says that asks for. It asks
 the system's DNS resolver, or --server. The command succeeds whatever it
 finds; a lookup that fails (the DMARC one too) fails the command, so a
 fact is never stated about a record that could not be read.`,
+		Example: `  toolips network email check example.com
+  toolips network email check example.com --server 1.1.1.1`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := dnsLookup(cmd, args[0], server, timeout)

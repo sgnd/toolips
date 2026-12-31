@@ -206,6 +206,8 @@ func videoConvert() *cobra.Command {
 ffmpeg picks the usual codecs of that format.
 
 ` + ffmpegHelp,
+		Example: `  toolips video convert clip.mov --to clip.mp4
+  toolips video convert clip.mp4 --to clip.gif`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return ffmpegConvert(cmd, args[0], videoFormats) },
 	}
@@ -220,6 +222,8 @@ extension: ` + strings.Join(audioFormats, ", ") + `.
 A video's picture is left out.
 
 ` + ffmpegHelp,
+		Example: `  toolips audio convert talk.wav --to talk.mp3
+  toolips audio convert lecture.mp4 --to lecture.m4a`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return ffmpegConvert(cmd, args[0], audioFormats, "-vn") },
 	}

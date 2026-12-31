@@ -95,6 +95,8 @@ reader sees it (after the page's rotation) and its rotation in degrees. --pages
 lists only the pages you choose; a selection that matches nothing lists none and
 says so. Pages use the pdfcpu syntax: "1-3,5", "even", "odd", "l" for the last
 page. Reads PDFs of up to %d pages.`, pdfx.Limits.Pages),
+		Example: `  toolips document pdf page list a.pdf
+  toolips document pdf page list a.pdf --pages 1-3 -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {
@@ -165,6 +167,8 @@ Reads PDFs of up to %d pages.
 `+signedHelp+`
 After a move the signatures stay in the file, and a reader shows them as
 changed after signing.`, pdfx.Limits.Pages),
+		Example: `  toolips document pdf page move a.pdf --pages 5 --after 0 --to b.pdf      # page 5 first
+  toolips document pdf page move a.pdf --pages 2-3 --after 7 --to b.pdf`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := requirePDFFiles(args); err != nil {

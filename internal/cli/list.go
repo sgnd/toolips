@@ -12,6 +12,8 @@ import (
 // reads the tree, so it cannot drift from the commands.
 func cmdList() *cobra.Command {
 	return &cobra.Command{
+		Example: `  toolips list
+  toolips list -o json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var items []listItem
