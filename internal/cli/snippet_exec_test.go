@@ -561,6 +561,57 @@ func TestWatchStepCutOffIsNoFailure(t *testing.T) {
 	}
 }
 
+// A step that the end of the watch stops after it printed its answer, while
+// its process still runs, is stopped too, not failed. An answer that holds
+// an error stays that error.
+func TestWatchStepStoppedAfterItsAnswer(t *testing.T) {
+	for _, c := range []struct {
+		name, answer    string
+		code            string // of the watch; empty: it ends ok
+		step            string // error code of the step
+		stopped, failed int
+	}{
+		{"ok answer", `{"ok":true,"command":"file.hash","data":{}}`, "", "CANCELLED", 1, 0},
+		{"error answer", `{"ok":false,"command":"file.hash","error":{"code":"READ_FAILED","message":"cannot read it"}}`, "READ_FAILED", "READ_FAILED", 0, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			res := &execOut{}
+			answered := filepath.Join(t.TempDir(), "answered")
+			// The answer is in the pipe before the file is there, and the
+			// step then runs until the watch ends it.
+			w := startWatchLoop(t, 50*time.Millisecond, res, "echo '"+c.answer+"'", "touch '"+answered+"'", "exec sleep 300")
+			w.try(t, 1, func(i int) {
+				_ = os.WriteFile(filepath.Join(w.dir, fmt.Sprintf("late-%d.txt", i)), []byte("a"), 0o644)
+			})
+			waitFor(t, "the step to answer", exists(answered))
+			w.stop()
+			code := ""
+			if w.err != nil {
+				code = w.err.Code
+			}
+			if code != c.code || res.Stopped != c.stopped || res.Failed != c.failed || res.Files != 1 {
+				t.Errorf("error %v, failed %d, stopped %d of %d files; want code %q, %d failed, %d stopped", w.err, res.Failed, res.Stopped, res.Files, c.code, c.failed, c.stopped)
+			}
+			if len(res.Steps) != 1 || res.Steps[0].OK || res.Steps[0].Error == nil || res.Steps[0].Error.Code != c.step {
+				t.Errorf("steps %+v; want one with the error %s", res.Steps, c.step)
+			}
+		})
+	}
+}
+
+// A step whose turn comes when the time has already ended never runs: it is
+// stopped, not failed.
+func TestStepAfterTheEndIsStopped(t *testing.T) {
+	jsonPrinter(t)
+	runAs(t, script(t, "echo '{\"ok\":true,\"command\":\"file.hash\",\"data\":{}}'"))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := runStep(ctx, []string{"file", "hash"}, "", false)
+	if r.OK || r.Error == nil || r.Error.Code != "CANCELLED" || r.Exit != 1 {
+		t.Errorf("step %+v; want CANCELLED, exit 1", r)
+	}
+}
+
 // exists says whether the file p is there.
 func exists(p string) func() bool {
 	return func() bool { _, err := os.Stat(p); return err == nil }
