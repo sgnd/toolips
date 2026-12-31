@@ -127,7 +127,6 @@ type mdWriter struct {
 	prefix string
 	last   string          // the prefix of the block written last
 	inline strings.Builder // the text of the block being built
-	inPre  bool
 }
 
 // sub is a writer for a part built apart, such as a list item, with the
@@ -190,10 +189,6 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 	}
 	switch n.Type {
 	case html.TextNode:
-		if m.inPre {
-			m.inline.WriteString(n.Data)
-			return
-		}
 		m.text(n.Data)
 		return
 	case html.ElementNode:
@@ -238,15 +233,11 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 	case atom.Pre:
 		if m.inCell {
 			m.space()
-			m.code(n)
+			m.code(m.preText(n, depth))
 			return
 		}
 		m.flush()
-		m.inPre = true
-		m.children(n, depth)
-		m.inPre = false
-		code := strings.Trim(m.inline.String(), "\n")
-		m.inline.Reset()
+		code := strings.Trim(m.preText(n, depth), "\n")
 		fence := "```"
 		for strings.Contains(code, fence) {
 			fence += "`"
@@ -303,19 +294,71 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 	case atom.Del, atom.S:
 		m.wrap(n, depth, "~~")
 	case atom.Code, atom.Kbd, atom.Samp:
-		if m.inPre {
-			m.children(n, depth)
-			return
-		}
-		m.code(n)
+		m.code(textOf(n))
 	default:
 		m.children(n, depth)
 	}
 }
 
-// code writes the text of n as a code span.
-func (m *mdWriter) code(n *html.Node) {
-	t := oneLine(textOf(n))
+// ownLine are the elements that stand on a line of their own inside a pre.
+var ownLine = map[atom.Atom]bool{
+	atom.P: true, atom.Div: true, atom.Section: true, atom.Article: true, atom.Figure: true,
+	atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true,
+	atom.Ul: true, atom.Ol: true, atom.Li: true, atom.Dl: true, atom.Dt: true, atom.Dd: true,
+	atom.Table: true, atom.Tr: true, atom.Blockquote: true, atom.Pre: true, atom.Hr: true,
+}
+
+// preText is the text of the code block pre: its text as it is, a line end
+// for each br, and each block element (ownLine) on lines of its own. Marks
+// such as bold and links are left out: in code they would be text.
+func (m *mdWriter) preText(pre *html.Node, depth int) string {
+	var b strings.Builder
+	apart := false // the next text starts a line
+	write := func(s string) {
+		if apart && b.Len() > 0 && !strings.HasSuffix(b.String(), "\n") && !strings.HasPrefix(s, "\n") {
+			b.WriteByte('\n')
+		}
+		apart = false
+		b.WriteString(s)
+	}
+	var add func(n *html.Node, depth int)
+	add = func(n *html.Node, depth int) {
+		a := n.DataAtom
+		switch {
+		case depth > maxDepth:
+			return
+		case n.Type == html.TextNode:
+			// A line may end in a carriage return, written as an entity.
+			if s := lineEnds.Replace(n.Data); s != "" {
+				write(s)
+			}
+			return
+		case n.Type == html.ElementNode && (skipped[a] || (m.whole && aroundMain[a]) || hasAttr(n, "hidden")):
+			return
+		case a == atom.Br:
+			if apart {
+				write("")
+			}
+			b.WriteByte('\n')
+			return
+		}
+		apart = apart || ownLine[a]
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			add(c, depth+1)
+		}
+		apart = apart || ownLine[a]
+	}
+	for c := pre.FirstChild; c != nil; c = c.NextSibling {
+		add(c, depth+1)
+	}
+	return b.String()
+}
+
+var lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+// code writes text as a code span.
+func (m *mdWriter) code(text string) {
+	t := oneLine(text)
 	if t == "" {
 		return
 	}
@@ -448,7 +491,7 @@ func (m *mdWriter) space() {
 func (m *mdWriter) lineBreak() {
 	t := m.inline.String()
 	switch {
-	case m.inPre || t == "":
+	case t == "":
 		m.inline.WriteString("\n")
 	case strings.HasSuffix(t, "\n\n"):
 	case strings.HasSuffix(t, "\n"):
