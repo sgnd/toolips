@@ -265,11 +265,11 @@ func refuseFilledDir(cmd *cobra.Command, dir string) error {
 // pdfErr turns an error of a PDF command into the error it answers with, by
 // what went wrong: a PDF that is too large, one that needs a password, what
 // classify knows (a file that cannot be read or written: inputs are the
-// files the command reads), or else a PDF that is not valid. For that it
-// keeps only the root cause of a pdfcpu error chain
-// ("optimize: prepare PDF context: read context: xref table: X" becomes "X")
-// so the message says what is wrong, not where pdfcpu was. A folder given as
-// an input never gets here: requirePDFFiles has refused it.
+// files the command reads), or else a PDF that is not valid. An input that
+// cannot be read as a PDF is said to be damaged, in place of what pdfcpu
+// stopped at ("EOF"). When every input reads well, the message is the root
+// cause of the error chain ("add watermarks: parse: X" becomes "X"). A folder
+// given as an input never gets here: requirePDFFiles has refused it.
 func pdfErr(hint string, err error, inputs ...string) *out.Error {
 	if errors.Is(err, pdfx.ErrPageArg) {
 		return out.Usage("%s", err.Error())
@@ -294,17 +294,38 @@ func pdfErr(hint string, err error, inputs ...string) *out.Error {
 	if e, ok := classify(err, inputs...); ok {
 		return e
 	}
+	// pdfcpu's message does not say which input it read.
+	for _, in := range inputs {
+		if !looksLikePDF(in) {
+			return out.E(out.CodePDFInvalid, hint, "%s is not a PDF (%s)", in, rootCause(err))
+		}
+	}
+	for _, in := range inputs {
+		if pdfx.Damaged(context.Background(), in) {
+			return pdfDamaged(in)
+		}
+	}
+	// An input that reads well, yet ends early in a part only this command
+	// reads.
+	if len(inputs) == 1 && (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) {
+		return pdfDamaged(inputs[0])
+	}
+	return out.E(out.CodePDFInvalid, hint, "%s", rootCause(err))
+}
+
+// pdfDamaged is the answer for a PDF whose content cannot be read.
+func pdfDamaged(in string) *out.Error {
+	return out.E(out.CodePDFInvalid, "get the whole file again, or save it again from the program that made it",
+		"%s is damaged, or not built as a PDF must be, so Toolips cannot read it", in)
+}
+
+// rootCause is the last part of an error chain of pdfcpu.
+func rootCause(err error) string {
 	msg := err.Error()
 	if i := strings.LastIndex(msg, ": "); i >= 0 {
 		msg = msg[i+2:]
 	}
-	// pdfcpu's message does not say which input it read.
-	for _, in := range inputs {
-		if !looksLikePDF(in) {
-			return out.E(out.CodePDFInvalid, hint, "%s is not a PDF (%s)", in, msg)
-		}
-	}
-	return out.E(out.CodePDFInvalid, hint, "%s", msg)
+	return msg
 }
 
 // looksLikePDF says whether the first KiB of path holds the %PDF- header,
