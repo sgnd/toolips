@@ -397,11 +397,41 @@ func plural(n int, word string) string {
 	return word + "s"
 }
 
-// unknownCommand is the plain "unknown command" answer. It names no new path
-// for a removed name; a close spelling is offered by edit distance only.
+// synonyms are everyday words for a verb, with the verbs they may mean, best
+// first. A word is only ever a suggestion, never a second name.
+var synonyms = map[string][]string{
+	"info":     {"show"},
+	"view":     {"show", "read"},
+	"ls":       {"list"},
+	"remove":   {"delete"},
+	"delete":   {"remove"},
+	"rm":       {"remove", "delete"},
+	"join":     {"merge"},
+	"combine":  {"merge"},
+	"make":     {"create"},
+	"new":      {"create"},
+	"shrink":   {"compress"},
+	"diff":     {"compare"},
+	"verify":   {"check"},
+	"validate": {"check"},
+	"run":      {"exec"},
+	"unpack":   {"extract"},
+	"lock":     {"encrypt"},
+	"unlock":   {"decrypt"},
+}
+
+// unknownCommand is the plain "unknown command" answer. Its suggestion is a
+// command under the same group: the one a synonym means, else a close
+// spelling. It never names another path.
 func unknownCommand(c *cobra.Command, name string) error {
 	e := out.Usage("unknown command %q for %q", name, c.CommandPath())
 	e.Hint = "run `" + c.CommandPath() + " --help` to see the commands"
+	for _, verb := range synonyms[strings.ToLower(name)] {
+		if isChild(c, verb) {
+			e.Suggestion = verb
+			return e
+		}
+	}
 	c.SuggestionsMinimumDistance = 2
 	if s := c.SuggestionsFor(name); len(s) > 0 {
 		e.Suggestion = s[0]

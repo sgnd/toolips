@@ -25,8 +25,9 @@ type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Hint    string `json:"hint,omitempty"`
-	// Suggestion is a command name close to a mistyped one, found by edit
-	// distance. It is never a pointer from an old name to a new one.
+	// Suggestion is a command of the same group for a word that names none: a
+	// close spelling, or the command an everyday synonym means. It is never a
+	// pointer to another path.
 	Suggestion string `json:"suggestion,omitempty"`
 	Exit       int    `json:"-"`
 }

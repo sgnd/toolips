@@ -278,6 +278,47 @@ func TestTypoGetsASuggestion(t *testing.T) {
 	}
 }
 
+// An everyday synonym gets the command of that group as a suggestion, and
+// stays an unknown command; where the group has no such command there is none.
+func TestSynonymGetsASuggestion(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want any
+	}{
+		{[]string{"file", "info", "a.txt"}, "show"},
+		{[]string{"file", "INFO", "a.txt"}, "show"},
+		{[]string{"document", "pdf", "info", "a.pdf"}, "show"},
+		{[]string{"document", "pdf", "join", "a.pdf", "b.pdf", "--to", "c.pdf"}, "merge"},
+		{[]string{"document", "pdf", "page", "remove", "a.pdf"}, "delete"},
+		{[]string{"snippet", "delete", "x"}, "remove"},
+		{[]string{"web", "page", "view", "x"}, "read"},
+		{[]string{"image", "info", "a.png"}, nil},
+	} {
+		code, env := runFailure(t, append(c.args, "-o", "json"))
+		e := errOf(env)
+		if msg, _ := e["message"].(string); code != out.ExitInvalid || e["code"] != "USAGE" || !strings.HasPrefix(msg, "unknown command ") || e["suggestion"] != c.want {
+			t.Errorf("%v: exit %d, error %v; want an unknown command, suggestion %v", c.args, code, e, c.want)
+		}
+	}
+}
+
+// Every synonym means verbs of the vocabulary, and no group has a command
+// under the synonym and the verb both.
+func TestSynonymsMeanRealVerbs(t *testing.T) {
+	for word, verbs := range synonyms {
+		for _, v := range verbs {
+			if verbClass[v] == "" {
+				t.Errorf("%s means %s, which is no verb", word, v)
+			}
+			walkTree(newRoot(), func(c *cobra.Command) {
+				if isChild(c, word) && isChild(c, v) {
+					t.Errorf("%s has both %s and %s", c.CommandPath(), word, v)
+				}
+			})
+		}
+	}
+}
+
 // A bare level answers USAGE with the choices when its output is piped.
 func TestBareLevelIsUsageWhenPiped(t *testing.T) {
 	code, env := runFailure(t, []string{"document", "pdf", "-o", "json"})
