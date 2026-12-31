@@ -308,7 +308,8 @@ opens the file.
 Global flags: `-o text\|json\|auto`, `--pretty`, `--dry-run` (writes), `--yes`
 (a person's yes; an agent adds it only after you agreed).
 File output: `--to` (one file; its extension names the format where the
-command writes several, and a PDF merge writes a PDF whatever the name) and
+command writes several, and a PDF merge writes a PDF whatever the name, and its
+note says so when the name does not end in `.pdf`) and
 `--to-dir` (many results); `-` is not taken for either. An argument that
 names a file or folder that exists is that file or folder, also when its
 name holds `*`, `?` or `[`; only one that names nothing is read as a glob,
