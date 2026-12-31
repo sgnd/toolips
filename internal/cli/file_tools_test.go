@@ -76,6 +76,41 @@ func TestFileList(t *testing.T) {
 	}
 }
 
+// The text of file list says how many hidden entries it left out, a hidden
+// folder as one, and nothing when there are none or --all lists them.
+func TestFileListSaysWhatIsHidden(t *testing.T) {
+	d := t.TempDir()
+	writeIn(t, d, "a.txt", "same")
+	writeIn(t, d, "sub/b.txt", "same")
+	writeIn(t, d, "sub/.c.txt", "same")
+	writeIn(t, d, ".hidden/d.txt", "same")
+	writeIn(t, d, ".hidden/e.txt", "same")
+	for _, c := range []struct {
+		flags []string
+		want  string
+	}{
+		{nil, "  1 hidden left out (--all lists them too)\n"},
+		{[]string{"--recursive"}, "  2 hidden left out (--all lists them too)\n"},
+		{[]string{"--recursive", "--duplicates"}, "  2 hidden left out (--all lists them too)\n"},
+		{[]string{"--recursive", "--all"}, ""},
+	} {
+		code, so, _ := runTextErr(t, append([]string{"file", "list", d}, c.flags...))
+		if code != 0 || (c.want == "" && strings.Contains(so, "left out")) || !strings.HasSuffix(so, c.want) {
+			t.Errorf("%v: exit %d, no %q at the end of:\n%s", c.flags, code, c.want, so)
+		}
+	}
+	if _, so, _ := runTextErr(t, []string{"file", "list", filepath.Join(d, ".hidden")}); strings.Contains(so, "left out") {
+		t.Errorf("a folder without hidden entries:\n%s", so)
+	}
+	// Both helps say what the command does with hidden files.
+	for _, name := range []string{"list", "hash"} {
+		leaf, _, err := newRoot().Find([]string{"file", name})
+		if err != nil || !strings.Contains(strings.ToLower(leaf.Long), "hidden files") {
+			t.Errorf("file %s help does not name hidden files (%v)", name, err)
+		}
+	}
+}
+
 func TestFileCompare(t *testing.T) {
 	d := t.TempDir()
 	a, b, c := writeIn(t, d, "a", "hello"), writeIn(t, d, "b", "hello"), writeIn(t, d, "c", "help!")
