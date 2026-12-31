@@ -99,3 +99,61 @@ func TestPreTagCheckPassesForTheRepositorysNewest(t *testing.T) {
 		t.Fatalf("pre-tag-check.sh %s: %v: %s", newest, err, out)
 	}
 }
+
+// The CI step runs the check on a pull request that changes a version line,
+// against the newest version of the changelog, so a line that was forgotten
+// fails too. Other changes to the three files pass without it.
+func TestReleaseLinesStep(t *testing.T) {
+	skipWithoutShell(t)
+	const (
+		oldLog  = "## v1.2.0 - 2026-12-26"
+		newLog  = "## v1.3.0 - 2026-12-31\n\n- x\n\n" + oldLog
+		oldPlan = "As of v1.2.0. x"
+		newPlan = "As of v1.3.0. x"
+	)
+	for _, c := range []struct {
+		name, newest, changelog, plan string
+		failed                        bool
+		want                          string
+	}{
+		{"all three", "v1.3.0", newLog, newPlan, false, "v1.3.0 is ready to tag"},
+		{"no version line", "v1.2.0", "## Unreleased\n\n- y\n\n" + oldLog, oldPlan, false, "no version line changed"},
+		{"changelog only", "v1.2.0", newLog, oldPlan, true, "install.sh NEWEST is v1.2.0, not v1.3.0"},
+		{"install.sh only", "v1.3.0", oldLog, oldPlan, true, "install.sh NEWEST is v1.3.0, not v1.2.0"},
+		{"plan only", "v1.2.0", oldLog, newPlan, true, "docs/plan.md"},
+		{"no version left in the changelog", "v1.3.0", "## Unreleased", newPlan, true, "give the version to tag"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := pretagRepo(t, "v1.2.0", oldLog, oldPlan)
+			git := func(args ...string) {
+				t.Helper()
+				cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+				cmd.Dir = root
+				if b, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v: %s", args, err, b)
+				}
+			}
+			git("init", "-q")
+			git("add", ".")
+			git("commit", "-q", "-m", "base")
+			next := pretagRepo(t, c.newest, c.changelog, c.plan)
+			for _, f := range []string{"install.sh", "CHANGELOG.md", filepath.Join("docs", "plan.md")} {
+				b, err := os.ReadFile(filepath.Join(next, f))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(root, f), b, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			git("commit", "-q", "-a", "-m", "change")
+			cmd := exec.Command("bash", "-e", "-c", stepScript(t, "ci.yml", "Check the release lines"))
+			cmd.Dir = root
+			cmd.Env = append(os.Environ(), "RUNNER_TEMP="+t.TempDir())
+			b, err := cmd.CombinedOutput()
+			if (err != nil) != c.failed || !strings.Contains(string(b), c.want) {
+				t.Errorf("error %v, want a failure %v with %q:\n%s", err, c.failed, c.want, b)
+			}
+		})
+	}
+}

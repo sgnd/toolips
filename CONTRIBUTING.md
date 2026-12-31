@@ -72,7 +72,8 @@ when a command of `toolips schema` was not run.
    unit tests and `make e2e` on Linux, macOS and Windows, a cross build for
    Linux, macOS and Windows, and the size, memory and start budgets below. On a
    pull request it also scans the commits for committed secrets
-   (`scripts/secret-scan.sh`).
+   (`scripts/secret-scan.sh`), and when a version line of `CHANGELOG.md`,
+   `install.sh` or `docs/plan.md` changed it runs `scripts/pre-tag-check.sh`.
 
 ## Size and memory budgets
 
