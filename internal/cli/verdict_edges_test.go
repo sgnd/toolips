@@ -174,6 +174,24 @@ func TestShortOutputFlagJoinedToItsValue(t *testing.T) {
 	}
 }
 
+// A result that has a field of the input's name keeps that one, once; the
+// same name deeper in the result is another field.
+func TestInputFieldIsWrittenOnce(t *testing.T) {
+	for _, c := range []struct {
+		field string
+		data  any
+		want  string
+	}{
+		{"snippet", execOut{Snippet: "sums", Tier: "read", Steps: []stepRun{}}, `{"snippet":"sums","tier":"read","steps":[]}`},
+		{"file", map[string]any{"files": []any{map[string]any{"file": "a"}}}, `{"file":["x"],"files":[{"file":"a"}]}`},
+	} {
+		b, err := inputOut{field: c.field, inputs: []string{"x"}, data: c.data}.MarshalJSON()
+		if err != nil || string(b) != c.want {
+			t.Errorf("got %s (%v); want %s", b, err, c.want)
+		}
+	}
+}
+
 func TestInputFieldOnAnEmptyResult(t *testing.T) {
 	b, err := inputOut{field: "document", inputs: []string{"a.pdf"}, data: struct{}{}}.MarshalJSON()
 	if err != nil || string(b) != `{"document":["a.pdf"]}` {

@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -512,8 +513,8 @@ func commandID(cmd *cobra.Command) string {
 }
 
 // inputOut puts the input of a command in its result, under the word of the
-// command's type: {"document": ["a.pdf"], ...}. The field holds a list for
-// every command, so its type never changes.
+// command's type: {"document": ["a.pdf"], ...}. The field holds a list, but
+// for a result that has a field of that name itself.
 type inputOut struct {
 	field  string
 	inputs []string
@@ -529,6 +530,14 @@ func (r inputOut) MarshalJSON() ([]byte, error) {
 		return body, nil
 	}
 	name, _ := marshalNoEscape(r.field)
+	// A result with a field of that name keeps its own (snippet exec has the
+	// name of the snippet): a key stands once in an object.
+	if bytes.Contains(body, append(slices.Clone(name), ':')) {
+		var own map[string]json.RawMessage
+		if json.Unmarshal(body, &own) == nil && own[r.field] != nil {
+			return body, nil
+		}
+	}
 	list, _ := marshalNoEscape(r.inputs)
 	head := append(append(append([]byte("{"), name...), ':'), list...)
 	if string(body) != "{}" {
