@@ -186,7 +186,9 @@ publishes it.
 3. After the release, the [verify-release workflow](.github/workflows/verify-release.yml)
    (it starts when the release workflow ends green, or by hand with the tag)
    must end green: it checks the signature, sums and provenance of the
-   downloads and installs the release on Linux, macOS and Windows.
+   downloads and installs the release on Linux, macOS and Windows. On Linux
+   and macOS it then installs the published release before it over the new
+   one with `TOOLIPS_VERSION`, and runs it.
 4. Within the hour of the tag, open the pull request in the site repository
    ([efolusi/toolips](https://github.com/efolusi/toolips)) that moves the
    site to the new release. Its CI test `release-is-latest` names the files
