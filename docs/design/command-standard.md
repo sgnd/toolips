@@ -102,7 +102,8 @@
   "Stability"). A command added after v1.0.0 is experimental in its first
   MINOR release and may still change in the next one; the README section
   "Stability" and the changelog say so. `meta.contract` stays 2.
-- The input of a command is in `data.<type>`, a list (`data.document`).
+- The input of a command is in `data.<type>`, a list (`data.document`);
+  in `snippet exec`, `data.snippet` is the name of the snippet.
 - An input argument that names a file or folder that exists is that file
   or folder, also when its name holds `*`, `?` or `[` (`scan [1].jpg`).
   Only an argument that names nothing is read as a glob. The same holds
