@@ -42,11 +42,12 @@ jobs:
           go-version-file: go.mod
       - run: make security
 
-  # Committed secrets in the commits of a pull request (gitleaks, pinned by
-  # checksum). Pull requests only: the scan needs a base and a head.
+  # Committed secrets in the new commits of a pull request, of a push to main
+  # and of a release tag (gitleaks, pinned by checksum). A run by hand has no
+  # new commits.
   secret-scan:
     name: Secret scan
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -54,7 +55,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Secret scan of the pull request's commits
+          fetch-tags: true
+      - name: Secret scan of the new commits
         run: sh scripts/secret-scan.sh
 
   # A pull request that changes the version line of CHANGELOG.md, install.sh
