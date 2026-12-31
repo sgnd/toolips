@@ -310,7 +310,7 @@ func TestMergeNamesTheInputThatIsNotAPDF(t *testing.T) {
 	}
 	code, env := runFailure(t, []string{"document", "pdf", "merge", fivePages(t), fake, "--to", filepath.Join(dir, "z.pdf"), "-o", "json"})
 	e := errOf(env)
-	if msg, _ := e["message"].(string); code != out.ExitInvalid || e["code"] != "PDF_INVALID" || msg != fake+" is not a PDF (no header version available)" {
+	if msg, _ := e["message"].(string); code != out.ExitInvalid || e["code"] != "PDF_INVALID" || msg != fake+" is not a PDF" {
 		t.Errorf("exit %d, error %v", code, e)
 	}
 }
