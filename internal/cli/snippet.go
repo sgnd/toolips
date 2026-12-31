@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -517,6 +518,9 @@ type stepRun struct {
 	Exit    int             `json:"exit"`
 	Data    json.RawMessage `json:"data,omitempty"`
 	Error   *out.Error      `json:"error,omitempty"`
+	// text is the answer as the step shows it when it runs alone; only a
+	// run with text output asks for it, and drops it once it is shown.
+	text string
 }
 
 type execOut struct {
@@ -560,6 +564,31 @@ func stepLine(r stepRun) string {
 
 // maxStepOutput is the most bytes of one step's answer that are read.
 const maxStepOutput = 16 << 20
+
+// maxStepText is the most bytes of one step's text that are shown, as much as
+// a long run shows of its log at a time.
+const maxStepText = 64 << 10
+
+// stepTextEnv, set to 1 by a run with text output, makes a step write its
+// answer as text too (out.Printer.TextToo). A long run that the step starts
+// has it as well, and its answer passes through the step.
+const stepTextEnv = "TOOLIPS_STEP_TEXT"
+
+// stepText is what a step's answer shows on the terminal: up to maxStepText
+// bytes, cut at the end of a line where it can be, with a word on the cut.
+func stepText(s string) string {
+	if len(s) <= maxStepText {
+		return s
+	}
+	n := strings.LastIndexByte(s[:maxStepText], '\n') + 1
+	end := ""
+	if n == 0 {
+		for n = maxStepText; n > 0 && !utf8.RuneStart(s[n]); n-- {
+		}
+		end = "\n"
+	}
+	return s[:n] + end + "(cut at 64 KiB; the answer in -o json holds more)\n"
+}
 
 // maxWatchResults is the most step results a watch keeps; older ones are
 // dropped first.
@@ -608,7 +637,13 @@ func runStep(ctx context.Context, args []string, input string, approved bool) st
 	c := exec.CommandContext(ctx, self, full...)
 	var stdout bytes.Buffer
 	c.Stdout = &limitWriter{w: &stdout, n: maxStepOutput}
+	var stderr bytes.Buffer
 	c.Stderr = io.Discard
+	if out.P.Format == "text" {
+		c.Env = append(os.Environ(), stepTextEnv+"=1")
+		// Room for a message before the mark, and to see that the text is longer.
+		c.Stderr = &limitWriter{w: &stderr, n: 2 * maxStepText}
+	}
 	c.Stdin = nil
 	if err := c.Start(); err != nil {
 		if ctx.Err() != nil {
@@ -623,6 +658,7 @@ func runStep(ctx context.Context, args []string, input string, approved bool) st
 	err = c.Wait()
 	child.Store(nil)
 	r.Exit = c.ProcessState.ExitCode()
+	_, r.text, _ = strings.Cut(stderr.String(), out.TextMark)
 	var env struct {
 		OK      bool            `json:"ok"`
 		Command string          `json:"command"`
@@ -670,15 +706,18 @@ func (l *limitWriter) Write(p []byte) (int, error) {
 }
 
 // runSteps runs each step in order with input, and stops at the first
-// that fails.
+// that fails. With text output each step is shown as it ends: its line on
+// stderr, then its answer on stdout, as the step gives it when run alone.
 func runSteps(ctx context.Context, cmd *cobra.Command, steps []stepInfo, input string, approved bool) ([]stepRun, *out.Error) {
 	var runs []stepRun
 	for i, st := range steps {
 		r := runStep(ctx, st.Args, input, approved)
-		runs = append(runs, r)
 		if out.P.Format == "text" {
 			fmt.Fprint(cmd.ErrOrStderr(), out.SafeText(stepLine(r)))
+			fmt.Fprint(out.P.W, out.SafeText(stepText(r.text)))
+			r.text = ""
 		}
+		runs = append(runs, r)
 		if !r.OK {
 			e := &out.Error{Code: out.CodeCommandFailed.Name, Exit: out.ExitFailed, Message: fmt.Sprintf("step %d failed", i+1)}
 			if r.Error != nil {
@@ -707,6 +746,10 @@ func snippetExec() *cobra.Command {
 the end of its arguments. The run stops at the first step that fails, and
 answers with that step's error code and exit code. Each step runs as this
 same toolips binary; no shell and no other program runs.
+
+Text output shows each step as it ends, with its answer as the step prints
+it when run alone, up to 64 KiB of it; -o json has the answers in
+data.steps.
 
 The tier of a snippet is the highest tier of its steps. A snippet with a
 step that writes files or uses the network needs a yes: a person at a

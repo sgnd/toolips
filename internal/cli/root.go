@@ -53,6 +53,7 @@ func Execute() int {
 		fmt.Fprintf(os.Stderr, "toolips: cannot open the run: %v\n", err)
 		return out.ExitFailed
 	}
+	out.P.TextToo = os.Getenv(stepTextEnv) == "1"
 	code := executeArgs(os.Args[1:])
 	finishRun(code)
 	return code

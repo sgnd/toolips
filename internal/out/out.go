@@ -106,12 +106,19 @@ type Printer struct {
 	W         io.Writer
 	// Err is where text mode writes messages and errors; os.Stderr when nil.
 	Err io.Writer
+	// TextToo makes a JSON answer write its text form too, on Err after
+	// TextMark: snippet exec shows it for each step.
+	TextToo bool
 
 	// answer is held while an answer is written; answered says that one
 	// was. Interrupt keeps answer, so a run gives one answer only.
 	answer   sync.Mutex
 	answered bool
 }
+
+// TextMark stands before the text form of an answer on standard error (see
+// Printer.TextToo). SafeText lets no NUL through, so the text holds none.
+const TextMark = "\x00"
 
 // P is the process-wide printer.
 var P = &Printer{Format: "json", W: os.Stdout, Start: time.Now()}
@@ -200,27 +207,34 @@ func (p *Printer) print(command string, data any, softErr *Error) {
 				fmt.Fprintf(p.stderr(), "The real run needs: %s\n", strings.Join(p.WouldNeed, ", "))
 			}
 		}
-		// Whatever a result holds may come from a file or the network, so the
-		// whole text is cleaned here, once, for every command.
-		if t, ok := data.(Texter); ok {
-			s := SafeText(t.Text())
-			fmt.Fprint(p.W, s)
-			if s != "" && !strings.HasSuffix(s, "\n") {
-				fmt.Fprintln(p.W)
-			}
-		} else if data != nil {
-			s := SafeText(renderText(data))
-			fmt.Fprint(p.W, s)
-			if s == "" {
-				fmt.Fprintln(p.stderr(), "Nothing to show")
-			}
-		}
+		fmt.Fprint(p.W, resultText(data))
 		if softErr != nil {
 			p.printErr(softErr)
 		}
 		return
 	}
 	p.writeJSON(env)
+	if p.TextToo {
+		fmt.Fprint(p.stderr(), TextMark+resultText(data))
+	}
+}
+
+// resultText is the text form of a result, ending in a line break unless it
+// is empty. Whatever a result holds may come from a file or the network, so
+// the whole text is cleaned here, once, for every command.
+func resultText(data any) string {
+	if data == nil {
+		return ""
+	}
+	t, ok := data.(Texter)
+	if !ok {
+		return SafeText(renderText(data))
+	}
+	s := SafeText(t.Text())
+	if s != "" && !strings.HasSuffix(s, "\n") {
+		s += "\n"
+	}
+	return s
 }
 
 // Fail prints an error envelope (or text) and returns the exit code. It
