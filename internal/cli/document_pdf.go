@@ -120,7 +120,7 @@ func pdfSplit() *cobra.Command {
 
 func pdfCompress() *cobra.Command {
 	cmd := &cobra.Command{
-		Long:    "Write a smaller copy of a PDF, and say its size before and after.\n\n" + signedHelp,
+		Long:    "Write a smaller copy of a PDF, and say its size before and after. A copy of\na PDF that is small already can be larger: it is written all the same, and\nthe result says that it is larger.\n\n" + signedHelp,
 		Example: `  toolips document pdf compress scan.pdf --to small.pdf`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -152,14 +152,18 @@ func pdfCompress() *cobra.Command {
 }
 
 // sizesNote is "9198 bytes to 8040 bytes (87%)": the size of in, then of
-// out, or "" when either cannot be read.
+// out, and that out is larger when it is; "" when either cannot be read.
 func sizesNote(in, outPath string) string {
 	a, err1 := os.Stat(in)
 	b, err2 := os.Stat(outPath)
 	if err1 != nil || err2 != nil || a.Size() == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%d bytes to %d bytes (%d%%)", a.Size(), b.Size(), b.Size()*100/a.Size())
+	note := fmt.Sprintf("%d bytes to %d bytes (%d%%)", a.Size(), b.Size(), b.Size()*100/a.Size())
+	if b.Size() > a.Size() {
+		note += ", larger than the input"
+	}
+	return note
 }
 
 func pdfRotate() *cobra.Command {
