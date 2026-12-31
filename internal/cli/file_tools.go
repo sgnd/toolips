@@ -134,10 +134,15 @@ type fileListOut struct {
 	Entries    []listEntry `json:"entries"`
 	Count      int         `json:"count"`
 	Duplicates []dupGroup  `json:"duplicates"`
+	hidden     int         // left out without --all; a folder counts as one
 }
 
 func (r fileListOut) Text() string {
 	var b strings.Builder
+	left := ""
+	if r.hidden > 0 {
+		left = fmt.Sprintf("  %d hidden left out (--all lists them too)\n", r.hidden)
+	}
 	if r.Duplicates != nil {
 		fmt.Fprintf(&b, "%s: %d groups of the same content\n", out.SafeText(r.Folder), len(r.Duplicates))
 		for _, g := range r.Duplicates {
@@ -146,13 +151,13 @@ func (r fileListOut) Text() string {
 				fmt.Fprintf(&b, "    %s\n", out.SafeText(f))
 			}
 		}
-		return b.String()
+		return b.String() + left
 	}
 	fmt.Fprintf(&b, "%s: %d entries\n", out.SafeText(r.Folder), r.Count)
 	for _, e := range r.Entries {
 		fmt.Fprintf(&b, "  %-7s %12d  %s\n", e.Type, e.Bytes, out.SafeText(e.Name))
 	}
-	return b.String()
+	return b.String() + left
 }
 
 func fileList() *cobra.Command {
@@ -161,8 +166,11 @@ func fileList() *cobra.Command {
 		Long: fmt.Sprintf(`List the entries of a folder: name, type (file, folder, symlink or other),
 size and time, in name order. --recursive goes into every folder below;
 symlinks are listed, never followed; a symlink to a folder given as FOLDER
-is followed, that one only. Names that start with a dot are left
-out unless --all is given. Up to %d entries.
+is followed, that one only. Up to %d entries.
+
+Hidden files and folders, whose names start with a dot, are left out unless
+--all is given. Text output says how many were; a hidden folder counts as
+one, whatever it holds. "toolips file hash FOLDER" takes hidden files too.
 
 --duplicates lists only groups of files with the same content: files of
 the same size are compared by SHA-256. Use it with --recursive to find
@@ -193,6 +201,7 @@ copies anywhere below.`, maxListed),
 					return nil
 				}
 				if !all && strings.HasPrefix(d.Name(), ".") {
+					res.hidden++
 					if d.IsDir() {
 						return filepath.SkipDir
 					}

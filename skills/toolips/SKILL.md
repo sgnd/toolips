@@ -314,8 +314,10 @@ toolips number unit convert "5 km" mi
 
 When piped, every command prints one JSON object: branch on `ok`,
 `error.code` and the exit code. The input is in `data.<type>` (for example
-`data.document`), a list. On failure, read `error.hint`: it says what to do
-next. A mistyped command name may come with `error.suggestion`.
+`data.document`), a list; in `snippet exec`, `data.snippet` is the name of
+the snippet. On failure, read `error.hint`: it says what to do next. A
+mistyped command name, or a synonym such as `info` for `show`, may come with
+`error.suggestion`.
 
 | Exit | Meaning | Codes |
 |---|---|---|

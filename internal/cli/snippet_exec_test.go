@@ -136,10 +136,11 @@ func TestSnippetExecWatchRunsOnNewFiles(t *testing.T) {
 			// try again with a new file and twice the time.
 			continue
 		}
-		// One file, one step: the step line is on stderr once, and the
-		// answer counts that one file.
+		// One file, one step: the step line is on stderr once, and stdout
+		// has the step's answer and the count of that one file.
+		answer := "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  " + filepath.Join(inbox, name) + "\n"
 		if strings.Count(stderr, " toolips file hash ") != 1 || !strings.Contains(stderr, string(filepath.Separator)+name) ||
-			strings.Contains(stderr, "old.txt") || stdout != "watched "+inbox+" until --timeout; ran on 1 files\n" {
+			strings.Contains(stderr, "old.txt") || stdout != answer+"watched "+inbox+" until --timeout; ran on 1 files\n" {
 			t.Errorf("watch result: stdout %q, stderr %q", stdout, stderr)
 		}
 		return
@@ -352,6 +353,63 @@ func TestSnippetExecTextShowsSteps(t *testing.T) {
 	_, _ = cmd.ExecuteC()
 	if want := "Snippet now (tier read: only looks) runs:\n  toolips time show\nok     toolips time show\n"; stderr.String() != want {
 		t.Errorf("stderr %q, want %q", stderr.String(), want)
+	}
+}
+
+// Text output shows the answer of each step as the step prints it when run
+// alone, for a step that passes and for one that fails with a result.
+func TestSnippetExecTextShowsTheAnswers(t *testing.T) {
+	work := execSetup(t)
+	a, sums := filepath.Join(work, "a.txt"), filepath.Join(work, "sums.txt")
+	_ = os.WriteFile(a, []byte("abc"), 0o644)
+	// The SHA-256 of "abc" with its last digit changed.
+	_ = os.WriteFile(sums, []byte("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ae  a.txt\n"), 0o644)
+	if code := runCaptured(t, []string{"snippet", "create", "both", "--step", "file hash '" + a + "'", "--step", "file check --sum-file '" + sums + "'", "-o", "json"}); code != 0 {
+		t.Fatal(code)
+	}
+	code, so, se := runTextErr(t, []string{"snippet", "exec", "both"})
+	want := "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  " + a + "\nmismatch  a.txt\n0 ok, 1 failed\n"
+	if code != out.ExitFailed || so != want || !strings.Contains(se, "HASH_MISMATCH") {
+		t.Errorf("exit %d, stdout %q, stderr %q; want stdout %q", code, so, se, want)
+	}
+}
+
+// A message a step writes before its answer is not part of the answer, and
+// a step that shows no text shows nothing.
+func TestSnippetStepTextIsAfterTheMark(t *testing.T) {
+	old := out.P
+	defer func() { out.P = old }()
+	steps := []stepInfo{{Args: []string{"time", "show"}, Command: "time show"}}
+	for body, want := range map[string]string{
+		`echo "a warning" >&2; printf '\000the answer\n' >&2; echo '{"ok":true}'`: "the answer\n",
+		`echo "a warning" >&2; echo '{"ok":true}'`:                                "",
+	} {
+		var so bytes.Buffer
+		out.P = &out.Printer{Format: "text", W: &so, Err: io.Discard, Start: time.Now()}
+		runAs(t, script(t, body))
+		cmd := &cobra.Command{}
+		cmd.SetErr(io.Discard)
+		runs, e := runSteps(context.Background(), cmd, steps, "", false)
+		if e != nil || so.String() != want || len(runs) != 1 || runs[0].text != "" {
+			t.Errorf("%s: shown %q, error %v, runs %+v; want %q", body, so.String(), e, runs, want)
+		}
+	}
+}
+
+// The text of a step is shown up to 64 KiB, cut at the end of a line, or at
+// a character when it is one long line.
+func TestSnippetStepTextIsBounded(t *testing.T) {
+	const note = "(cut at 64 KiB; the answer in -o json holds more)\n"
+	line := strings.Repeat("x", 99) + "\n"
+	fits := strings.Repeat("y", 65536)
+	for _, c := range []struct{ name, in, want string }{
+		{"fits", fits, fits},
+		{"lines", strings.Repeat(line, 700), strings.Repeat(line, 655) + note},
+		{"one line", "a" + strings.Repeat("é", 40000), "a" + strings.Repeat("é", 32767) + "\n" + note},
+	} {
+		if got := stepText(c.in); got != c.want {
+			t.Errorf("%s: %d bytes shown, want %d", c.name, len(got), len(c.want))
+		}
 	}
 }
 

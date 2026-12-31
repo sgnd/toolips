@@ -139,6 +139,52 @@ func TestImageConvertFormat(t *testing.T) {
 	}
 }
 
+// A --to that names a format toolips does not write is refused with the
+// reason, by every image command that takes its format from that name, and
+// nothing is written.
+func TestImageFormatNotWritten(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a.png")
+	writePNG(t, src, 8, 8)
+	refused := func(name, why string, args ...string) {
+		t.Helper()
+		to := filepath.Join(dir, name)
+		code, env := runFailure(t, append(append([]string{"image"}, args...), src, "--to", to, "-o", "json"))
+		if e := errOf(env); code != out.ExitInvalid || e["code"] != "USAGE" || e["message"] != to+": "+why {
+			t.Errorf("%v --to %s: exit %d, error %v; want %q", args, name, code, e, why)
+		}
+		if _, err := os.Stat(to); err == nil {
+			t.Errorf("%v wrote %s", args, name)
+		}
+	}
+	for name, why := range map[string]string{
+		"x.webp": "WebP is read but not written",
+		"x.WEBP": "WebP is read but not written",
+		"x.bmp":  "BMP is read but not written",
+		"x.tif":  "TIFF is read but not written",
+		"x.tiff": "TIFF is read but not written",
+		"x.heic": "HEIC is neither read nor written",
+		"x.avif": "AVIF is neither read nor written",
+	} {
+		refused(name, why, "convert")
+	}
+	for _, args := range [][]string{
+		{"compress"}, {"resize", "--width", "4"}, {"crop", "--width", "2", "--height", "2"},
+		{"rotate"}, {"edit", "--grayscale"}, {"strip"},
+	} {
+		refused("y.webp", "WebP is read but not written", args...)
+	}
+	// --format webp says the same.
+	code, env := runFailure(t, []string{"image", "convert", src, "--format", "webp", "-o", "json"})
+	if e := errOf(env); code != out.ExitInvalid || e["message"] != "WebP is read but not written; use jpg, png or gif" {
+		t.Errorf("--format webp: exit %d, error %v", code, e)
+	}
+	// A --format that is written still goes to the name given.
+	if code := runCaptured(t, []string{"image", "convert", src, "--format", "png", "--to", filepath.Join(dir, "z.webp"), "-o", "json"}); code != 0 {
+		t.Errorf("--format png --to z.webp: exit %d", code)
+	}
+}
+
 // The refusal names the exact command to run next, with --overwrite, quoted
 // for a shell: the expected text is written out here, not built.
 func TestOutputExistsHintNamesTheCommand(t *testing.T) {
@@ -378,15 +424,20 @@ func TestPlainHTTPServerNamesTheAddress(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()
 	host := srv.Listener.Addr().String()
-	for _, c := range []struct{ command, arg string }{
-		{"network http show", host},
-		{"network http show", "https://" + host + "/a?b=c"},
-		{"web page read", "https://" + host},
+	for _, c := range []struct{ command, arg, path string }{
+		{"network http show", host, ""},
+		{"network http show", "https://" + host + "/a?b=c", ""},
+		{"web page read", "https://" + host, ""},
+		{"web page read", "https://" + host + "/a/b", "/a/b"},
+		{"web page read", "https://ann:pw@" + host + "/a/b", "/a/b"},
+		// It asks for /robots.txt first; the hint names the address given.
+		{"web site list", "https://" + host + "/", ""},
+		{"web site list", "https://" + host + "/docs", "/docs"},
 	} {
 		code, env := runFailure(t, append(strings.Fields(c.command), c.arg, "-o", "json"))
 		e, _ := env["error"].(map[string]any)
 		if code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" ||
-			e["message"] != host+" answers in plain HTTP, not HTTPS" || e["hint"] != "give the address with http://: run `toolips "+c.command+" http://"+host+"`" {
+			e["message"] != host+" answers in plain HTTP, not HTTPS" || e["hint"] != "give the address with http://: run `toolips "+c.command+" http://"+host+c.path+"`" {
 			t.Errorf("%s %s: exit %d, error %v", c.command, c.arg, code, e)
 		}
 	}
@@ -395,13 +446,24 @@ func TestPlainHTTPServerNamesTheAddress(t *testing.T) {
 	}
 	// With no port in the address the server that answered is on 443.
 	for u, want := range map[string]string{
-		"https://site.test/a": "http://site.test:443",
-		"https://[::1]/":      "'http://[::1]:443'",
+		"https://site.test/a":           "http://site.test:443/a",
+		"https://[::1]/":                "'http://[::1]:443'",
+		"https://site.test:8443/a%20b":  "http://site.test:8443/a%20b",
+		"https://site.test/a;b'c":       `'http://site.test:443/a;b'\''c'`,
+		"https://ann:pw@site.test/a":    "http://site.test:443/a",
+		"https://site.test/a?token=abc": "http://site.test:443",
+		"https://site.test/a?":          "http://site.test:443",
+		"https://site.test/a#part":      "http://site.test:443/a",
 	} {
-		e := urlErr(httpShow(), &url.Error{Op: "Get", URL: u, Err: http.ErrSchemeMismatch})
+		e := urlErr(httpShow(), u, &url.Error{Op: "Get", URL: u, Err: http.ErrSchemeMismatch})
 		if !strings.Contains(e.Hint, " "+want+"`") {
 			t.Errorf("%s: hint %q does not name %s", u, e.Hint, want)
 		}
+	}
+	// A redirect to another server: the path given is not one of that server.
+	e := urlErr(httpShow(), "http://site.test/a", &url.Error{Op: "Get", URL: "https://site.test/b", Err: http.ErrSchemeMismatch})
+	if !strings.Contains(e.Hint, " http://site.test:443`") {
+		t.Errorf("after a redirect: hint %q", e.Hint)
 	}
 }
 

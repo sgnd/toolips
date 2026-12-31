@@ -61,7 +61,8 @@ type webFail struct {
 
 func (webFail) Text() string { return "" }
 
-// fetchErr is the error of a failed fetch of u.
+// fetchErr is the error of a failed fetch of u, for a command whose argument
+// is the URL.
 func fetchErr(cmd *cobra.Command, u string, err error) error {
 	if errors.Is(err, secx.ErrURL) || errors.Is(err, secx.ErrURLUnreadable) {
 		return out.Usage("%v", err)
@@ -74,7 +75,7 @@ func fetchErr(cmd *cobra.Command, u string, err error) error {
 	if secx.ErrNotFollowed(err) {
 		return softFail(cmd, webFail{URL: u}, out.E(out.CodeHTTPDenied, "name the URL it points to, if you mean to reach it", "%v", err))
 	}
-	return softFail(cmd, webFail{URL: u}, urlErr(cmd, err))
+	return softFail(cmd, webFail{URL: u}, urlErr(cmd, cmd.Flags().Arg(0), err))
 }
 
 // shownURL is the URL that answered, without a user name and password.
@@ -93,14 +94,28 @@ func fetchHTML(cmd *cobra.Command, rawURL string, timeout time.Duration, okStatu
 	if !okStatus && page.Status >= 400 {
 		return page, nil, softFail(cmd, webFail{URL: page.URL}, out.E(out.CodeHTTPDenied, "check the URL", "the page answered %d %s", page.Status, http.StatusText(page.Status)))
 	}
-	if !webx.IsHTML(page.Header.Get("Content-Type"), page.Body) {
-		return page, nil, softFail(cmd, webFail{URL: page.URL}, out.E(out.CodeDataUnsupp, "name a web page (text/html)", "the URL answered %s, not a web page", orDash(page.Header.Get("Content-Type"))))
+	if ct := page.Header.Get("Content-Type"); !webx.IsHTML(ct, page.Body) {
+		e := out.E(out.CodeDataUnsupp, "name a web page (text/html)", "the URL answered %s, not a web page", ct)
+		switch {
+		case page.Status >= 400:
+			e = statusErr(shownURL(page), page.Status)
+		case ct == "":
+			e.Message = "the URL answered without a Content-Type, and what it sent is not a web page"
+		}
+		return page, nil, softFail(cmd, webFail{URL: page.URL}, e)
 	}
 	doc, err := webx.Parse(page.Body)
 	if err != nil {
 		return page, nil, softFail(cmd, webFail{URL: page.URL}, out.E(out.CodeDataUnsupp, "name a web page (text/html)", "the page cannot be read as HTML"))
 	}
 	return page, doc, nil
+}
+
+// statusErr is the error of web page check for a page that answered 400 or
+// more.
+func statusErr(shown string, status int) *out.Error {
+	return out.E(out.CodeHTTPDenied, "check the address, or try again when the server answers",
+		"%s answered %d %s", shown, status, http.StatusText(status))
 }
 
 func webPageRead() *cobra.Command {
@@ -249,8 +264,7 @@ run ends in HTTP_DENIED (exit 5). It follows no link of the page.
 				Check: webx.CheckPage(doc, page.FinalURL, page.Status, page.Header)}
 			var fail *out.Error
 			if page.Status >= 400 {
-				fail = out.E(out.CodeHTTPDenied, "check the address, or try again when the server answers",
-					"%s answered %d %s", res.URL, page.Status, http.StatusText(page.Status))
+				fail = statusErr(res.URL, page.Status)
 			}
 			return verdict(cmd, res, fail)
 		},

@@ -278,6 +278,47 @@ func TestTypoGetsASuggestion(t *testing.T) {
 	}
 }
 
+// An everyday synonym gets the command of that group as a suggestion, and
+// stays an unknown command; where the group has no such command there is none.
+func TestSynonymGetsASuggestion(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want any
+	}{
+		{[]string{"file", "info", "a.txt"}, "show"},
+		{[]string{"file", "INFO", "a.txt"}, "show"},
+		{[]string{"document", "pdf", "info", "a.pdf"}, "show"},
+		{[]string{"document", "pdf", "join", "a.pdf", "b.pdf", "--to", "c.pdf"}, "merge"},
+		{[]string{"document", "pdf", "page", "remove", "a.pdf"}, "delete"},
+		{[]string{"snippet", "delete", "x"}, "remove"},
+		{[]string{"web", "page", "view", "x"}, "read"},
+		{[]string{"image", "info", "a.png"}, nil},
+	} {
+		code, env := runFailure(t, append(c.args, "-o", "json"))
+		e := errOf(env)
+		if msg, _ := e["message"].(string); code != out.ExitInvalid || e["code"] != "USAGE" || !strings.HasPrefix(msg, "unknown command ") || e["suggestion"] != c.want {
+			t.Errorf("%v: exit %d, error %v; want an unknown command, suggestion %v", c.args, code, e, c.want)
+		}
+	}
+}
+
+// Every synonym means verbs of the vocabulary, and no group has a command
+// under the synonym and the verb both.
+func TestSynonymsMeanRealVerbs(t *testing.T) {
+	for word, verbs := range synonyms {
+		for _, v := range verbs {
+			if verbClass[v] == "" {
+				t.Errorf("%s means %s, which is no verb", word, v)
+			}
+			walkTree(newRoot(), func(c *cobra.Command) {
+				if isChild(c, word) && isChild(c, v) {
+					t.Errorf("%s has both %s and %s", c.CommandPath(), word, v)
+				}
+			})
+		}
+	}
+}
+
 // A bare level answers USAGE with the choices when its output is piped.
 func TestBareLevelIsUsageWhenPiped(t *testing.T) {
 	code, env := runFailure(t, []string{"document", "pdf", "-o", "json"})
@@ -405,6 +446,51 @@ func TestHelpWordIsTheFlag(t *testing.T) {
 		code, env := runFailure(t, append(c.args, "-o", "json"))
 		if e, _ := env["error"].(map[string]any); code != out.ExitInvalid || e["code"] != "USAGE" || e["message"] != c.msg {
 			t.Errorf("%v: exit %d, error %v; want %s", c.args, code, e, c.msg)
+		}
+	}
+}
+
+// --help and -h show the help of the command wherever they stand, also right
+// before -o or a command word; so does --version for the version.
+func TestHelpFlagInEveryPlace(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string // a line of that help
+	}{
+		{[]string{"--help", "-o", "text"}, "\n  toolips COMMAND\n"},
+		{[]string{"-h", "-o", "text"}, "\n  toolips COMMAND\n"},
+		{[]string{"--help", "--output", "text"}, "\n  toolips COMMAND\n"},
+		{[]string{"-o", "text", "--help"}, "\n  toolips COMMAND\n"},
+		{[]string{"--help", "-o", "json", "file"}, "\n  toolips file COMMAND\n"},
+		{[]string{"--help", "file", "hash"}, "\n  toolips file hash FILE"},
+		{[]string{"-h", "file"}, "\n  toolips file COMMAND\n"},
+		{[]string{"file", "--help", "-o", "text"}, "\n  toolips file COMMAND\n"},
+		{[]string{"file", "-h", "-o", "text", "hash"}, "\n  toolips file hash FILE"},
+		{[]string{"document", "pdf", "--help", "-o", "text"}, "\n  toolips document pdf COMMAND\n"},
+		{[]string{"file", "hash", "--help", "-o", "text"}, "\n  toolips file hash FILE"},
+		{[]string{"--version", "-o", "text"}, "toolips " + Version + " (go"},
+	} {
+		var code int
+		got := captureStdout(t, func() { code = executeArgs(c.args) })
+		if code != 0 || !strings.Contains(got, c.want) {
+			t.Errorf("%v: exit %d, no %q in:\n%s", c.args, code, c.want, got)
+		}
+	}
+}
+
+// Every command has --help, so the schema does not list it.
+func TestSchemaLeavesHelpOut(t *testing.T) {
+	_, env := runFailure(t, []string{"schema", "-o", "json"})
+	list, _ := dataOf(env)["commands"].([]any)
+	if len(list) == 0 {
+		t.Fatal("no commands")
+	}
+	for _, c := range list {
+		m := c.(map[string]any)
+		for _, f := range m["flags"].([]any) {
+			if f.(map[string]any)["name"] == "help" {
+				t.Errorf("%v lists --help", m["path"])
+			}
 		}
 	}
 }

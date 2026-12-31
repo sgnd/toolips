@@ -48,6 +48,20 @@ func TestPrintText(t *testing.T) {
 	}
 }
 
+// With TextToo the JSON on W is as without it, and Err has the mark and the
+// text, cleaned as in text output.
+func TestPrintJSONWithTextToo(t *testing.T) {
+	var with, without, text bytes.Buffer
+	for w, too := range map[*bytes.Buffer]bool{&with: true, &without: false} {
+		p := &Printer{Format: "json", W: w, Err: &text, TextToo: too}
+		p.Print("x", texter{"a\x1b[2J"}, nil)
+	}
+	cut := func(b bytes.Buffer) string { s, _, _ := strings.Cut(b.String(), `"duration_ms"`); return s }
+	if cut(with) != cut(without) || text.String() != "\x00a\\x1b[2J\n" {
+		t.Errorf("json %q and %q, text %q", with.String(), without.String(), text.String())
+	}
+}
+
 type textResult struct{ s string }
 
 func (t textResult) Text() string { return t.s }
