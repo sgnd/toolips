@@ -136,6 +136,68 @@ func TestFormatMarkdownGolden(t *testing.T) {
 	}
 }
 
+// Each of these is in the style format writes, so it comes back as it is.
+func TestFormatMarkdownKeepsWhatItReads(t *testing.T) {
+	for name, src := range map[string]string{
+		"language":              "```sh\nls\n```\n",
+		"language c++":          "```c++\nx\n```\n",
+		"language c#":           "```c#\nx\n```\n",
+		"language with a dash":  "```objective-c\nx\n```\n",
+		"language with a dot":   "```asp.net\nx\n```\n",
+		"language with a _":     "```my_lang\nx\n```\n",
+		"language with a comma": "```rust,ignore\nx\n```\n",
+		"no language":           "```\nx\n```\n",
+		"fence in the code":     "````md\n```\n````\n",
+		"code in a list":        "- a\n\n  ```sh\n  ls\n  ```\n",
+		"code in a quote":       "> ```sh\n> ls\n> ```\n",
+		"table alignment":       "| a | b | c | d |\n| :--- | :---: | ---: | --- |\n| 1 | 2 | 3 | 4 |\n",
+		"pipe in a cell's code": "| a | b |\n| --- | --- |\n| `x\\|y` | z |\n",
+		"task list":             "- [ ] a\n- [x] b\n",
+		"brackets, not a task":  "- \\[ \\] a\n",
+		"list start":            "3. a\n4. b\n",
+		"nested lists":          "- a\n\n  - b\n\n    - c\n",
+		"link title":            "[a](https://e.example/ \"The \\\"A\\\" & more\")\n",
+		"image alt and title":   "![a pic](p.png \"T\")\n",
+		"line break":            "a  \nb\n",
+		"line break in a quote": "> a  \n> b\n",
+		"backticks in code":     "`` `a` ``\n",
+		"entity as text":        "\\&copy; is a name\n",
+	} {
+		got, err := FormatMarkdown([]byte(src))
+		if err != nil || got != src {
+			t.Errorf("%s: got %q, %v; want it unchanged: %q", name, got, err, src)
+		}
+	}
+}
+
+// Other ways to write the same end in the one style, and the result
+// formatted again is the same text.
+func TestFormatMarkdownFences(t *testing.T) {
+	for name, tc := range map[string]struct{ src, want string }{
+		"tildes":               {"~~~js\nx\n~~~\n", "```js\nx\n```\n"},
+		"long fence":           {"`````go\nx\n`````\n", "```go\nx\n```\n"},
+		"space before":         {"```   sh\nx\n```\n", "```sh\nx\n```\n"},
+		"more words":           {"```js title=\"a.js\"\nx\n```\n", "```js\nx\n```\n"},
+		"not closed":           {"```sh\nx\n", "```sh\nx\n```\n"},
+		"indented code":        {"    x\n", "```\nx\n```\n"},
+		"backtick in the word": {"~~~ a`b\nx\n~~~\n", "```\nx\n```\n"},
+		"backticks by number":  {"~~~ &#96;&#96;&#96;\nx\n~~~\n", "```\nx\n```\n"},
+		"markup in the word":   {"~~~ <script>\nx\n~~~\n", "```\nx\n```\n"},
+		"raw attribute":        {"```{=html}\n<b>\n```\n", "```\n<b>\n```\n"},
+		"backslash line break": {"a\\\nb\n", "a  \nb\n"},
+		"two line breaks":      {"a<br><br>b\n", "a\n\nb\n"},
+	} {
+		got, err := FormatMarkdown([]byte(tc.src))
+		if err != nil || got != tc.want {
+			t.Errorf("%s: got %q, %v; want %q", name, got, err, tc.want)
+			continue
+		}
+		if again, err := FormatMarkdown([]byte(got)); err != nil || again != got {
+			t.Errorf("%s: a second format gave %q, %v; want %q", name, again, err, got)
+		}
+	}
+}
+
 func TestFormatMarkdownEmpty(t *testing.T) {
 	if s, err := FormatMarkdown([]byte("  \n\n")); err != nil || s != "" {
 		t.Errorf("empty = %q, %v", s, err)

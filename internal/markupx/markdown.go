@@ -25,21 +25,20 @@ import (
 // check that it did not.
 var ErrUnsafe = errors.New("the HTML written holds a script, an event handler or a javascript: URL")
 
-// newParser is a CommonMark parser with GitHub's tables and strikethrough.
-func newParser() parser.Parser {
-	return parser.New(parser.WithExtensions(extension.NewTableParser(), extension.NewStrikethroughParser()))
-}
-
-// render writes the HTML of the Markdown src. safe leaves out raw HTML in the Markdown
-// and links whose scheme may run code (javascript:, vbscript:, file:, and
-// data: other than pictures).
+// render writes the HTML of the Markdown src: CommonMark with GitHub's
+// tables and strikethrough. safe leaves out raw HTML in the Markdown and
+// links whose scheme may run code (javascript:, vbscript:, file:, and data:
+// other than pictures). Without safe, for FormatMarkdown, it reads GitHub's
+// task lists too, so their check boxes are not text.
 func render(src []byte, safe bool) ([]byte, error) {
+	exts := []parser.Extension{extension.NewTableParser(), extension.NewStrikethroughParser()}
 	opts := []ghtml.Option{ghtml.WithExtensions(extension.NewTableHTMLRenderer(), extension.NewStrikethroughHTMLRenderer())}
 	if !safe {
-		opts = append(opts, ghtml.WithUnsafe())
+		exts = append(exts, extension.NewTaskListItemParser())
+		opts = append(opts, ghtml.WithExtensions(extension.NewTaskListItemHTMLRenderer()), ghtml.WithUnsafe())
 	}
 	var b bytes.Buffer
-	if err := ghtml.New(opts...).Render(&b, src, newParser().Parse(src)); err != nil {
+	if err := ghtml.New(opts...).Render(&b, src, parser.New(parser.WithExtensions(exts...)).Parse(src)); err != nil {
 		return nil, err
 	}
 	return b.Bytes(), nil
@@ -84,8 +83,8 @@ func firstHeading(body []byte) string {
 }
 
 // FormatMarkdown writes src again in one style: ATX headings (#), - for
-// list items, ``` fences, * and ** for emphasis, pipe tables, and link
-// reference definitions written in place. Raw HTML in the Markdown keeps
+// list items, ``` fences with their language, * and ** for emphasis, pipe
+// tables, and link reference definitions written in place. Raw HTML in the Markdown keeps
 // its text only, and the marks in text are escaped.
 func FormatMarkdown(src []byte) (string, error) {
 	body, err := render(src, false)

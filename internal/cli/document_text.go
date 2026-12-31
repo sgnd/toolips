@@ -106,10 +106,21 @@ func markdownFormat() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Write Markdown again in one style: # headings, - for list items (1. for
 numbered ones), ` + "```" + ` fences for code, * and ** for emphasis, pipe tables,
-and links written in place of their reference definitions. Marks in the
-text that Markdown would read as marks are escaped with \, so the text
-stays text. Raw HTML in the Markdown keeps its text only, and the content
-of scripts and styles is left out.
+and links written in place of their reference definitions. A line break
+inside a paragraph is written as two spaces at the end of the line. Marks
+in the text that Markdown would read as marks are escaped with \, so the
+text stays text.
+
+It reads CommonMark with GitHub's tables, strikethrough and task lists.
+Front matter and footnotes are not known to it: they are read as plain
+Markdown, so do not format a file that has them. Left out:
+
+  - of a code fence, the words after the language, and a language that holds
+    other characters than letters, digits and + # - . _ , : / @
+  - tags and comments of raw HTML (its text stays), and the content of its
+    scripts and styles
+  - the address of a link that is not relative, http, https or mailto (its
+    text stays), and an image with such an address
 
 ` + docInputHelp + `
 
@@ -188,10 +199,15 @@ func htmlConvert() *cobra.Command {
 	cmd := &cobra.Command{
 		Long: `Convert an HTML file to Markdown: all of its body, with headings, lists,
 links, images, code, quotes and tables. Scripts, styles, frames, buttons
-and form fields are left out. A relative link or image keeps its address
-as written; an absolute one is kept only when it is http, https or mailto,
-else the link keeps its text only. Marks in the text are escaped, so they
-stay text.
+and form fields are left out; a check box that starts a list item is kept
+as [ ] or [x]. A relative link or image keeps its address as written; an
+absolute one is kept only when it is http, https or mailto, else the link
+keeps its text only and the image is left out. Marks in the text are
+escaped, so they stay text.
+
+A code block keeps the language that a class language-NAME or lang-NAME
+gives it, when NAME holds only letters, digits and + # - . _ , : / @. A
+table cell is one line: its line breaks become spaces.
 
 ` + docInputHelp + `
 

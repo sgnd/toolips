@@ -1,6 +1,6 @@
 # Field notes
 
-A *short* note with **bold** text, ~~old~~ text, `code` and a [link](https://example.com/a).
+A *short* note with **bold** text, ~~old~~ text, `code` and a [link](https://example.com/a "A").
 
 - one
 - two
@@ -10,12 +10,12 @@ A *short* note with **bold** text, ~~old~~ text, `code` and a [link](https://exa
 
 > A quote over two lines.
 
-```
+```go
 fmt.Println("hi")
 ```
 
 | Name | Count |
-| --- | --- |
+| --- | ---: |
 | ann | 2 |
 
 raw html

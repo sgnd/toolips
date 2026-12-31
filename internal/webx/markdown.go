@@ -5,8 +5,10 @@ package webx
 
 import (
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -44,14 +46,15 @@ func Markdown(doc *html.Node, base *url.URL) string {
 
 // MarkdownDocument writes all of doc's body as Markdown, as for a file on
 // disk: navigation, header, footer, side parts and forms are kept (their
-// buttons and fields are not), and a relative link or image keeps its
-// relative address; an absolute one must be http, https or mailto.
+// buttons and fields are not), links and images keep their titles, and a
+// relative link or image keeps its relative address; an absolute one must be
+// http, https or mailto.
 func MarkdownDocument(doc *html.Node) string {
 	root := doc
 	if b := first(doc, func(n *html.Node) bool { return n.DataAtom == atom.Body }); b != nil {
 		root = b
 	}
-	m := &mdWriter{}
+	m := &mdWriter{titles: true}
 	m.block(root, 0)
 	return strings.TrimSpace(m.b.String()) + "\n"
 }
@@ -118,10 +121,18 @@ type mdWriter struct {
 	b      strings.Builder
 	base   *url.URL
 	whole  bool
+	titles bool // links and images keep their title
+	inCell bool // the text is a table cell: one line, its pipes escaped
 	prefix string
 	last   string          // the prefix of the block written last
 	inline strings.Builder // the text of the block being built
 	inPre  bool
+}
+
+// sub is a writer for a part built apart, such as a list item, with the
+// settings of m.
+func (m *mdWriter) sub() *mdWriter {
+	return &mdWriter{base: m.base, whole: m.whole, titles: m.titles, inCell: m.inCell}
 }
 
 // flush ends the block being built: its text, each line with the prefix.
@@ -131,7 +142,8 @@ func (m *mdWriter) flush() {
 	if t == "" {
 		return
 	}
-	m.para(t)
+	// Two breaks in a row end the paragraph: the first needs no spaces.
+	m.para(strings.ReplaceAll(t, "  \n\n", "\n\n"))
 }
 
 // para writes t as a block: a blank line before it, and the prefix in front
@@ -150,6 +162,10 @@ func (m *mdWriter) para(t string) {
 	for i, line := range strings.Split(t, "\n") {
 		if i > 0 {
 			m.b.WriteString("\n")
+		}
+		if line == "" {
+			m.b.WriteString(strings.TrimRight(m.prefix, " "))
+			continue
 		}
 		m.b.WriteString(m.prefix + line)
 	}
@@ -185,6 +201,14 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		return
 	}
 	a := n.DataAtom
+	if isTaskBox(n) && !hasAttr(n, "hidden") {
+		mark := "[ ] "
+		if hasAttr(n, "checked") {
+			mark = "[x] "
+		}
+		m.inline.WriteString(mark)
+		return
+	}
 	if skipped[a] || (m.whole && aroundMain[a]) || hasAttr(n, "hidden") {
 		return
 	}
@@ -193,6 +217,10 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		m.flush()
 		level := int(n.Data[1] - '0')
 		if t := m.inlineOf(n, depth); t != "" {
+			if m.inCell { // a cell holds no heading
+				m.para(oneLine(t))
+				return
+			}
 			m.para(strings.Repeat("#", level) + " " + oneLine(t))
 		}
 	case atom.P, atom.Div, atom.Section, atom.Article, atom.Main, atom.Header,
@@ -202,11 +230,16 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		m.children(n, depth)
 		m.flush()
 	case atom.Br:
-		m.inline.WriteString("\n")
+		m.lineBreak()
 	case atom.Hr:
 		m.flush()
 		m.para("---")
 	case atom.Pre:
+		if m.inCell {
+			m.space()
+			m.code(n)
+			return
+		}
 		m.flush()
 		m.inPre = true
 		m.children(n, depth)
@@ -217,7 +250,7 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		for strings.Contains(code, fence) {
 			fence += "`"
 		}
-		m.para(fence + "\n" + code + "\n" + fence)
+		m.para(fence + codeLanguage(n) + "\n" + code + "\n" + fence)
 	case atom.Blockquote:
 		m.flush()
 		old := m.prefix
@@ -229,8 +262,15 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		m.flush()
 		m.list(n, depth)
 	case atom.Table:
+		if m.inCell {
+			m.children(n, depth)
+			return
+		}
 		m.flush()
 		m.table(n, depth)
+	case atom.Td, atom.Th: // of a table inside a cell
+		m.children(n, depth)
+		m.space()
 	case atom.A:
 		t := m.inlineOf(n, depth)
 		href := m.link(attr(n, "href"))
@@ -243,12 +283,12 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 			m.inline.WriteString("<" + href + ">")
 		default:
 			m.apart()
-			m.inline.WriteString("[" + oneLine(t) + "](" + href + ")")
+			m.inline.WriteString("[" + oneLine(t) + "](" + href + m.title(n) + ")")
 		}
 	case atom.Img:
 		if src := m.link(attr(n, "src")); src != "" && !strings.HasPrefix(src, "mailto:") {
 			m.apart()
-			m.inline.WriteString("![" + escape(oneLine(attr(n, "alt"))) + "](" + src + ")")
+			m.inline.WriteString("![" + escape(oneLine(attr(n, "alt"))) + "](" + src + m.title(n) + ")")
 		}
 	case atom.Strong, atom.B:
 		m.wrap(n, depth, "**")
@@ -261,19 +301,102 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 			m.children(n, depth)
 			return
 		}
-		t := strings.TrimSpace(textOf(n))
-		if t == "" {
-			return
-		}
-		tick := "`"
-		for strings.Contains(t, tick) {
-			tick += "`"
-		}
-		m.inline.WriteString(tick + oneLine(t) + tick)
+		m.code(n)
 	default:
 		m.children(n, depth)
 	}
 }
+
+// code writes the text of n as a code span.
+func (m *mdWriter) code(n *html.Node) {
+	t := oneLine(textOf(n))
+	if t == "" {
+		return
+	}
+	tick := "`"
+	for strings.Contains(t, tick) {
+		tick += "`"
+	}
+	if strings.HasPrefix(t, "`") || strings.HasSuffix(t, "`") {
+		t = " " + t + " " // Markdown takes one space off each end
+	}
+	if m.inCell {
+		t = strings.ReplaceAll(t, "|", `\|`)
+	}
+	m.inline.WriteString(tick + t + tick)
+}
+
+// codeLanguage is the language of the code block pre: NAME of a class
+// language-NAME or lang-NAME on the code inside it, or on pre itself; ""
+// when no class names one that can stand after a fence (isLanguage).
+func codeLanguage(pre *html.Node) string {
+	var nodes []*html.Node
+	for c := pre.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && c.DataAtom == atom.Code {
+			nodes = append(nodes, c)
+		}
+	}
+	for _, n := range append(nodes, pre) {
+		classes := strings.FieldsFunc(attr(n, "class"), func(r rune) bool { return r < unicode.MaxASCII && isSpace(byte(r)) })
+		for _, class := range classes {
+			name, ok := strings.CutPrefix(class, "language-")
+			if !ok {
+				name, ok = strings.CutPrefix(class, "lang-")
+			}
+			if ok && isLanguage(name) {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+// isLanguage says whether s is a language name that is safe after a fence:
+// letters, digits and + # - . _ , : / @ only. A backtick would break the
+// fence, a space would start more words, and braces and = are marks to some
+// readers ("{=html}" makes the code raw HTML in Pandoc).
+func isLanguage(s string) bool {
+	return s != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("+#-._,:/@", r)
+	})
+}
+
+// isTaskBox says whether n is the check box of a task list item: the first
+// thing in a li, or in the paragraph a li starts with.
+func isTaskBox(n *html.Node) bool {
+	if n.DataAtom != atom.Input || !strings.EqualFold(attr(n, "type"), "checkbox") || !isFirst(n) {
+		return false
+	}
+	p := n.Parent
+	if p.DataAtom == atom.P && isFirst(p) {
+		p = p.Parent
+	}
+	return p.DataAtom == atom.Li
+}
+
+// isFirst says whether n has a parent and only white space before it there.
+func isFirst(n *html.Node) bool {
+	for c := n.PrevSibling; c != nil; c = c.PrevSibling {
+		if c.Type != html.TextNode || strings.TrimSpace(c.Data) != "" {
+			return false
+		}
+	}
+	return n.Parent != nil
+}
+
+// title is the title of the link or image n, as it stands after the
+// address, or "" when it has none or titles are left out.
+func (m *mdWriter) title(n *html.Node) string {
+	t := oneLine(attr(n, "title"))
+	if t == "" || !m.titles {
+		return ""
+	}
+	return ` "` + escapeEntities(titleMarks.Replace(t)) + `"`
+}
+
+// titleMarks are escaped in a title so it cannot end early, end a table
+// cell or read as HTML.
+var titleMarks = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "<", `\<`, ">", `\>`, "|", `\|`)
 
 func hasAttr(n *html.Node, key string) bool {
 	for _, a := range n.Attr {
@@ -310,6 +433,24 @@ func (m *mdWriter) space() {
 	t := m.inline.String()
 	if t != "" && !strings.HasSuffix(t, " ") && !strings.HasSuffix(t, "\n") {
 		m.inline.WriteString(" ")
+	}
+}
+
+// lineBreak breaks the line inside a block: two spaces before the line end,
+// since Markdown reads a bare one as a space. Two breaks in a row make an
+// empty line, and more make no more of them.
+func (m *mdWriter) lineBreak() {
+	t := m.inline.String()
+	switch {
+	case m.inPre || t == "":
+		m.inline.WriteString("\n")
+	case strings.HasSuffix(t, "\n\n"):
+	case strings.HasSuffix(t, "\n"):
+		m.inline.WriteString("\n")
+	case strings.HasSuffix(t, " "): // space leaves one at most
+		m.inline.WriteString(" \n")
+	default:
+		m.inline.WriteString("  \n")
 	}
 }
 
@@ -356,7 +497,7 @@ func (m *mdWriter) list(n *html.Node, depth int) {
 			mark = strconv.Itoa(num) + ". "
 			num++
 		}
-		sub := &mdWriter{base: m.base, whole: m.whole}
+		sub := m.sub()
 		sub.block(c, depth+1)
 		item := strings.TrimSpace(sub.b.String())
 		if item == "" {
@@ -379,9 +520,11 @@ func (m *mdWriter) list(n *html.Node, depth int) {
 	}
 }
 
-// table writes a table as a pipe table; the first row is the header.
+// table writes a table as a pipe table; the first row is the header, and
+// its cells say how each column is aligned.
 func (m *mdWriter) table(n *html.Node, depth int) {
 	var rows [][]string
+	var rules []string
 	walk(n, depth, func(c *html.Node, d int) bool {
 		if c.Type != html.ElementNode {
 			return false
@@ -395,8 +538,13 @@ func (m *mdWriter) table(n *html.Node, depth int) {
 		var row []string
 		for cell := c.FirstChild; cell != nil; cell = cell.NextSibling {
 			if cell.Type == html.ElementNode && (cell.DataAtom == atom.Td || cell.DataAtom == atom.Th) {
-				t := m.inlineOf(cell, d+1)
-				row = append(row, oneLine(t))
+				sub := m.sub()
+				sub.inCell = true
+				sub.block(cell, d+1)
+				row = append(row, oneLine(sub.b.String()))
+				if len(rows) == 0 {
+					rules = append(rules, columnRule(cell))
+				}
 			}
 		}
 		if len(row) > 0 {
@@ -411,6 +559,9 @@ func (m *mdWriter) table(n *html.Node, depth int) {
 	for _, r := range rows {
 		cols = max(cols, len(r))
 	}
+	for len(rules) < cols {
+		rules = append(rules, "---")
+	}
 	var b strings.Builder
 	for i, r := range rows {
 		for len(r) < cols {
@@ -418,13 +569,33 @@ func (m *mdWriter) table(n *html.Node, depth int) {
 		}
 		b.WriteString("| " + strings.Join(r, " | ") + " |")
 		if i == 0 {
-			b.WriteString("\n|" + strings.Repeat(" --- |", cols))
+			b.WriteString("\n| " + strings.Join(rules, " | ") + " |")
 		}
 		if i < len(rows)-1 {
 			b.WriteString("\n")
 		}
 	}
 	m.para(b.String())
+}
+
+// columnRule is the mark under a header cell: "---", with a colon on the
+// side its align attribute or text-align style names, or on both for center.
+func columnRule(cell *html.Node) string {
+	align := attr(cell, "align")
+	for _, decl := range strings.Split(attr(cell, "style"), ";") {
+		if k, v, ok := strings.Cut(decl, ":"); ok && strings.EqualFold(strings.TrimSpace(k), "text-align") {
+			align = v
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(align)) {
+	case "left":
+		return ":---"
+	case "right":
+		return "---:"
+	case "center":
+		return ":---:"
+	}
+	return "---"
 }
 
 // link is ref resolved against the base: an absolute http, https or mailto
@@ -489,4 +660,10 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 var mdMarks = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "`", "\\`",
 	"[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`, "#", `\#`, "|", `\|`)
 
-func escape(s string) string { return mdMarks.Replace(s) }
+func escape(s string) string { return escapeEntities(mdMarks.Replace(s)) }
+
+// entity is what Markdown reads as one character, such as &copy; or &#169;.
+// In text, mdMarks has escaped the # already, so only names are left.
+var entity = regexp.MustCompile(`&(#?[A-Za-z0-9]+;)`)
+
+func escapeEntities(s string) string { return entity.ReplaceAllString(s, `\&$1`) }

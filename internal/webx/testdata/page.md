@@ -1,6 +1,6 @@
 # Field *notes*
 
-A line with \*stars\*, a [relative link](https://site.test/a%20b), a [far link](https://other.example/x) and `go test`.
+A line with \*stars\*, a [relative link](https://site.test/a%20b), a [far link](https://other.example/x) and `go test`.  
 A second line.
 
 no target [mail](mailto:a@example.com)
