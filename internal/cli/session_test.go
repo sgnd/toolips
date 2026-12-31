@@ -3,6 +3,8 @@
 package cli
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/sgnd/toolips/internal/confx"
 	"github.com/sgnd/toolips/internal/enginex"
+	"github.com/sgnd/toolips/internal/out"
 )
 
 // longRunSetup turns long runs on with a fake ffmpeg that writes its
@@ -154,6 +157,33 @@ func TestLongRunAttachAfterTimeout(t *testing.T) {
 	}
 	if s := runState(t, id); s != "gone" {
 		t.Errorf("after the attach the run is %s, want removed", s)
+	}
+}
+
+// A run that a step of snippet exec started has the text form of its answer
+// too. The step passes it on; a caller who attaches later gets only what the
+// run would show without it.
+func TestAttachedRunShowsNoStepText(t *testing.T) {
+	for _, step := range []bool{true, false} {
+		t.Run(fmt.Sprintf("step %v", step), func(t *testing.T) {
+			gate := longRunSetup(t)
+			t.Setenv(stepTextEnv, "1") // the run inherits it, as from a step
+			to := filepath.Join(t.TempDir(), "talk.mp3")
+			id := startTimedOut(t, to)
+			openGate(t, gate)
+			var so, se bytes.Buffer
+			old := out.P
+			out.P = &out.Printer{Format: "json", Version: Version, Start: time.Now(), W: &so, Err: &se, TextToo: step}
+			defer func() { out.P = old }()
+			code := executeArgs([]string{"audio", "convert", "--attach", id, "--wait", "1m", "-o", "json"})
+			if code != 0 || !strings.Contains(so.String(), `"ok":true`) {
+				t.Fatalf("attach: exit %d, %s", code, so.String())
+			}
+			_, text, marked := strings.Cut(se.String(), out.TextMark)
+			if marked != step || strings.Contains(text, to) != step {
+				t.Errorf("stderr %q; want the text form: %v", se.String(), step)
+			}
+		})
 	}
 }
 
