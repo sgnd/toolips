@@ -301,6 +301,9 @@ func pdfErr(hint string, err error, inputs ...string) *out.Error {
 	// pdfcpu's message does not say which input it read.
 	for _, in := range inputs {
 		if !looksLikePDF(in) {
+			if st, err := os.Stat(in); err == nil && st.Size() == 0 {
+				return out.E(out.CodePDFInvalid, hint, "%s is empty, not a PDF", in)
+			}
 			return out.E(out.CodePDFInvalid, hint, "%s is not a PDF", in)
 		}
 	}

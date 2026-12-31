@@ -433,3 +433,12 @@ func TestStrictCheckSaysWhichRuleIsBroken(t *testing.T) {
 		t.Errorf("damaged: exit %d, error %v", code, e)
 	}
 }
+
+// An empty file, as a failed download leaves, is said to be empty.
+func TestAnEmptyFileIsNotAPDF(t *testing.T) {
+	empty := writeNamed(t, "empty.pdf", nil)
+	code, env := runFailure(t, []string{"document", "pdf", "show", empty, "-o", "json"})
+	if e := errOf(env); code != out.ExitInvalid || e["code"] != "PDF_INVALID" || e["message"] != empty+" is empty, not a PDF" {
+		t.Errorf("exit %d, error %v", code, e)
+	}
+}
