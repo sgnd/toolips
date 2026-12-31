@@ -193,6 +193,8 @@ func requireName(arg, what string) error {
 // server that speaks plain HTTP on an https address is told apart: the hint
 // is the command with the http:// address of that server. The port is always
 // named, as http:// alone would go to port 80, not to the one that answered.
+// The path stays, but for an address with a user name or a query, which a
+// hint does not repeat.
 func urlErr(cmd *cobra.Command, err error) *out.Error {
 	if u := new(url.Error); errors.Is(err, http.ErrSchemeMismatch) && errors.As(err, &u) {
 		if pu, perr := url.Parse(u.URL); perr == nil && pu.Hostname() != "" {
@@ -201,7 +203,11 @@ func urlErr(cmd *cobra.Command, err error) *out.Error {
 				port = "443"
 			}
 			host := net.JoinHostPort(pu.Hostname(), port)
-			return out.E(out.CodeHostUnreachable, "give the address with http://: run `"+cmd.CommandPath()+" "+shellQuote("http://"+host)+"`",
+			path := pu.EscapedPath()
+			if path == "/" || pu.User != nil || pu.RawQuery != "" || pu.ForceQuery {
+				path = ""
+			}
+			return out.E(out.CodeHostUnreachable, "give the address with http://: run `"+cmd.CommandPath()+" "+shellQuote("http://"+host+path)+"`",
 				"%s answers in plain HTTP, not HTTPS", host)
 		}
 	}

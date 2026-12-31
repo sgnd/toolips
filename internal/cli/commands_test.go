@@ -424,15 +424,16 @@ func TestPlainHTTPServerNamesTheAddress(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()
 	host := srv.Listener.Addr().String()
-	for _, c := range []struct{ command, arg string }{
-		{"network http show", host},
-		{"network http show", "https://" + host + "/a?b=c"},
-		{"web page read", "https://" + host},
+	for _, c := range []struct{ command, arg, path string }{
+		{"network http show", host, ""},
+		{"network http show", "https://" + host + "/a?b=c", ""},
+		{"web page read", "https://" + host, ""},
+		{"web page read", "https://" + host + "/a/b", "/a/b"},
 	} {
 		code, env := runFailure(t, append(strings.Fields(c.command), c.arg, "-o", "json"))
 		e, _ := env["error"].(map[string]any)
 		if code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" ||
-			e["message"] != host+" answers in plain HTTP, not HTTPS" || e["hint"] != "give the address with http://: run `toolips "+c.command+" http://"+host+"`" {
+			e["message"] != host+" answers in plain HTTP, not HTTPS" || e["hint"] != "give the address with http://: run `toolips "+c.command+" http://"+host+c.path+"`" {
 			t.Errorf("%s %s: exit %d, error %v", c.command, c.arg, code, e)
 		}
 	}
@@ -441,8 +442,15 @@ func TestPlainHTTPServerNamesTheAddress(t *testing.T) {
 	}
 	// With no port in the address the server that answered is on 443.
 	for u, want := range map[string]string{
-		"https://site.test/a": "http://site.test:443",
-		"https://[::1]/":      "'http://[::1]:443'",
+		"https://site.test/a":           "http://site.test:443/a",
+		"https://[::1]/":                "'http://[::1]:443'",
+		"https://site.test:8443/a%20b":  "http://site.test:8443/a%20b",
+		"https://site.test/a;b'c":       `'http://site.test:443/a;b'\''c'`,
+		"https://ann:pw@site.test/a":    "http://site.test:443",
+		"https://ann@site.test/a":       "http://site.test:443",
+		"https://site.test/a?token=abc": "http://site.test:443",
+		"https://site.test/a?":          "http://site.test:443",
+		"https://site.test/a#part":      "http://site.test:443/a",
 	} {
 		e := urlErr(httpShow(), &url.Error{Op: "Get", URL: u, Err: http.ErrSchemeMismatch})
 		if !strings.Contains(e.Hint, " "+want+"`") {
