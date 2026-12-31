@@ -64,7 +64,7 @@ The rows marked experimental may still change in the next minor release
 | Archives | `archive list`, `check`, `extract`, `create`, `convert` for zip, tar and tar.gz. An entry whose name or link leaves its folder is refused, and `extract` writes nothing then |
 | Agents | `agent skill install` writes the Toolips skill for Claude Code, Codex, Cursor and Gemini CLI. Output is JSON with `-o json` or when piped; every error has an exit code and a hint. A command that takes several files answers one result per file, and one failure does not stop the others |
 | Built in | `list`, `version`, `schema`, `completion` |
-| Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux), Scoop (Windows) or the release page |
+| Install | One file for macOS, Linux and Windows (amd64 and arm64), from `install.sh` (macOS, Linux), Scoop (Windows) or the release page; or built from source with `go install` |
 
 ## Coming soon
 

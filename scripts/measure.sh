@@ -1,7 +1,7 @@
 #!/bin/sh
-# Checks the size and memory budgets in CONTRIBUTING.md and prints the
+# Checks the size, memory and start budgets in CONTRIBUTING.md and prints the
 # numbers as a markdown table. It exits 1 when a number is over its budget,
-# or when a run wrote nothing.
+# when a run wrote nothing, or when `toolips version` does not run.
 #
 # Usage: scripts/measure.sh BIN BINS
 #   BIN   the binary to run here (./bin/toolips)
@@ -13,12 +13,14 @@
 # and the growth in MiB. A platform missing from BASE_BINS is left out of
 # that table.
 #
-# MAX_MEMORY_MB and MAX_SIZE_MB replace the budgets, for the tests of this
-# script.
+# MAX_MEMORY_MB, MAX_SIZE_MB and MAX_START_MS replace the budgets, for the
+# tests of this script.
 set -eu
 
 # Budgets in MiB (1048576 bytes). Measured values and headroom: CONTRIBUTING.md.
 max_memory=${MAX_MEMORY_MB:-100}
+# In milliseconds, for the fastest of 10 starts.
+max_start=${MAX_START_MS:-50}
 size_budget() {
   if [ -n "${MAX_SIZE_MB:-}" ]; then
     echo "$MAX_SIZE_MB"
@@ -127,6 +129,28 @@ compress_mb=$(peak "$bin" document pdf compress merged.pdf --to small.pdf --over
 
 memory "\`document pdf merge\` of five PDFs, $(mb "$in_bytes") MiB in all ($(uname -s) $(uname -m))" "$merge_mb"
 memory "\`document pdf compress\` of the merged $(mb "$(wc -c <merged.pdf)") MiB PDF ($(uname -s) $(uname -m))" "$compress_mb"
+
+# The fastest of 10 starts: a busy runner slows some of them, a slower
+# program slows all of them.
+start_ms=$(python3 - "$bin" <<'PY'
+import subprocess, sys, time
+best = None
+for _ in range(10):
+    begin = time.perf_counter()
+    subprocess.run([sys.argv[1], "version"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=True)
+    took = (time.perf_counter() - begin) * 1000
+    best = took if best is None else min(best, took)
+print(f"{best:.1f}")
+PY
+) || { echo "measure: toolips version did not run" >&2; exit 1; }
+mark=""
+if awk -v t="$start_ms" -v max="$max_start" 'BEGIN { exit !(t > max) }'; then
+  mark=" (over)"
+  over=1
+  echo "measure: toolips version took $start_ms ms to start and end, over its budget of $max_start ms" >&2
+fi
+echo "| \`toolips version\`, fastest of 10 starts ($(uname -s) $(uname -m)) | $start_ms ms$mark | $max_start ms |"
+
 if [ -n "$growth" ]; then
   echo
   echo "| Growth over the base | Base | This change | Growth |"

@@ -262,6 +262,36 @@ func TestReadmeUninstallNamesWhatToolipsWrites(t *testing.T) {
 	}
 }
 
+// The Install section names go install with the package that main.go is and
+// the Go version that go.mod asks for, and the plan names it as a way in.
+func TestDocsNameGoInstall(t *testing.T) {
+	mod := repoFile(t, "go.mod")
+	module := regexp.MustCompile(`(?m)^module (\S+)$`).FindStringSubmatch(mod)
+	version := regexp.MustCompile(`(?m)^go (\S+)$`).FindStringSubmatch(mod)
+	if module == nil || version == nil {
+		t.Fatal("go.mod has no module or go line")
+	}
+	if _, err := os.Stat(filepath.Join("..", "..", "cmd", "toolips", "main.go")); err != nil {
+		t.Fatal(err)
+	}
+	_, section, found := strings.Cut(repoFile(t, "README.md"), "\n## Install\n")
+	if !found {
+		t.Fatal("no \"## Install\" section in README.md")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	for _, want := range []string{
+		"\ngo install " + module[1] + "/cmd/toolips@latest\n",
+		"[Go](https://go.dev/dl/) " + version[1] + " or newer",
+	} {
+		if !strings.Contains(section, want) {
+			t.Errorf("the Install section of README.md does not say %q", want)
+		}
+	}
+	if !strings.Contains(repoFile(t, "docs", "plan.md"), "`go install`") {
+		t.Error("docs/plan.md does not name `go install`")
+	}
+}
+
 // sweptDocs are the files a reader of the repository meets first.
 var sweptDocs = [][]string{
 	{"README.md"}, {"CONTRIBUTING.md"}, {"SECURITY.md"}, {"AGENTS.md"},

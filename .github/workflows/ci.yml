@@ -57,6 +57,30 @@ jobs:
       - name: Secret scan of the pull request's commits
         run: sh scripts/secret-scan.sh
 
+  # A pull request that changes the version line of CHANGELOG.md, install.sh
+  # or docs/plan.md is a release: all three must name the newest version of
+  # the changelog, as the tag will need. Any other pull request passes.
+  release-lines:
+    name: Release lines
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # the merge commit and its first parent, the base
+          fetch-depth: 2
+      - name: Check the release lines
+        run: |
+          git diff -U0 HEAD^1 HEAD -- CHANGELOG.md install.sh docs/plan.md >"$RUNNER_TEMP/release.diff"
+          if ! grep -Eq '^[-+](## v[0-9]|NEWEST=|As of v[0-9])' "$RUNNER_TEMP/release.diff"; then
+            echo "no version line changed"
+            exit 0
+          fi
+          version=$(awk '/^## v[0-9]/ { print $2; exit }' CHANGELOG.md)
+          sh scripts/pre-tag-check.sh "$version"
+
   # The unit tests and the end to end check on the other two systems toolips
   # ships for. GitHub's own runners, free for a public repository. On
   # Windows, bash is Git Bash.

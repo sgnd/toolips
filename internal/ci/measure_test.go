@@ -50,7 +50,8 @@ func fakeBins(t *testing.T, size int64, platforms ...string) string {
 }
 
 // measure runs scripts/measure.sh and returns its exit code, stdout and
-// stderr.
+// stderr. The start budget is out of reach unless env sets it, so a busy
+// computer fails no test about another budget.
 func measure(t *testing.T, bin, bins string, env ...string) (int, string, string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -62,7 +63,7 @@ func measure(t *testing.T, bin, bins string, env ...string) (int, string, string
 		}
 	}
 	cmd := exec.Command("sh", filepath.Join("..", "..", "scripts", "measure.sh"), bin, bins)
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(append(os.Environ(), "MAX_START_MS=60000"), env...)
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -115,6 +116,50 @@ func TestMeasureHasABudgetForEveryPlatform(t *testing.T) {
 	code, stdout, stderr := measure(t, fakeToolips(t, true), bins)
 	if code != 0 || strings.Count(stdout, "| Binary ") != 6 {
 		t.Errorf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
+	}
+}
+
+// fakeVersion writes a stand-in for toolips that runs body on `version` and
+// writes the output of every other command.
+func fakeVersion(t *testing.T, body string) string {
+	t.Helper()
+	p := fakeToolips(t, true)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Replace(string(b), "#!/bin/sh\n", "#!/bin/sh\nif [ \"$1\" = version ]; then\n"+body+"\nfi\n", 1)
+	if err := os.WriteFile(p, []byte(text), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// A start that is slow every time fails; one that is slow once does not,
+// because the fastest start counts. A version that fails is no fast start.
+func TestMeasureHoldsTheStartTime(t *testing.T) {
+	once := filepath.Join(t.TempDir(), "once")
+	cases := []struct {
+		name    string
+		version string
+		budget  string // empty: the script's own
+		code    int
+		message string
+	}{
+		{"slow every time", "sleep 0.2; exit 0", "", 1, "over its budget of 50 ms"},
+		{"slow once", "[ -e '" + once + "' ] || { touch '" + once + "'; sleep 6; }; exit 0", "5000", 0, ""},
+		{"fails", "exit 1", "60000", 1, "toolips version did not run"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			code, stdout, stderr := measure(t, fakeVersion(t, c.version), fakeBins(t, mib, "linux_amd64"), "MAX_START_MS="+c.budget)
+			if code != c.code || !strings.Contains(stderr, c.message) {
+				t.Errorf("exit %d, stderr %q; want exit %d and %q\nstdout:\n%s", code, stderr, c.code, c.message, stdout)
+			}
+			if c.version != "exit 1" && !strings.Contains(stdout, "| `toolips version`, fastest of 10 starts") {
+				t.Errorf("no row for the start time in:\n%s", stdout)
+			}
+		})
 	}
 }
 
