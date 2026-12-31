@@ -108,6 +108,15 @@ func TestMarkdownDocumentKeepsTheParts(t *testing.T) {
 		"ticks as text, then code": {"<p>`<code>a</code></p>", "\\``a`\n"},
 		"! and a comment":          {`<p>a!<!-- c --><a href="/x">b</a></p>`, `a\![b](/x)` + "\n"},
 		"! and an empty part":      {`<p>a!<i></i><a href="/x">b</a></p>`, `a\![b](/x)` + "\n"},
+		"marks in an address":      {"<a href=\"/x?`\\\">t</a> <code>[x](xx:y)</code>", "[t](/x?%60%5C) `[x](xx:y)`\n"},
+		"entity in an address":     {`<a href="xx&amp;colon;y">t</a> <img src="/i?&amp;copy;">`, `[t](xx\&colon;y) ![](/i?\&copy;)` + "\n"},
+		"no text, relative":        {`<a href="script"></a>`, "[](script)\n"},
+		"no text, absolute":        {`<a href="https://e.example/a"></a>`, "<https://e.example/a>\n"},
+		"no text, with entity":     {`<a href="https://e.example/&amp;copy;"></a>`, `[](https://e.example/\&copy;)` + "\n"},
+		"link around blocks":       {`<p>see</p><a href="a.html" title="T"><h2>A</h2><div>b<br>c</div><ul><li>d</li></ul></a>`, "see\n\n## [A](a.html \"T\")\n\n[b c](a.html \"T\")\n\n- [d](a.html \"T\")\n"},
+		"link around no text":      {`<a href="a.html"><div></div></a>`, "[](a.html)\n"},
+		"struck through twice":     {`<p><del><s>a</s></del></p>`, "~~a~~\n"},
+		"rule in a list":           {`<ul><li><hr>a</li></ul>`, "- ***\n\n  a\n"},
 		"line break":               {`<p>a <br>b</p>`, "a  \nb\n"},
 	} {
 		doc, err := Parse([]byte(tc.in))

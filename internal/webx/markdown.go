@@ -122,9 +122,11 @@ type mdWriter struct {
 	b      strings.Builder
 	base   *url.URL
 	whole  bool
-	titles bool // links and images keep their title
-	inCell bool // the text is a table cell: one line, its pipes escaped
-	inLink bool // the text is the text of a link: no link inside it
+	titles bool   // links and images keep their title
+	inCell bool   // the text is a table cell: one line, its pipes escaped
+	inDel  bool   // the text is struck through
+	inLink bool   // the text is the text of a link: no link inside it
+	target string // the end of a link that each block gets: "](address)"
 	prefix string
 	last   string // the prefix of the block written last
 	inline []byte // the text of the block being built
@@ -140,7 +142,7 @@ func (m *mdWriter) endsWith(s string) bool { return bytes.HasSuffix(m.inline, []
 // sub is a writer for a part built apart, such as a list item, with the
 // settings of m.
 func (m *mdWriter) sub() *mdWriter {
-	return &mdWriter{base: m.base, whole: m.whole, titles: m.titles, inCell: m.inCell, inLink: m.inLink}
+	return &mdWriter{base: m.base, whole: m.whole, titles: m.titles, inCell: m.inCell, inLink: m.inLink, target: m.target}
 }
 
 // flush ends the block being built: its text, each line with the prefix.
@@ -148,6 +150,10 @@ func (m *mdWriter) flush() {
 	t := strings.TrimSpace(string(m.inline))
 	m.inline, m.code = nil, 0
 	if t == "" {
+		return
+	}
+	if m.target != "" {
+		m.para("[" + oneLine(t) + m.target)
 		return
 	}
 	// Two breaks in a row end the paragraph: the first needs no spaces.
@@ -235,11 +241,14 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		m.flush()
 		level := int(n.Data[1] - '0')
 		if t := m.inlineOf(n, depth); t != "" {
-			if m.inCell { // a cell holds no heading
-				m.para(oneLine(t))
-				return
+			t = oneLine(t)
+			if m.target != "" {
+				t = "[" + t + m.target
 			}
-			m.para(strings.Repeat("#", level) + " " + oneLine(t))
+			if !m.inCell { // a cell holds no heading
+				t = strings.Repeat("#", level) + " " + t
+			}
+			m.para(t)
 		}
 	case atom.P, atom.Div, atom.Section, atom.Article, atom.Main, atom.Header,
 		atom.Footer, atom.Nav, atom.Aside, atom.Figure, atom.Figcaption, atom.Address,
@@ -283,7 +292,8 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		m.children(n, depth)
 		m.space()
 	case atom.A:
-		href := m.link(attr(n, "href"))
+		address := Resolve(m.base, attr(n, "href"))
+		href := escapeEntities(address)
 		if m.inLink || href == "" {
 			// Markdown has no link inside a link: it would read the outer
 			// one as text. The inner one keeps its text only.
@@ -291,21 +301,32 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 			return
 		}
 		m.inLink = true
+		defer func() { m.inLink = false }()
+		target := "](" + href + m.title(n) + ")"
+		if hasBlock(n) {
+			// Markdown has no link around blocks: each block in it gets one.
+			m.flush()
+			before := m.b.Len()
+			m.target = target
+			m.block(n, depth)
+			m.target = ""
+			if m.b.Len() > before {
+				return
+			}
+		}
 		t := m.inlineOf(n, depth)
-		m.inLink = false
+		m.apart()
 		switch {
-		case t == "":
-			m.apart()
+		case t == "" && href == address && isAbsolute(address):
 			m.write("<" + href + ">")
 		default:
-			m.apart()
 			if m.endsWith("!") { // else the link is an image
 				m.inline = append(m.inline[:len(m.inline)-1], `\!`...)
 			}
-			m.write("[" + oneLine(t) + "](" + href + m.title(n) + ")")
+			m.write("[" + oneLine(t) + target)
 		}
 	case atom.Img:
-		if src := m.link(attr(n, "src")); src != "" && !strings.HasPrefix(src, "mailto:") {
+		if src := escapeEntities(Resolve(m.base, attr(n, "src"))); src != "" && !strings.HasPrefix(src, "mailto:") {
 			m.apart()
 			m.write("![" + escape(oneLine(attr(n, "alt"))) + "](" + src + m.title(n) + ")")
 		}
@@ -314,7 +335,13 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 	case atom.Em, atom.I:
 		m.wrap(n, depth, "*")
 	case atom.Del, atom.S:
+		if m.inDel { // four tildes would start a code block
+			m.children(n, depth)
+			return
+		}
+		m.inDel = true
 		m.wrap(n, depth, "~~")
+		m.inDel = false
 	case atom.Code, atom.Kbd, atom.Samp:
 		m.codeSpan(textOf(n))
 	default:
@@ -322,12 +349,15 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 	}
 }
 
-// ownLine are the elements that stand on a line of their own inside a pre.
+// ownLine are the elements that stand on a line of their own.
 var ownLine = map[atom.Atom]bool{
 	atom.P: true, atom.Div: true, atom.Section: true, atom.Article: true, atom.Figure: true,
 	atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true,
 	atom.Ul: true, atom.Ol: true, atom.Li: true, atom.Dl: true, atom.Dt: true, atom.Dd: true,
 	atom.Table: true, atom.Tr: true, atom.Blockquote: true, atom.Pre: true, atom.Hr: true,
+	atom.Main: true, atom.Header: true, atom.Footer: true, atom.Nav: true, atom.Aside: true,
+	atom.Figcaption: true, atom.Address: true, atom.Details: true, atom.Summary: true,
+	atom.Form: true, atom.Fieldset: true, atom.Center: true,
 }
 
 // preText is the text of the code block pre: its text as it is, a line end
@@ -588,6 +618,9 @@ func (m *mdWriter) list(n *html.Node, depth int) {
 			continue
 		}
 		lines := strings.Split(item, "\n")
+		if lines[0] == "---" {
+			lines[0] = "***" // "- ---" is one rule, not a rule in an item
+		}
 		pad := strings.Repeat(" ", len(mark))
 		for i := range lines {
 			switch {
@@ -682,15 +715,24 @@ func columnRule(cell *html.Node) string {
 	return "---"
 }
 
-// link is ref resolved against the base: an absolute http, https or mailto
-// URL, or "" for any other scheme or one that cannot be read. Spaces and
-// parentheses are percent-encoded so the URL cannot end the Markdown link.
-func (m *mdWriter) link(ref string) string {
-	return Resolve(m.base, ref)
+// isAbsolute says whether address, a result of Resolve, has a scheme.
+func isAbsolute(address string) bool {
+	return strings.HasPrefix(address, "http://") || strings.HasPrefix(address, "https://") || strings.HasPrefix(address, "mailto:")
 }
 
-// Resolve is ref resolved against base, as link writes it: http, https and
-// mailto only, else "". With base nil (a file on disk), a relative ref (a
+// hasBlock says whether an element inside n stands on a line of its own.
+func hasBlock(n *html.Node) bool {
+	found := false
+	walk(n, 0, func(c *html.Node, _ int) bool {
+		found = found || (c != n && ownLine[c.DataAtom])
+		return !found
+	})
+	return found
+}
+
+// Resolve is ref resolved against base: an http, https or mailto address,
+// or "" for any other scheme or one that cannot be read. What could end a
+// Markdown link is percent-encoded. With base nil (a file on disk), a relative ref (a
 // path, a query or a fragment, without a scheme or host) stays relative.
 func Resolve(base *url.URL, ref string) string {
 	ref = strings.TrimSpace(ref)
@@ -721,7 +763,7 @@ func Resolve(base *url.URL, ref string) string {
 }
 
 // linkMarks are encoded in a URL so it cannot end the Markdown link.
-var linkMarks = strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E", "|", "%7C", "\n", "", "\r", "", "\t", "")
+var linkMarks = strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E", "|", "%7C", "\n", "", "\r", "", "\t", "", "`", "%60", `\`, "%5C")
 
 // textOf is all the text under n, skipped elements left out.
 func textOf(n *html.Node) string {
