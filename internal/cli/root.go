@@ -274,8 +274,21 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 	root.SetHelpCommandGroupID("builtins")
 	root.SetUsageTemplate(usageTemplate)
 	root.InitDefaultCompletionCmd()
+	root.InitDefaultVersionFlag()
+	addHelpFlags(root)
 	markUsageErrors(root)
 	return root
+}
+
+// addHelpFlags gives every command its --help now. cobra adds the flag only
+// to the command it runs, after it looked for that command: until then it
+// takes --help for a flag with a value, so the -o of "--help -o text" was
+// lost and "text" was read as a command.
+func addHelpFlags(cmd *cobra.Command) {
+	cmd.InitDefaultHelpFlag()
+	for _, sub := range cmd.Commands() {
+		addHelpFlags(sub)
+	}
 }
 
 // usageTemplate is cobra's, with the examples last: the root ends with its Start

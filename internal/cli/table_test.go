@@ -409,6 +409,51 @@ func TestHelpWordIsTheFlag(t *testing.T) {
 	}
 }
 
+// --help and -h show the help of the command wherever they stand, also right
+// before -o or a command word; so does --version for the version.
+func TestHelpFlagInEveryPlace(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string // a line of that help
+	}{
+		{[]string{"--help", "-o", "text"}, "\n  toolips COMMAND\n"},
+		{[]string{"-h", "-o", "text"}, "\n  toolips COMMAND\n"},
+		{[]string{"--help", "--output", "text"}, "\n  toolips COMMAND\n"},
+		{[]string{"-o", "text", "--help"}, "\n  toolips COMMAND\n"},
+		{[]string{"--help", "-o", "json", "file"}, "\n  toolips file COMMAND\n"},
+		{[]string{"--help", "file", "hash"}, "\n  toolips file hash FILE"},
+		{[]string{"-h", "file"}, "\n  toolips file COMMAND\n"},
+		{[]string{"file", "--help", "-o", "text"}, "\n  toolips file COMMAND\n"},
+		{[]string{"file", "-h", "-o", "text", "hash"}, "\n  toolips file hash FILE"},
+		{[]string{"document", "pdf", "--help", "-o", "text"}, "\n  toolips document pdf COMMAND\n"},
+		{[]string{"file", "hash", "--help", "-o", "text"}, "\n  toolips file hash FILE"},
+		{[]string{"--version", "-o", "text"}, "toolips " + Version + " (go"},
+	} {
+		var code int
+		got := captureStdout(t, func() { code = executeArgs(c.args) })
+		if code != 0 || !strings.Contains(got, c.want) {
+			t.Errorf("%v: exit %d, no %q in:\n%s", c.args, code, c.want, got)
+		}
+	}
+}
+
+// Every command has --help, so the schema does not list it.
+func TestSchemaLeavesHelpOut(t *testing.T) {
+	_, env := runFailure(t, []string{"schema", "-o", "json"})
+	list, _ := dataOf(env)["commands"].([]any)
+	if len(list) == 0 {
+		t.Fatal("no commands")
+	}
+	for _, c := range list {
+		m := c.(map[string]any)
+		for _, f := range m["flags"].([]any) {
+			if f.(map[string]any)["name"] == "help" {
+				t.Errorf("%v lists --help", m["path"])
+			}
+		}
+	}
+}
+
 // captureStdout is what f prints to standard output.
 func captureStdout(t *testing.T, f func()) string {
 	t.Helper()
