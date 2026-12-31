@@ -11,6 +11,9 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# a shell that a signal ends skips the EXIT trap, so the signals exit
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 exe=$(go env GOEXE)
 bin=$work/toolips$exe
