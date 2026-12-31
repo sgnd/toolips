@@ -84,9 +84,11 @@ func firstHeading(body []byte) string {
 
 // FormatMarkdown writes src again in one style: ATX headings (#), - for
 // list items, ``` fences with their language, * and ** for emphasis, pipe
-// tables, and link reference definitions written in place. Raw HTML in the Markdown keeps
-// its text only, and the marks in text are escaped.
+// tables, and link reference definitions written in place. Front matter
+// stays as it is. Raw HTML in the Markdown keeps its text only, and the marks
+// in text are escaped.
 func FormatMarkdown(src []byte) (string, error) {
+	front, src := cutFrontMatter(src)
 	body, err := render(src, false)
 	if err != nil {
 		return "", err
@@ -97,9 +99,39 @@ func FormatMarkdown(src []byte) (string, error) {
 	}
 	md := webx.MarkdownDocument(node)
 	if md == "\n" {
-		return "", nil
+		return front, nil
 	}
-	return md, nil
+	if front != "" {
+		front += "\n"
+	}
+	return front + md, nil
+}
+
+// cutFrontMatter splits src after its front matter: a first line --- (YAML)
+// or +++ (TOML), up to the next line that is the same (or ... for YAML), its
+// line ends written as \n. A first line with an empty line after it is a rule,
+// and one that nothing closes starts no front matter.
+func cutFrontMatter(src []byte) (string, []byte) {
+	open, rest, ok := bytes.Cut(src, []byte("\n"))
+	mark := strings.TrimSuffix(string(open), "\r")
+	if !ok || (mark != "---" && mark != "+++") {
+		return "", src
+	}
+	var front strings.Builder
+	front.WriteString(mark + "\n")
+	for first := true; len(rest) > 0; first = false {
+		var b []byte
+		b, rest, _ = bytes.Cut(rest, []byte("\n"))
+		line := strings.TrimSuffix(string(b), "\r")
+		if first && strings.TrimSpace(line) == "" {
+			break
+		}
+		front.WriteString(line + "\n")
+		if line == mark || (mark == "---" && line == "...") {
+			return front.String(), rest
+		}
+	}
+	return "", src
 }
 
 // CheckSafe returns ErrUnsafe when b, read as HTML, holds a script, style,

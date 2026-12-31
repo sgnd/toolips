@@ -112,8 +112,9 @@ in the text that Markdown would read as marks are escaped with \, so the
 text stays text.
 
 It reads CommonMark with GitHub's tables, strikethrough and task lists.
-Front matter and footnotes are not known to it: they are read as plain
-Markdown, so do not format a file that has them. Left out:
+Front matter at the start of the file, between lines of --- or +++, stays
+as it is. Footnotes are not known to it: they are read as plain Markdown,
+so do not format a file that has them. Left out:
 
   - of a code fence, the words after the language, and a language that holds
     other characters than letters, digits and + # - . _ , : / @

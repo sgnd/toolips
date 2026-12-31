@@ -181,7 +181,7 @@ use [AGENTS.md](AGENTS.md).
 | `document pdf form show` | The fields of a PDF form: name, type, value, default, options, locked, pages |
 | `document pdf form edit` | Fill a PDF form from a JSON object of field names and values (`--from`); an unknown field or a value of the wrong kind writes nothing |
 | `document markdown convert` | Markdown (CommonMark, GitHub tables and strikethrough) to a whole HTML5 document, or the body only with `--fragment`; raw HTML in the Markdown and links whose scheme may run code are left out, and a check refuses HTML with a script, event handler or `javascript:` address. PDF and Word need an engine: `ENGINE_MISSING` |
-| `document markdown format` | Markdown written again in one style: `#` headings, `-` lists, fenced code with its language, pipe tables, task lists, links in place; raw HTML keeps its text only; front matter and footnotes are read as plain Markdown |
+| `document markdown format` | Markdown written again in one style: `#` headings, `-` lists, fenced code with its language, pipe tables, task lists, links in place; front matter stays as it is; raw HTML keeps its text only; footnotes are read as plain Markdown |
 | `document html read` | The title, meta data, headings, links (relative ones as written), images and number of words of an HTML file; nothing is fetched |
 | `document html convert` | All of an HTML file's body as Markdown, code blocks with their language; scripts, styles, frames and form fields left out |
 | `document html format` | HTML pretty-printed (`--indent`, 2 unless given) or with `--minify`; pre, textarea, script and style stay as they are |

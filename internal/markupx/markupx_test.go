@@ -174,6 +174,11 @@ func TestFormatMarkdownKeepsWhatItReads(t *testing.T) {
 		"! before other text":   "Hi! [b](/c) and *yes*!\n",
 		"numbers and signs":     "-5 and +5 or 1.5\n",
 		"backslash before pipe": "| a |\n| --- |\n| `x\\\\|y` |\n",
+		"front matter":          "---\ntitle: a - b\nlist:\n  - x\n\n# note\n---\n\n# T\n",
+		"front matter, dots":    "---\ntitle: a\n...\n\nT\n",
+		"front matter, TOML":    "+++\ntitle = 1\n+++\n\nT\n",
+		"front matter alone":    "---\ntitle: a\n---\n",
+		"rules, no front":       "---\n\na\n\n---\n",
 		"entity as text":        "\\&copy; is a name\n",
 	} {
 		got, err := FormatMarkdown([]byte(src))
@@ -198,6 +203,9 @@ func TestFormatMarkdownFences(t *testing.T) {
 		"markup in the word":   {"~~~ <script>\nx\n~~~\n", "```\nx\n```\n"},
 		"raw attribute":        {"```{=html}\n<b>\n```\n", "```\n<b>\n```\n"},
 		"backslash line break": {"a\\\nb\n", "a  \nb\n"},
+		"front matter, CRLF":   {"---\r\na: 1\r\n---\r\n# T\r\n", "---\na: 1\n---\n\n# T\n"},
+		"front matter, open":   {"---\n* a\n", "---\n\n- a\n"},
+		"front matter, later":  {"a\n\n---\nb: 1\n\n---\n", "a\n\n---\n\nb: 1\n\n---\n"},
 		"two line breaks":      {"a<br><br>b\n", "a\n\nb\n"},
 	} {
 		got, err := FormatMarkdown([]byte(tc.src))
