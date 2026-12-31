@@ -12,6 +12,8 @@ All notable changes to Toolips are listed here.
 - `snippet exec` shows the answer of each step in text output, up to 64 KiB for each step. The JSON is the same.
 - `file list` says in text how many hidden files and folders it left out; its help and that of `file hash` say what each does with them.
 - An everyday synonym of a command, such as `info` for `show` or `join` for `merge`, gets that command as a suggestion. It stays an unknown command (exit 2).
+- `document markdown format` keeps front matter as it is: keys between lines of `---` or `+++` at the start of the file. Before, it became a rule and a heading.
+- A line break inside a paragraph is written as two spaces at the end of the line by `document markdown format`, `document html convert`, `web page read` and in the text of HTML mail and EPUB books, where it was read as a space.
 
 ### Fixed
 
@@ -21,6 +23,12 @@ All notable changes to Toolips are listed here.
 - `web page read`, `extract` and `check` say in a sentence that an answer without a Content-Type is no web page, where they said `answered -`.
 - `image convert` says that WebP, BMP and TIFF are read but not written, and that HEIC and AVIF are neither.
 - `file encrypt` says where `age-keygen` comes from.
+- `document markdown format` and `document html convert` keep the language of code blocks, table alignment, link and image titles, task list boxes, the lines of a code block and the text of table cells. The help says what is left out. `web page read` and the text of HTML mail and EPUB books get the same, but `web page read` leaves titles out.
+- In all of these, text that looks like a list, a rule or a mark stays text; a link around blocks gives each block the link; and a link with no text and a relative address is written as a link.
+- Every PDF command names a PDF that is damaged, empty or no PDF in plain words, where it gave the last words of the PDF library. `document pdf check` names `--strict` only when it was given.
+- `document pdf compress` says when the copy is larger than the input.
+- `-` given to a command that does not read standard input says so, where it said `-: no such file`.
+- A command that writes one PDF (`document pdf merge` and the others, `image merge`) says in its note when the name of `--to` does not end in `.pdf`.
 
 ## v1.5.2 - 2026-12-31
 

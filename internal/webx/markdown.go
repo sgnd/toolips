@@ -732,8 +732,9 @@ func hasBlock(n *html.Node) bool {
 
 // Resolve is ref resolved against base: an http, https or mailto address,
 // or "" for any other scheme or one that cannot be read. What could end a
-// Markdown link is percent-encoded. With base nil (a file on disk), a relative ref (a
-// path, a query or a fragment, without a scheme or host) stays relative.
+// Markdown link is percent-encoded. With base nil (a file on disk), a
+// relative ref (a path, a query or a fragment, without a scheme or host)
+// stays relative.
 func Resolve(base *url.URL, ref string) string {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
