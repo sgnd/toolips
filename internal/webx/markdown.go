@@ -268,7 +268,7 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		if m.inLink || href == "" {
 			// Markdown has no link inside a link: it would read the outer
 			// one as text. The inner one keeps its text only.
-			m.inline.WriteString(m.inlineOf(n, depth))
+			m.children(n, depth)
 			return
 		}
 		m.inLink = true
