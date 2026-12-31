@@ -100,6 +100,9 @@ func TestMarkdownDocumentKeepsTheParts(t *testing.T) {
 		"link in code":        {`<pre>a <a href="/x">b</a></pre>`, "```\na b\n```\n"},
 		"divs in a cell":      {`<table><tr><td><pre><div>a</div><div>b</div></pre></td></tr></table>`, "| `a b` |\n| --- |\n"},
 		"return in a quote":   {`<blockquote><pre>a&#13;b&#13;&#10;c</pre></blockquote>`, "> ```\n> a\n> b\n> c\n> ```\n"},
+		"code spans in a row": {`<code>a</code><code>b</code>`, "`a` `b`\n"},
+		"mark inside a line":  {`<p>a - b 1. c --- d</p>`, "a - b 1. c --- d\n"},
+		"marks in a cell":     {`<table><tr><td>- a</td><td>1. b</td></tr></table>`, "| - a | 1. b |\n| --- | --- |\n"},
 		"line break":          {`<p>a <br>b</p>`, "a  \nb\n"},
 	} {
 		doc, err := Parse([]byte(tc.in))

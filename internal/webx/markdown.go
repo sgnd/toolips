@@ -143,8 +143,22 @@ func (m *mdWriter) flush() {
 		return
 	}
 	// Two breaks in a row end the paragraph: the first needs no spaces.
-	m.para(strings.ReplaceAll(t, "  \n\n", "\n\n"))
+	t = strings.ReplaceAll(t, "  \n\n", "\n\n")
+	if !m.inCell { // a cell never starts a line
+		t = lineMark.ReplaceAllString(t, `\$1`)
+		t = numberMark.ReplaceAllString(t, `$1\$2`)
+	}
+	m.para(t)
 }
+
+// lineMark and numberMark are text that Markdown reads as a mark only where
+// a line starts: a list item, a rule, the line under a heading, the line
+// under a table header; and the number of a list item. The marks this
+// writer makes itself do not match.
+var (
+	lineMark   = regexp.MustCompile(`(?m)^([-+](?: |$)|[-:][-: ]*$|=+ *$)`)
+	numberMark = regexp.MustCompile(`(?m)^(\d{1,9})([.)](?: |$))`)
+)
 
 // para writes t as a block: a blank line before it, and the prefix in front
 // of each line.
@@ -189,7 +203,7 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 	}
 	switch n.Type {
 	case html.TextNode:
-		m.text(n.Data)
+		m.text(n)
 		return
 	case html.ElementNode:
 	default:
@@ -372,6 +386,10 @@ func (m *mdWriter) code(text string) {
 	if m.inCell {
 		t = strings.ReplaceAll(t, "|", `\|`)
 	}
+	// Two code spans with nothing between would join their backticks.
+	if b := m.inline.String(); strings.HasSuffix(b, "`") && !strings.HasSuffix(b, "\\`") {
+		m.space()
+	}
 	m.inline.WriteString(tick + t + tick)
 }
 
@@ -456,9 +474,10 @@ func hasAttr(n *html.Node, key string) bool {
 	return false
 }
 
-// text adds a text node: runs of white space become one space, and the
+// text adds the text node n: runs of white space become one space, and the
 // characters Markdown would read as marks are escaped.
-func (m *mdWriter) text(s string) {
+func (m *mdWriter) text(n *html.Node) {
+	s := n.Data
 	if s == "" {
 		return
 	}
@@ -469,10 +488,30 @@ func (m *mdWriter) text(s string) {
 	if words == "" {
 		return
 	}
-	m.inline.WriteString(escape(words))
+	words = escape(words)
+	if strings.HasSuffix(s, "!") && beforeLink(n) {
+		words = strings.TrimSuffix(words, "!") + `\!` // else the link is an image
+	}
+	m.inline.WriteString(words)
 	if isSpace(s[len(s)-1]) {
 		m.space()
 	}
+}
+
+// beforeLink says whether a link follows n with nothing between.
+func beforeLink(n *html.Node) bool {
+	for n != nil && n.NextSibling == nil {
+		n = n.Parent
+	}
+	if n == nil {
+		return false
+	}
+	for c := n.NextSibling; c != nil; c = c.FirstChild {
+		if c.DataAtom == atom.A {
+			return true
+		}
+	}
+	return false
 }
 
 func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' }
@@ -707,7 +746,7 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 // mdMarks are escaped in text so a page's words cannot become Markdown
 // marks, links or HTML.
 var mdMarks = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "`", "\\`",
-	"[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`, "#", `\#`, "|", `\|`)
+	"[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`, "#", `\#`, "|", `\|`, "~", `\~`)
 
 func escape(s string) string { return escapeEntities(mdMarks.Replace(s)) }
 
