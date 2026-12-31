@@ -123,6 +123,7 @@ type mdWriter struct {
 	whole  bool
 	titles bool // links and images keep their title
 	inCell bool // the text is a table cell: one line, its pipes escaped
+	inLink bool // the text is the text of a link: no link inside it
 	prefix string
 	last   string          // the prefix of the block written last
 	inline strings.Builder // the text of the block being built
@@ -132,7 +133,7 @@ type mdWriter struct {
 // sub is a writer for a part built apart, such as a list item, with the
 // settings of m.
 func (m *mdWriter) sub() *mdWriter {
-	return &mdWriter{base: m.base, whole: m.whole, titles: m.titles, inCell: m.inCell}
+	return &mdWriter{base: m.base, whole: m.whole, titles: m.titles, inCell: m.inCell, inLink: m.inLink}
 }
 
 // flush ends the block being built: its text, each line with the prefix.
@@ -272,12 +273,17 @@ func (m *mdWriter) node(n *html.Node, depth int) {
 		m.children(n, depth)
 		m.space()
 	case atom.A:
-		t := m.inlineOf(n, depth)
 		href := m.link(attr(n, "href"))
+		if m.inLink || href == "" {
+			// Markdown has no link inside a link: it would read the outer
+			// one as text. The inner one keeps its text only.
+			m.inline.WriteString(m.inlineOf(n, depth))
+			return
+		}
+		m.inLink = true
+		t := m.inlineOf(n, depth)
+		m.inLink = false
 		switch {
-		case t == "" && href == "":
-		case href == "":
-			m.inline.WriteString(t)
 		case t == "":
 			m.apart()
 			m.inline.WriteString("<" + href + ">")
@@ -395,8 +401,8 @@ func (m *mdWriter) title(n *html.Node) string {
 }
 
 // titleMarks are escaped in a title so it cannot end early, end a table
-// cell, start a code span or read as HTML.
-var titleMarks = strings.NewReplacer("`", "\\`", `\`, `\\`, `"`, `\"`, "<", `\<`, ">", `\>`, "|", `\|`)
+// cell, start a code span, or read as a link or HTML.
+var titleMarks = strings.NewReplacer("`", "\\`", "[", `\[`, "]", `\]`, `\`, `\\`, `"`, `\"`, "<", `\<`, ">", `\>`, "|", `\|`)
 
 func hasAttr(n *html.Node, key string) bool {
 	for _, a := range n.Attr {
