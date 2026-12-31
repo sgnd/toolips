@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"regexp"
 	"strings"
 
 	"github.com/yuin/goldmark/v2/extension"
@@ -107,18 +108,29 @@ func FormatMarkdown(src []byte) (string, error) {
 	return front + md, nil
 }
 
+// yamlKey and tomlKey are a line that sets a key in front matter.
+var (
+	yamlKey = regexp.MustCompile(`^[\pL\pN_"'][^:]*:(?:\s|$)`)
+	tomlKey = regexp.MustCompile(`^[\pL\pN_"'][^=]*=`)
+)
+
 // cutFrontMatter splits src after its front matter: a first line --- (YAML)
 // or +++ (TOML), up to the next line that is the same (or ... for YAML), its
-// line ends written as \n. A first line with an empty line after it is a rule,
-// and one that nothing closes starts no front matter.
+// line ends written as \n. A byte order mark before it and spaces after a
+// mark stay. A first line with an empty line after it is a rule; so is one
+// that nothing closes, or with no line that sets a key before the close.
 func cutFrontMatter(src []byte) (string, []byte) {
 	open, rest, ok := bytes.Cut(src, []byte("\n"))
-	mark := strings.TrimSuffix(string(open), "\r")
+	mark := strings.TrimRight(strings.TrimPrefix(string(open), "\ufeff"), " \t\r")
 	if !ok || (mark != "---" && mark != "+++") {
 		return "", src
 	}
+	key, hasKey := yamlKey, false
+	if mark == "+++" {
+		key = tomlKey
+	}
 	var front strings.Builder
-	front.WriteString(mark + "\n")
+	front.WriteString(strings.TrimSuffix(string(open), "\r") + "\n")
 	for first := true; len(rest) > 0; first = false {
 		var b []byte
 		b, rest, _ = bytes.Cut(rest, []byte("\n"))
@@ -127,9 +139,13 @@ func cutFrontMatter(src []byte) (string, []byte) {
 			break
 		}
 		front.WriteString(line + "\n")
-		if line == mark || (mark == "---" && line == "...") {
+		if end := strings.TrimRight(line, " \t"); end == mark || (mark == "---" && end == "...") {
+			if !hasKey {
+				break
+			}
 			return front.String(), rest
 		}
+		hasKey = hasKey || key.MatchString(line)
 	}
 	return "", src
 }
