@@ -310,12 +310,23 @@ func refuseInputsAsOutput(path string, inputs []string) error {
 	return nil
 }
 
+// notFound is INPUT_NOT_FOUND for the input path: "PATH: what". A "-" gets
+// words of its own: the commands that read standard input take it before
+// they look for a file, so here it was meant as standard input.
+func notFound(path, hint, what string) *out.Error {
+	if path == "-" {
+		return out.E(out.CodeInputNotFound, "save the input to a file and give its name (a file named - is ./-); for the arguments, run "+out.P.Help,
+			"- is not read as standard input here, and there is no file of that name")
+	}
+	return out.E(out.CodeInputNotFound, hint, "%s: %s", path, what)
+}
+
 // requireFiles returns an INPUT_NOT_FOUND error (exit 3) for the first path
 // that does not exist, so a missing input fails the same way everywhere.
 func requireFiles(paths []string) *out.Error {
 	for _, p := range paths {
 		if _, err := os.Stat(p); err != nil {
-			return out.E(out.CodeInputNotFound, "check the file path", "%s: no such file", p)
+			return notFound(p, "check the file path", "no such file")
 		}
 	}
 	return nil

@@ -88,7 +88,7 @@ Nothing is changed.`,
 			for i, p := range args {
 				fi, err := os.Lstat(p)
 				if err != nil {
-					rs[i].Error = out.E(out.CodeInputNotFound, "check the file path", "%s: no such file", p)
+					rs[i].Error = notFound(p, "check the file path", "no such file")
 					continue
 				}
 				f := fileFacts{File: p, Type: entryType(fi.Mode()), Bytes: fi.Size(), Mode: fmt.Sprintf("%04o", fi.Mode().Perm()), Modified: fi.ModTime().UTC()}
@@ -172,7 +172,7 @@ copies anywhere below.`, maxListed),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root := args[0]
 			if fi, err := os.Stat(root); err != nil {
-				return out.E(out.CodeInputNotFound, "check the folder path", "%s: no such folder", root)
+				return notFound(root, "check the folder path", "no such folder")
 			} else if !fi.IsDir() {
 				return out.Usage("%s is not a folder; use `toolips file show` for a file", root)
 			}
@@ -310,7 +310,7 @@ shorter. Different files are a result, not an error: the exit code is 0.`,
 			for i, p := range args {
 				fi, err := os.Stat(p)
 				if err != nil {
-					return out.E(out.CodeInputNotFound, "check the file path", "%s: no such file", p)
+					return notFound(p, "check the file path", "no such file")
 				}
 				if !fi.Mode().IsRegular() {
 					return out.Usage("%s is not a file", p)
@@ -415,7 +415,7 @@ changes nothing.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			from, to := args[0], args[1]
 			if _, err := os.Lstat(from); err != nil {
-				return out.E(out.CodeInputNotFound, "check the path", "%s: no such file or folder", from)
+				return notFound(from, "check the path", "no such file or folder")
 			}
 			if _, err := os.Lstat(to); err == nil {
 				return out.E(out.CodeOutputExists, "choose a new path; file move never replaces a file", "%s already exists", to)

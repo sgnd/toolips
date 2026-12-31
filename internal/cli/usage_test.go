@@ -165,3 +165,38 @@ func TestUnknownCommandSuggestsInText(t *testing.T) {
 		t.Errorf("json: exit %d, error %v", code, errOf(env))
 	}
 }
+
+// A "-" given to a command that does not read standard input is said not to
+// be read, with the code and exit of a missing file, and the hint does not
+// name the same command line again. A file named "-" is still a file.
+func TestDashWhereStandardInputIsNotRead(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{
+		{"document", "pdf", "show", "-"},
+		{"document", "pdf", "compress", "-", "--to", "o.pdf"},
+		{"document", "ebook", "read", "-"},
+		{"image", "resize", "-", "--width", "4"},
+		{"file", "hash", "-"},
+		{"file", "show", "-"},
+		{"file", "compare", "-", "-"},
+		{"file", "move", "-", "b"},
+		{"archive", "list", "-"},
+	} {
+		code, env := runFailure(t, append(args, "-o", "json"))
+		e := errOf(env)
+		msg, _ := e["message"].(string)
+		hint, _ := e["hint"].(string)
+		if code != out.ExitNotFound || e["code"] != "INPUT_NOT_FOUND" || !strings.Contains(msg, "- is not read as standard input here") {
+			t.Errorf("%v: exit %d, error %v", args, code, e)
+		}
+		if !strings.Contains(hint, "./-") || !strings.HasSuffix(hint, " --help`") {
+			t.Errorf("%v: hint %q; want ./- and the help of the command", args, hint)
+		}
+	}
+	if err := os.WriteFile("-", []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, env := runFailure(t, []string{"file", "hash", "./-", "-o", "json"}); code != 0 {
+		t.Errorf("./-: exit %d, %v", code, errOf(env))
+	}
+}
