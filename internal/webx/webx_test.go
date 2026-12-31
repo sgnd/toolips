@@ -90,6 +90,7 @@ func TestMarkdownDocumentKeepsTheParts(t *testing.T) {
 		"check boxes":        {`<ul><li><input type="checkbox"> a</li><li><p><input type="checkbox" checked> b</p></li></ul>`, "- [ ] a\n- [x] b\n"},
 		"check box in text":  {`<ul><li>a <input type="checkbox"> b</li></ul>`, "- a b\n"},
 		"title":              {`<a href="/x" title='a "b" <i> | &amp;#39;'>t</a>`, `[t](/x "a \"b\" \<i\> \| \&#39;")` + "\n"},
+		"backtick in title":  {"<a href=\"/x\" title=\"a`b\">t</a> <code>c</code>", "[t](/x \"a\\`b\") `c`\n"},
 		"line break":         {`<p>a <br>b</p>`, "a  \nb\n"},
 	} {
 		doc, err := Parse([]byte(tc.in))

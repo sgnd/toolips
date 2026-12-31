@@ -395,8 +395,8 @@ func (m *mdWriter) title(n *html.Node) string {
 }
 
 // titleMarks are escaped in a title so it cannot end early, end a table
-// cell or read as HTML.
-var titleMarks = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "<", `\<`, ">", `\>`, "|", `\|`)
+// cell, start a code span or read as HTML.
+var titleMarks = strings.NewReplacer("`", "\\`", `\`, `\\`, `"`, `\"`, "<", `\<`, ">", `\>`, "|", `\|`)
 
 func hasAttr(n *html.Node, key string) bool {
 	for _, a := range n.Attr {
