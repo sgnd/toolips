@@ -70,7 +70,7 @@ when a command of `toolips schema` was not run.
    The release pull request turns that section into `## vX.Y.Z - YYYY-MM-DD`.
 3. Open the pull request. CI runs lint and `make security` on Linux, the
    unit tests and `make e2e` on Linux, macOS and Windows, a cross build for
-   Linux, macOS and Windows, and the size and memory budgets below. On a
+   Linux, macOS and Windows, and the size, memory and start budgets below. On a
    pull request it also scans the commits for committed secrets
    (`scripts/secret-scan.sh`).
 
@@ -98,6 +98,13 @@ The binaries are those of `make bins` (`-trimpath -s -w`). The memory is the
 maximum resident set size that `/usr/bin/time` reports. The PDFs hold
 random image data, so the runs read and write the whole 50 MiB. The memory
 numbers were measured on 2026-12-22.
+
+The start budget is 50 ms for `toolips version` on Linux, for the fastest
+of 10 starts, from the start of the process to its end. In six CI runs of
+2026-12-30, `make e2e` took 7 to 11 ms (the median of each run) from one
+quick command to the next, with the check of its answer in between, and
+50 ms is over four times the slowest of those medians. One command in those
+runs took 470 ms, so a single start is no measure; the fastest of 10 is.
 
 The size budgets were first set on 2026-12-22, about 20% over the v1.0.0
 binaries. They were raised on 2026-12-28, for the 2026 command batch

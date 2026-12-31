@@ -420,7 +420,8 @@ that `make bins` builds (`-trimpath -s -w`), and the peak memory that
 
 The test PDFs hold random image data, so compress cannot shrink them.
 Your files will differ. Every CI run checks the size of the six release
-binaries and the peak memory of these two runs on Linux against the budgets
+binaries, the peak memory of these two runs and the start time of
+`toolips version` on Linux against the budgets
 in [CONTRIBUTING.md](CONTRIBUTING.md#size-and-memory-budgets), with the same
 script, and fails when one is over.
 
