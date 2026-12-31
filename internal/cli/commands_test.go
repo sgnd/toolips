@@ -371,6 +371,25 @@ func TestTLSFailureCodes(t *testing.T) {
 	}
 }
 
+// A server without TLS, asked with no scheme or with https://, is named as
+// such, and the hint gives the address to type; that address works.
+func TestPlainHTTPServerNamesTheAddress(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	host := srv.Listener.Addr().String()
+	for _, arg := range []string{host, "https://" + host + "/a?b=c"} {
+		code, env := runFailure(t, []string{"network", "http", "show", arg, "-o", "json"})
+		e, _ := env["error"].(map[string]any)
+		if code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" ||
+			e["message"] != host+" answers in plain HTTP, not HTTPS" || e["hint"] != "give the address with http://, as in http://"+host {
+			t.Errorf("%s: exit %d, error %v", arg, code, e)
+		}
+	}
+	if code, env := runFailure(t, []string{"network", "http", "show", "http://" + host, "-o", "json"}); code != 0 {
+		t.Errorf("the address of the hint: exit %d, %v", code, env)
+	}
+}
+
 // `network http show` prints the redirects, the status and the headers, and
 // no grade, score or list of missing headers.
 func TestHTTPShowCLI(t *testing.T) {

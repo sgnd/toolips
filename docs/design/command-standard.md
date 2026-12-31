@@ -8,7 +8,8 @@
 - The verbs are one closed list, with one meaning each. A test fails on a
   verb outside it.
 - Top-level about: `list`, `version`, `schema`, `completion`. There is no
-  `help` command: help is `--help` at each level.
+  `help` command: help is `--help` at each level, and `toolips help [COMMAND]`
+  is read as that flag.
 - One need, one command. There are no aliases: a removed or renamed name
   answers "unknown command".
 - The capability table (`internal/cli/table.go`) builds the tree, `schema`,

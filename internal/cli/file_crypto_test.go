@@ -139,6 +139,9 @@ func TestFileEncryptRefusesClassicKeys(t *testing.T) {
 	if code != 2 || errOf(env)["code"] != "USAGE" || !strings.Contains(errOf(env)["message"].(string), "post-quantum") {
 		t.Fatalf("exit %d %v", code, env)
 	}
+	if hint, _ := errOf(env)["hint"].(string); !strings.Contains(hint, "age-keygen -pq") || !strings.Contains(hint, ageURL) {
+		t.Errorf("hint %q does not say how to make a key pair and where the program comes from", hint)
+	}
 	empty := writeIn(t, d, "e.txt", "# nothing\n\n")
 	if code, _ := runFailure(t, []string{"file", "encrypt", src, "--recipient-file", empty, "-o", "json"}); code != 2 {
 		t.Fatalf("empty recipients: exit %d", code)

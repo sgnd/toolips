@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -244,7 +246,7 @@ func TestOldNamesAreUnknown(t *testing.T) {
 		{"secret", "scan"}, {"ct", "search"}, {"dns", "check"}, {"hash", "sum"},
 		{"hash", "verify"}, {"jwt", "decode"}, {"qr", "make"}, {"guide"}, {"guide", "install"},
 		{"document", "pdf", "info"}, {"document", "pdf", "to-image"}, {"document", "pdf", "pages"},
-		{"image", "grayscale"}, {"image", "watermark"}, {"image", "qr", "make"}, {"help"},
+		{"image", "grayscale"}, {"image", "watermark"}, {"image", "qr", "make"},
 		{"security", "secret", "check"}, {"network", "http", "check"},
 	}
 	for _, args := range old {
@@ -369,6 +371,61 @@ func TestListReadsTheTree(t *testing.T) {
 	if got["help"] || got[""] {
 		t.Errorf("list shows a help command: %v", got)
 	}
+}
+
+// `toolips help [COMMAND]` prints what `toolips [COMMAND] --help` prints.
+func TestHelpWordIsTheFlag(t *testing.T) {
+	printed := func(args ...string) (int, string) {
+		var code int
+		text := captureStdout(t, func() { code = executeArgs(args) })
+		return code, text
+	}
+	for _, c := range []struct{ word, flag []string }{
+		{[]string{"help"}, []string{"--help"}},
+		{[]string{"help", "file"}, []string{"file", "--help"}},
+		{[]string{"help", "document", "pdf", "merge"}, []string{"document", "pdf", "merge", "--help"}},
+		{[]string{"help", "file", "hash", "a.txt"}, []string{"file", "hash", "--help"}},
+		{[]string{"help", "file", "-o", "json"}, []string{"file", "--help"}},
+	} {
+		wantCode, want := printed(c.flag...)
+		code, got := printed(c.word...)
+		if code != 0 || wantCode != 0 || want == "" || got != want {
+			t.Errorf("%v: exit %d, not the help of %v:\n%s", c.word, code, c.flag, got)
+		}
+	}
+	for _, c := range []struct {
+		args []string
+		msg  string
+	}{
+		{[]string{"help", "nothing"}, `unknown command "nothing" for "toolips"`},
+		{[]string{"help", "file", "hahs"}, `unknown command "hahs" for "toolips file"`},
+	} {
+		code, env := runFailure(t, append(c.args, "-o", "json"))
+		if e, _ := env["error"].(map[string]any); code != out.ExitInvalid || e["code"] != "USAGE" || e["message"] != c.msg {
+			t.Errorf("%v: exit %d, error %v; want %s", c.args, code, e, c.msg)
+		}
+	}
+}
+
+// captureStdout is what f prints to standard output.
+func captureStdout(t *testing.T, f func()) string {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = file
+	defer func() { os.Stdout = old }()
+	f()
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 // topNames is the closed list of names at the top level (spec 2.2). A new

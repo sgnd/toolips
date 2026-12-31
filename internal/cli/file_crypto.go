@@ -112,7 +112,8 @@ func readRecipients(paths []string) ([]age.Recipient, error) {
 				continue
 			}
 			if !strings.HasPrefix(line, "age1pq1") {
-				return nil, out.Usage("%s line %d is not a post-quantum recipient (age1pq1...); make a key pair with `age-keygen -pq`", p, n)
+				return nil, out.Usage("%s line %d is not a post-quantum recipient (age1pq1...)", p, n).
+					WithHint("make a key pair with `age-keygen -pq`, a program of age v1.3.0 or newer: " + ageURL)
 			}
 			r, err := age.ParseHybridRecipient(line)
 			if err != nil {
@@ -132,6 +133,9 @@ func readRecipients(paths []string) ([]age.Recipient, error) {
 	return rs, nil
 }
 
+// ageURL is where age and its age-keygen come from.
+const ageURL = "https://github.com/FiloSottile/age"
+
 func fileEncrypt() *cobra.Command {
 	var recipientFiles []string
 	var passFile string
@@ -142,8 +146,10 @@ existing file is never replaced, also one that appears while it runs.
 
 With --recipient-file, the file is encrypted to post-quantum public keys:
 each line an age1pq1... recipient (ML-KEM-768 with X25519). Make a key pair
-with "age-keygen -pq"; a classic age1... key is refused. Give the flag more
-than once for several files.
+with "age-keygen -pq"; a classic age1... key is refused. age-keygen is not
+part of Toolips: it comes with age v1.3.0 or newer
+(` + ageURL + `). Give the flag more than once for
+several files.
 
 Without it, the file is encrypted with a passphrase (scrypt): from
 --passphrase-file (its first line, or - for standard input), or asked twice
