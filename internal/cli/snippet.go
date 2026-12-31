@@ -611,6 +611,11 @@ func runStep(ctx context.Context, args []string, input string, approved bool) st
 	c.Stderr = io.Discard
 	c.Stdin = nil
 	if err := c.Start(); err != nil {
+		if ctx.Err() != nil {
+			// The time ended between two steps: this one never ran.
+			r.Exit, r.Error = out.ExitFailed, out.E(out.CodeCancelled, "run it again", "the step was stopped")
+			return r
+		}
 		r.Exit, r.Error = out.ExitFailed, out.E(out.CodeCommandFailed, "run the step yourself", "cannot start the step: %v", err)
 		return r
 	}

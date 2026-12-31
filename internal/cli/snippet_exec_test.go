@@ -599,6 +599,19 @@ func TestWatchStepStoppedAfterItsAnswer(t *testing.T) {
 	}
 }
 
+// A step whose turn comes when the time has already ended never runs: it is
+// stopped, not failed.
+func TestStepAfterTheEndIsStopped(t *testing.T) {
+	jsonPrinter(t)
+	runAs(t, script(t, "echo '{\"ok\":true,\"command\":\"file.hash\",\"data\":{}}'"))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := runStep(ctx, []string{"file", "hash"}, "", false)
+	if r.OK || r.Error == nil || r.Error.Code != "CANCELLED" || r.Exit != 1 {
+		t.Errorf("step %+v; want CANCELLED, exit 1", r)
+	}
+}
+
 // exists says whether the file p is there.
 func exists(p string) func() bool {
 	return func() bool { _, err := os.Stat(p); return err == nil }
