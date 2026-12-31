@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,6 +53,7 @@ func Execute() int {
 		fmt.Fprintf(os.Stderr, "toolips: cannot open the run: %v\n", err)
 		return out.ExitFailed
 	}
+	out.P.TextToo = os.Getenv(stepTextEnv) == "1"
 	code := executeArgs(os.Args[1:])
 	finishRun(code)
 	return code
@@ -274,8 +276,21 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 	root.SetHelpCommandGroupID("builtins")
 	root.SetUsageTemplate(usageTemplate)
 	root.InitDefaultCompletionCmd()
+	root.InitDefaultVersionFlag()
+	addHelpFlags(root)
 	markUsageErrors(root)
 	return root
+}
+
+// addHelpFlags gives every command its --help now. cobra adds the flag only
+// to the command it runs, after it looked for that command: until then it
+// takes --help for a flag with a value, so the -o of "--help -o text" was
+// lost and "text" was read as a command.
+func addHelpFlags(cmd *cobra.Command) {
+	cmd.InitDefaultHelpFlag()
+	for _, sub := range cmd.Commands() {
+		addHelpFlags(sub)
+	}
 }
 
 // usageTemplate is cobra's, with the examples last: the root ends with its Start
@@ -382,11 +397,41 @@ func plural(n int, word string) string {
 	return word + "s"
 }
 
-// unknownCommand is the plain "unknown command" answer. It names no new path
-// for a removed name; a close spelling is offered by edit distance only.
+// synonyms are everyday words for a verb, with the verbs they may mean, best
+// first. A word is only ever a suggestion, never a second name.
+var synonyms = map[string][]string{
+	"info":     {"show"},
+	"view":     {"show", "read"},
+	"ls":       {"list"},
+	"remove":   {"delete"},
+	"delete":   {"remove"},
+	"rm":       {"remove", "delete"},
+	"join":     {"merge"},
+	"combine":  {"merge"},
+	"make":     {"create"},
+	"new":      {"create"},
+	"shrink":   {"compress"},
+	"diff":     {"compare"},
+	"verify":   {"check"},
+	"validate": {"check"},
+	"run":      {"exec"},
+	"unpack":   {"extract"},
+	"lock":     {"encrypt"},
+	"unlock":   {"decrypt"},
+}
+
+// unknownCommand is the plain "unknown command" answer. Its suggestion is a
+// command under the same group: the one a synonym means, else a close
+// spelling. It never names another path.
 func unknownCommand(c *cobra.Command, name string) error {
 	e := out.Usage("unknown command %q for %q", name, c.CommandPath())
 	e.Hint = "run `" + c.CommandPath() + " --help` to see the commands"
+	for _, verb := range synonyms[strings.ToLower(name)] {
+		if isChild(c, verb) {
+			e.Suggestion = verb
+			return e
+		}
+	}
 	c.SuggestionsMinimumDistance = 2
 	if s := c.SuggestionsFor(name); len(s) > 0 {
 		e.Suggestion = s[0]
@@ -499,8 +544,8 @@ func commandID(cmd *cobra.Command) string {
 }
 
 // inputOut puts the input of a command in its result, under the word of the
-// command's type: {"document": ["a.pdf"], ...}. The field holds a list for
-// every command, so its type never changes.
+// command's type: {"document": ["a.pdf"], ...}. The field holds a list, but
+// for a result that has a field of that name itself.
 type inputOut struct {
 	field  string
 	inputs []string
@@ -516,6 +561,14 @@ func (r inputOut) MarshalJSON() ([]byte, error) {
 		return body, nil
 	}
 	name, _ := marshalNoEscape(r.field)
+	// A result with a field of that name keeps its own (snippet exec has the
+	// name of the snippet): a key stands once in an object.
+	if bytes.Contains(body, append(slices.Clone(name), ':')) {
+		var own map[string]json.RawMessage
+		if json.Unmarshal(body, &own) == nil && own[r.field] != nil {
+			return body, nil
+		}
+	}
 	list, _ := marshalNoEscape(r.inputs)
 	head := append(append(append([]byte("{"), name...), ':'), list...)
 	if string(body) != "{}" {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -184,6 +185,11 @@ func replay(cmd *cobra.Command, r enginex.Run) error {
 	stdout, stderr, err := enginex.Answer(r.ID)
 	if err != nil {
 		return runError(cmd, r.ID, err)
+	}
+	if !out.P.TextToo {
+		// The run was started by a step of snippet exec, but this caller is
+		// none: the text form of the answer is not for it.
+		stderr, _, _ = bytes.Cut(stderr, []byte(out.TextMark))
 	}
 	errW := out.P.Err
 	if errW == nil {

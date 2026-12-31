@@ -147,7 +147,8 @@ func imageConvert() *cobra.Command {
 	var format string
 	cmd := &cobra.Command{
 		Long: `Save images as jpg, png or gif. The format is the extension of --to; with
---to-dir, or when --to has no known extension, --format says it (default png).`,
+--to-dir, or when --to has no known extension, --format says it (default png).
+WebP, BMP and TIFF are read but not written; HEIC and AVIF are neither.`,
 		Example: `  toolips image convert photo.webp --to photo.jpg
   toolips image convert photos --format png --to-dir png`,
 		Args: cobra.MinimumNArgs(1),
@@ -178,6 +179,9 @@ func convertFormat(to, format string) (imgx.Format, error) {
 	if to != "" {
 		f, err := imgx.ExtFormat(to)
 		if err != nil && format == "" {
+			if err := refuseFormat(to); err != nil {
+				return "", err
+			}
 			return "", out.Usage("%s has no extension that names jpg, png or gif; add one, or use --format", to)
 		}
 		fromExt = f
@@ -198,6 +202,15 @@ func convertFormat(to, format string) (imgx.Format, error) {
 		return fromFlag, nil
 	}
 	return imgx.FormatPNG, nil
+}
+
+// refuseFormat stops a --to whose extension names a picture format that
+// toolips does not write.
+func refuseFormat(to string) error {
+	if why := imgx.NotWritten(filepath.Ext(to)); why != "" {
+		return out.Usage("%s: %s", to, why).WithHint("give --to a name that ends in .jpg, .png or .gif")
+	}
+	return nil
 }
 
 func imageCrop() *cobra.Command {
@@ -409,6 +422,12 @@ func runImageBatch(cmd *cobra.Command, args []string, suffix string, outFormat f
 	}
 	if len(ins) > 1 && outPath != "" {
 		return out.Usage("--to is for a single file; use --to-dir for many")
+	}
+	// image convert --format names the format whatever the name of --to is.
+	if format, _ := cmd.Flags().GetString("format"); format == "" {
+		if err := refuseFormat(outPath); err != nil {
+			return err
+		}
 	}
 	rs := newResults(cmd, paths(ins))
 	read := readFiles(ins)

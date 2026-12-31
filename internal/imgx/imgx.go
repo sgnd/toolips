@@ -99,11 +99,30 @@ func ParseFormat(s string) (Format, error) {
 		return FormatPNG, nil
 	case "gif":
 		return FormatGIF, nil
-	case "webp":
-		return "", fmt.Errorf("webp can be read but not written; use jpg, png or gif")
 	default:
+		if why := NotWritten(s); why != "" {
+			return "", fmt.Errorf("%s; use jpg, png or gif", why)
+		}
 		return "", fmt.Errorf("unsupported format %q (use jpg, png or gif)", s)
 	}
+}
+
+// NotWritten says why toolips does not write the picture format that s (a name
+// or a file extension) names, or is "" for one it writes or does not know.
+func NotWritten(s string) string {
+	switch strings.ToLower(strings.TrimPrefix(s, ".")) {
+	case "webp":
+		return "WebP is read but not written"
+	case "bmp":
+		return "BMP is read but not written"
+	case "tif", "tiff":
+		return "TIFF is read but not written"
+	case "heic", "heif":
+		return "HEIC is neither read nor written"
+	case "avif":
+		return "AVIF is neither read nor written"
+	}
+	return ""
 }
 
 // SaveQuality is the JPEG quality Save writes.

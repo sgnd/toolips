@@ -20,11 +20,12 @@ func fileHash() *cobra.Command {
 
 Takes several files, a folder (one level deep) or a quoted glob; a file
 that exists is taken as named, also when its name holds *, ? or [, and
-so is the folder of a glob. A folder gives every file in it, dot files
-too, and a symlink to a file is hashed as the file it points to;
-"file list" differs: it leaves dot names out without --all and shows a
-symlink as a link. Text output is in the sha256sum format, so it
-can be saved and checked later with "toolips file check --sum-file FILE".
+so is the folder of a glob. A folder gives every file in it, hidden files
+(names that start with a dot) too, and a symlink to a file is hashed as the
+file it points to; "file list" differs: it leaves hidden files out without
+--all and shows a symlink as a link. Text output is in the sha256sum format,
+so it can be saved and checked later with
+"toolips file check --sum-file FILE".
 Saved with "> FILE", the output is JSON (not a terminal, so -o auto gives
 JSON); "file check" reads that too. Add -o text for a sha256sum file other
 tools read.

@@ -53,10 +53,12 @@ func (s schemaOut) Text() string {
 	return b.String()
 }
 
+// schemaFlags lists the flags of fs that are not in skip. --help is left
+// out: every command has it.
 func schemaFlags(fs *pflag.FlagSet, skip *pflag.FlagSet) []schemaFlag {
 	flags := []schemaFlag{}
 	fs.VisitAll(func(f *pflag.Flag) {
-		if skip != nil && skip.Lookup(f.Name) != nil {
+		if f.Name == "help" || (skip != nil && skip.Lookup(f.Name) != nil) {
 			return
 		}
 		flags = append(flags, schemaFlag{

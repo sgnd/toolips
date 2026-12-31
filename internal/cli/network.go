@@ -111,7 +111,7 @@ as a URL is not shown at all.`,
 				return out.Usage("%v", err)
 			}
 			if err != nil {
-				e := urlErr(cmd, err)
+				e := urlErr(cmd, args[0], err)
 				if e.Code == out.CodeTLSFailed.Name && !strings.Contains(args[0], "://") {
 					e.Hint = "no scheme was given, so https:// was used; " + e.Hint
 				}
@@ -193,19 +193,39 @@ func requireName(arg, what string) error {
 // server that speaks plain HTTP on an https address is told apart: the hint
 // is the command with the http:// address of that server. The port is always
 // named, as http:// alone would go to port 80, not to the one that answered.
-func urlErr(cmd *cobra.Command, err error) *out.Error {
+// The path is that of given, the address the person typed, as the request that
+// failed may be another one (robots.txt). It is left out when given has a query,
+// which a hint does not repeat, or names another server (a redirect).
+func urlErr(cmd *cobra.Command, given string, err error) *out.Error {
 	if u := new(url.Error); errors.Is(err, http.ErrSchemeMismatch) && errors.As(err, &u) {
 		if pu, perr := url.Parse(u.URL); perr == nil && pu.Hostname() != "" {
-			port := pu.Port()
-			if port == "" {
-				port = "443"
+			host := hostPort(pu)
+			path := ""
+			if raw, gerr := secx.HTTPURL(given); gerr == nil {
+				gu, _ := url.Parse(raw) // HTTPURL has parsed it
+				if strings.EqualFold(hostPort(gu), host) && gu.RawQuery == "" && !gu.ForceQuery && gu.EscapedPath() != "/" {
+					path = gu.EscapedPath()
+				}
 			}
-			host := net.JoinHostPort(pu.Hostname(), port)
-			return out.E(out.CodeHostUnreachable, "give the address with http://: run `"+cmd.CommandPath()+" "+shellQuote("http://"+host)+"`",
+			return out.E(out.CodeHostUnreachable, "give the address with http://: run `"+cmd.CommandPath()+" "+shellQuote("http://"+host+path)+"`",
 				"%s answers in plain HTTP, not HTTPS", host)
 		}
 	}
 	return netErr(cmd, err, out.CodeHostUnreachable, "check the URL and the network", err.Error())
+}
+
+// hostPort is the host and port u goes to, the port of its scheme when it
+// names none.
+func hostPort(u *url.URL) string {
+	port := u.Port()
+	switch {
+	case port != "":
+	case u.Scheme == "http":
+		port = "80"
+	default:
+		port = "443"
+	}
+	return net.JoinHostPort(u.Hostname(), port)
 }
 
 // netErr is the error of a network command: what classify knows of err (a

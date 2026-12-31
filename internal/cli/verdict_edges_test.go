@@ -47,6 +47,37 @@ func TestWebPageCheckFailsAtExactly400(t *testing.T) {
 	}
 }
 
+// An answer that names no Content-Type and is no web page: an error status is
+// named, with the code a page with that status gets, and a 200 is told in a
+// sentence.
+func TestWebPageWithoutAContentType(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header()["Content-Type"] = nil // no header, also not a guessed one
+		if r.URL.Path == "/boom" {
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+		_, _ = w.Write([]byte("plain words"))
+	}))
+	defer s.Close()
+	for _, c := range []struct {
+		verb, path string
+		exit       int
+		code, msg  string
+	}{
+		{"check", "/boom", out.ExitDenied, "HTTP_DENIED", s.URL + "/boom answered 500 Internal Server Error"},
+		{"read", "/boom", out.ExitDenied, "HTTP_DENIED", "the page answered 500 Internal Server Error"},
+		{"extract", "/boom", out.ExitDenied, "HTTP_DENIED", "the page answered 500 Internal Server Error"},
+		{"check", "/ok", out.ExitInvalid, "DATA_UNSUPPORTED", "the URL answered without a Content-Type, and what it sent is not a web page"},
+		{"read", "/ok", out.ExitInvalid, "DATA_UNSUPPORTED", "the URL answered without a Content-Type, and what it sent is not a web page"},
+		{"extract", "/ok", out.ExitInvalid, "DATA_UNSUPPORTED", "the URL answered without a Content-Type, and what it sent is not a web page"},
+	} {
+		code, env := runFailure(t, []string{"web", "page", c.verb, s.URL + c.path, "-o", "json"})
+		if e := errOf(env); code != c.exit || e["code"] != c.code || e["message"] != c.msg {
+			t.Errorf("%s %s: exit %d, error %v; want %s, %q", c.verb, c.path, code, e, c.code, c.msg)
+		}
+	}
+}
+
 func TestWebPageCheckCleanPageSaysNoProblems(t *testing.T) {
 	text := pageCheckOut{URL: "https://site.test/", Status: 200}.Text()
 	if !strings.Contains(text, "no problems found") {
@@ -140,6 +171,24 @@ func TestShortOutputFlagJoinedToItsValue(t *testing.T) {
 	all := so.String() + se.String()
 	if code != out.CodeUsage.Exit || strings.Contains(all, `"ok"`) || !strings.Contains(all, "USAGE") {
 		t.Errorf("-otext on a usage error: exit %d, answer %q; want it as text", code, all)
+	}
+}
+
+// A result that has a field of the input's name keeps that one, once; the
+// same name deeper in the result is another field.
+func TestInputFieldIsWrittenOnce(t *testing.T) {
+	for _, c := range []struct {
+		field string
+		data  any
+		want  string
+	}{
+		{"snippet", execOut{Snippet: "sums", Tier: "read", Steps: []stepRun{}}, `{"snippet":"sums","tier":"read","steps":[]}`},
+		{"file", map[string]any{"files": []any{map[string]any{"file": "a"}}}, `{"file":["x"],"files":[{"file":"a"}]}`},
+	} {
+		b, err := inputOut{field: c.field, inputs: []string{"x"}, data: c.data}.MarshalJSON()
+		if err != nil || string(b) != c.want {
+			t.Errorf("got %s (%v); want %s", b, err, c.want)
+		}
 	}
 }
 
