@@ -139,6 +139,52 @@ func TestImageConvertFormat(t *testing.T) {
 	}
 }
 
+// A --to that names a format toolips does not write is refused with the
+// reason, by every image command that takes its format from that name, and
+// nothing is written.
+func TestImageFormatNotWritten(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a.png")
+	writePNG(t, src, 8, 8)
+	refused := func(name, why string, args ...string) {
+		t.Helper()
+		to := filepath.Join(dir, name)
+		code, env := runFailure(t, append(append([]string{"image"}, args...), src, "--to", to, "-o", "json"))
+		if e := errOf(env); code != out.ExitInvalid || e["code"] != "USAGE" || e["message"] != to+": "+why {
+			t.Errorf("%v --to %s: exit %d, error %v; want %q", args, name, code, e, why)
+		}
+		if _, err := os.Stat(to); err == nil {
+			t.Errorf("%v wrote %s", args, name)
+		}
+	}
+	for name, why := range map[string]string{
+		"x.webp": "WebP is read but not written",
+		"x.WEBP": "WebP is read but not written",
+		"x.bmp":  "BMP is read but not written",
+		"x.tif":  "TIFF is read but not written",
+		"x.tiff": "TIFF is read but not written",
+		"x.heic": "HEIC is neither read nor written",
+		"x.avif": "AVIF is neither read nor written",
+	} {
+		refused(name, why, "convert")
+	}
+	for _, args := range [][]string{
+		{"compress"}, {"resize", "--width", "4"}, {"crop", "--width", "2", "--height", "2"},
+		{"rotate"}, {"edit", "--grayscale"}, {"strip"},
+	} {
+		refused("y.webp", "WebP is read but not written", args...)
+	}
+	// --format webp says the same.
+	code, env := runFailure(t, []string{"image", "convert", src, "--format", "webp", "-o", "json"})
+	if e := errOf(env); code != out.ExitInvalid || e["message"] != "WebP is read but not written; use jpg, png or gif" {
+		t.Errorf("--format webp: exit %d, error %v", code, e)
+	}
+	// A --format that is written still goes to the name given.
+	if code := runCaptured(t, []string{"image", "convert", src, "--format", "png", "--to", filepath.Join(dir, "z.webp"), "-o", "json"}); code != 0 {
+		t.Errorf("--format png --to z.webp: exit %d", code)
+	}
+}
+
 // The refusal names the exact command to run next, with --overwrite, quoted
 // for a shell: the expected text is written out here, not built.
 func TestOutputExistsHintNamesTheCommand(t *testing.T) {
