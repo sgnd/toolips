@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -368,6 +369,39 @@ func TestTLSFailureCodes(t *testing.T) {
 	code, env = runFailure(t, []string{"network", "tls", "check", "127.0.0.1", "--port", closedPort(t), "--timeout", "2s", "-o", "json"})
 	if e, _ := env["error"].(map[string]any); code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" {
 		t.Errorf("closed port: exit %d, error %v", code, e)
+	}
+}
+
+// A server without TLS, asked with no scheme or with https://, is named as
+// such, and the hint gives the address to type; that address works.
+func TestPlainHTTPServerNamesTheAddress(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	host := srv.Listener.Addr().String()
+	for _, c := range []struct{ command, arg string }{
+		{"network http show", host},
+		{"network http show", "https://" + host + "/a?b=c"},
+		{"web page read", "https://" + host},
+	} {
+		code, env := runFailure(t, append(strings.Fields(c.command), c.arg, "-o", "json"))
+		e, _ := env["error"].(map[string]any)
+		if code != out.ExitUnreachable || e["code"] != "HOST_UNREACHABLE" ||
+			e["message"] != host+" answers in plain HTTP, not HTTPS" || e["hint"] != "give the address with http://: run `toolips "+c.command+" http://"+host+"`" {
+			t.Errorf("%s %s: exit %d, error %v", c.command, c.arg, code, e)
+		}
+	}
+	if code, env := runFailure(t, []string{"network", "http", "show", "http://" + host, "-o", "json"}); code != 0 {
+		t.Errorf("the address of the hint: exit %d, %v", code, env)
+	}
+	// With no port in the address the server that answered is on 443.
+	for u, want := range map[string]string{
+		"https://site.test/a": "http://site.test:443",
+		"https://[::1]/":      "'http://[::1]:443'",
+	} {
+		e := urlErr(httpShow(), &url.Error{Op: "Get", URL: u, Err: http.ErrSchemeMismatch})
+		if !strings.Contains(e.Hint, " "+want+"`") {
+			t.Errorf("%s: hint %q does not name %s", u, e.Hint, want)
+		}
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -144,8 +145,11 @@ func executeArgs(args []string) int {
 	out.P.Version = Version
 	out.P.Start = time.Now()
 	root := newRoot()
-	root.SetArgs(args)
-	cmd, err := root.ExecuteC()
+	args, cmd, err := helpWords(root, args)
+	if err == nil {
+		root.SetArgs(args)
+		cmd, err = root.ExecuteC()
+	}
 	if err == nil {
 		return 0
 	}
@@ -180,6 +184,33 @@ func executeArgs(args []string) int {
 	}
 	setHintCommands(cmd)
 	return out.P.Fail(name, err)
+}
+
+// helpWords reads `toolips help [COMMAND]`, which people type out of habit, as
+// `toolips [COMMAND] --help`. It is a spelling of the flag, not a command: the
+// tree, `schema` and `list` do not hold it. Flags and the words after a
+// command are dropped; a word that names no command is the usual unknown
+// command, with that group.
+func helpWords(root *cobra.Command, args []string) ([]string, *cobra.Command, error) {
+	if len(args) == 0 || args[0] != "help" {
+		return args, nil, nil
+	}
+	at, takes := root, valueFlags(root)
+	for k := 1; k < len(args) && at.HasSubCommands(); k++ {
+		a := args[k]
+		if strings.HasPrefix(a, "-") {
+			if takes[strings.TrimLeft(a, "-")] {
+				k++ // the value of the flag
+			}
+			continue
+		}
+		i := slices.IndexFunc(at.Commands(), func(c *cobra.Command) bool { return c.Name() == a })
+		if i < 0 {
+			return args, at, unknownCommand(at, a)
+		}
+		at = at.Commands()[i]
+	}
+	return append(strings.Fields(at.CommandPath())[1:], "--help"), at, nil
 }
 
 func isRelease(v string) bool {
@@ -237,7 +268,8 @@ commands ask your DNS resolver, and "network domain list" asks crt.sh.`,
 	root.Version = Version
 	root.SetVersionTemplate(versionOut{Version: Version, Go: runtime.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH}.Text())
 	buildTree(root)
-	// Help is `--help` at each level. There is no `help` command.
+	// Help is `--help` at each level. There is no `help` command: helpWords
+	// reads the word as the flag.
 	root.SetHelpCommand(&cobra.Command{Hidden: true})
 	root.SetHelpCommandGroupID("builtins")
 	root.SetUsageTemplate(usageTemplate)

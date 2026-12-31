@@ -126,7 +126,7 @@ Markdown, so do not format a file that has them. Left out:
 
 The result is printed, or written to --to.`,
 		Example: `  toolips document markdown format notes.md
-  toolips document markdown format notes.md --to notes.md.tidy`,
+  toolips document markdown format notes.md --to notes-tidy.md`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			src, err := readDataBytes(cmd, args)
