@@ -188,16 +188,21 @@ func executeArgs(args []string) int {
 
 // helpWords reads `toolips help [COMMAND]`, which people type out of habit, as
 // `toolips [COMMAND] --help`. It is a spelling of the flag, not a command: the
-// tree, `schema` and `list` do not hold it. Words after a command are dropped;
-// a word that names no command is the usual unknown command, with that group.
+// tree, `schema` and `list` do not hold it. Flags and the words after a
+// command are dropped; a word that names no command is the usual unknown
+// command, with that group.
 func helpWords(root *cobra.Command, args []string) ([]string, *cobra.Command, error) {
 	if len(args) == 0 || args[0] != "help" {
 		return args, nil, nil
 	}
-	at := root
-	for _, a := range args[1:] {
-		if strings.HasPrefix(a, "-") || !at.HasSubCommands() {
-			break
+	at, takes := root, valueFlags(root)
+	for k := 1; k < len(args) && at.HasSubCommands(); k++ {
+		a := args[k]
+		if strings.HasPrefix(a, "-") {
+			if takes[strings.TrimLeft(a, "-")] {
+				k++ // the value of the flag
+			}
+			continue
 		}
 		i := slices.IndexFunc(at.Commands(), func(c *cobra.Command) bool { return c.Name() == a })
 		if i < 0 {

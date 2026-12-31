@@ -74,7 +74,7 @@ func fetchErr(cmd *cobra.Command, u string, err error) error {
 	if secx.ErrNotFollowed(err) {
 		return softFail(cmd, webFail{URL: u}, out.E(out.CodeHTTPDenied, "name the URL it points to, if you mean to reach it", "%v", err))
 	}
-	return softFail(cmd, webFail{URL: u}, netErr(cmd, err, out.CodeHostUnreachable, "check the URL and the network", err.Error()))
+	return softFail(cmd, webFail{URL: u}, urlErr(cmd, err))
 }
 
 // shownURL is the URL that answered, without a user name and password.

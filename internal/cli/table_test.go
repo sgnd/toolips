@@ -386,6 +386,8 @@ func TestHelpWordIsTheFlag(t *testing.T) {
 		{[]string{"help", "document", "pdf", "merge"}, []string{"document", "pdf", "merge", "--help"}},
 		{[]string{"help", "file", "hash", "a.txt"}, []string{"file", "hash", "--help"}},
 		{[]string{"help", "file", "-o", "json"}, []string{"file", "--help"}},
+		{[]string{"help", "-o", "json", "file"}, []string{"file", "--help"}},
+		{[]string{"help", "--output=json", "file"}, []string{"file", "--help"}},
 	} {
 		wantCode, want := printed(c.flag...)
 		code, got := printed(c.word...)

@@ -111,7 +111,7 @@ as a URL is not shown at all.`,
 				return out.Usage("%v", err)
 			}
 			if err != nil {
-				e := netErr(cmd, err, out.CodeHostUnreachable, "check the URL and the network", err.Error())
+				e := urlErr(cmd, err)
 				if e.Code == out.CodeTLSFailed.Name && !strings.Contains(args[0], "://") {
 					e.Hint = "no scheme was given, so https:// was used; " + e.Hint
 				}
@@ -189,11 +189,28 @@ func requireName(arg, what string) error {
 	return nil
 }
 
+// urlErr is the error of a command that fetches the URL it was given. A
+// server that speaks plain HTTP on an https address is told apart: the hint
+// is the command with the http:// address of that server. The port is always
+// named, as http:// alone would go to port 80, not to the one that answered.
+func urlErr(cmd *cobra.Command, err error) *out.Error {
+	if u := new(url.Error); errors.Is(err, http.ErrSchemeMismatch) && errors.As(err, &u) {
+		if pu, perr := url.Parse(u.URL); perr == nil && pu.Hostname() != "" {
+			port := pu.Port()
+			if port == "" {
+				port = "443"
+			}
+			host := net.JoinHostPort(pu.Hostname(), port)
+			return out.E(out.CodeHostUnreachable, "give the address with http://: run `"+cmd.CommandPath()+" "+shellQuote("http://"+host)+"`",
+				"%s answers in plain HTTP, not HTTPS", host)
+		}
+	}
+	return netErr(cmd, err, out.CodeHostUnreachable, "check the URL and the network", err.Error())
+}
+
 // netErr is the error of a network command: what classify knows of err (a
 // host that did not answer in time), else code with hint and the message
-// msg. A timeout hint names --timeout where the command has it. A server
-// that speaks plain HTTP on an https address is told apart: the address
-// needs http://.
+// msg. A timeout hint names --timeout where the command has it.
 func netErr(cmd *cobra.Command, err error, code out.Code, hint, msg string) *out.Error {
 	var cve *tls.CertificateVerificationError
 	if errors.As(err, &cve) {
@@ -207,11 +224,6 @@ func netErr(cmd *cobra.Command, err error, code out.Code, hint, msg string) *out
 			}
 		}
 		return out.E(out.CodeTLSFailed, "an internal host often uses its own CA: run `toolips network tls check "+host+"` to see the certificate it sent", "the certificate is not trusted on this machine: %v", cve.Err)
-	}
-	if u := new(url.Error); errors.Is(err, http.ErrSchemeMismatch) && errors.As(err, &u) {
-		if pu, perr := url.Parse(u.URL); perr == nil && pu.Host != "" {
-			return out.E(code, "give the address with http://, as in http://"+pu.Host, "%s answers in plain HTTP, not HTTPS", pu.Host)
-		}
 	}
 	if e, ok := classify(err); ok {
 		if e.Code == out.CodeHostTimeout.Name && cmd.Flags().Lookup("timeout") != nil {
