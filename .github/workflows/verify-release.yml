@@ -228,10 +228,11 @@ jobs:
           }
           Write-Output "::error::the Scoop manifest is $($m.version), not $want; see CONTRIBUTING.md, `"The Scoop manifest`""
           exit 1
-      # Scoop is not on the runner; its own installer, from its own site
+      # Scoop is not on the runner; its own installer, at the commit of
+      # ScoopInstaller/Install that get.scoop.sh served on 2026-12-31
       - name: Install Scoop
         run: |
-          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile "$env:RUNNER_TEMP\install-scoop.ps1"
+          Invoke-RestMethod -Uri https://raw.githubusercontent.com/ScoopInstaller/Install/e983215f03f87e63e341337fe106fb5fc9c35bd1/install.ps1 -OutFile "$env:RUNNER_TEMP\install-scoop.ps1"
           & "$env:RUNNER_TEMP\install-scoop.ps1" -RunAsAdmin
           Join-Path $env:USERPROFILE 'scoop\shims' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
       # the README's lines

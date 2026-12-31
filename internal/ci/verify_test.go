@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -100,5 +101,14 @@ func TestVerifyChecksTheGoInstallBinary(t *testing.T) {
 		if failed != want {
 			t.Errorf("%q: failed %v, want %v:\n%s", line, failed, want, out)
 		}
+	}
+}
+
+// The Scoop installer that the Windows job runs is one fixed commit, not
+// whatever its site serves that day.
+func TestVerifyPinsTheScoopInstaller(t *testing.T) {
+	step := stepScript(t, "verify-release.yml", "Install Scoop")
+	if !regexp.MustCompile(`-Uri https://raw\.githubusercontent\.com/ScoopInstaller/Install/[0-9a-f]{40}/install\.ps1 `).MatchString(step) {
+		t.Errorf("the Scoop installer is not fetched at a commit:\n%s", step)
 	}
 }
