@@ -2,10 +2,16 @@
 
 All notable changes to Toolips are listed here.
 
-## Unreleased
+## v1.5.3 - 2027-01-01
+
+A patch: Markdown keeps the language of code blocks, and smaller fixes found in a newcomer walk.
 
 ### Changed
 
+- The help of every command and level ends with examples (`completion` aside), and `toolips --help` with a short list of where to start. The help of `-o` says what `auto` is.
+- `snippet exec --timeout` without `--watch` answers `CANCELLED`, not `COMMAND_FAILED`, when the time ends a step that had printed its ok answer but not ended, or a step that had not started. The exit code stays 1.
+- A backtick and a backslash in a web address are written as `%60` and `%5C`: link, image and canonical addresses in `web page read`, `web page extract`, `document html read`, the Markdown commands, and the text of HTML mail and EPUB books. The address means the same.
+- `toolips schema` no longer lists `--help` as a flag of `schema` itself; no other command listed it.
 - `toolips help [COMMAND]` prints the help of that command, as `toolips [COMMAND] --help` does (exit 0). Before, it was an unknown command (exit 2).
 - `web page check` on an answer of 400 or more that is no web page is `HTTP_DENIED` (exit 5) and names the status, as for an HTML page. Before, it was `DATA_UNSUPPORTED` (exit 2), without the status.
 - `image compress`, `resize`, `crop`, `rotate`, `edit` and `strip` refuse a `--to` that names a format Toolips does not write (`.webp`, `.bmp`, `.tif`, `.tiff`, `.heic`, `.heif`, `.avif`) as `USAGE` (exit 2). Before, they wrote another format under that name (exit 0).
@@ -23,6 +29,9 @@ All notable changes to Toolips are listed here.
 - `web page read`, `extract` and `check` say in a sentence that an answer without a Content-Type is no web page, where they said `answered -`.
 - `image convert` says that WebP, BMP and TIFF are read but not written, and that HEIC and AVIF are neither.
 - `file encrypt` says where `age-keygen` comes from.
+- `snippet exec --watch` counts a file as stopped (`data.stopped`), not failed, when `--timeout` ends its step after the step printed its answer but before its process ended, or right before the step started.
+- The README says how to install with `go install`.
+- The README and the agent skill say that the `web` commands and `engine install` use `HTTP_PROXY` or `HTTPS_PROXY` when set, as `network http show` and `network domain list` do.
 - `document markdown format` and `document html convert` keep the language of code blocks, table alignment, link and image titles, task list boxes, the lines of a code block and the text of table cells. The help says what is left out. `web page read` and the text of HTML mail and EPUB books get the same, but `web page read` leaves titles out.
 - In all of these, text that looks like a list, a rule or a mark stays text; a link around blocks gives each block the link; and a link with no text and a relative address is written as a link.
 - Every PDF command names a PDF that is damaged, empty or no PDF in plain words, where it gave the last words of the PDF library. `document pdf check` names `--strict` only when it was given.
