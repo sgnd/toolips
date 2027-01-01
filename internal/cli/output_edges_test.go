@@ -22,11 +22,18 @@ func TestSizesNoteGivesTheExactShare(t *testing.T) {
 	if err := os.WriteFile(in, make([]byte, 200), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(to, make([]byte, 150), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got := sizesNote(in, to); got != "200 bytes to 150 bytes (75%)" {
-		t.Errorf("got %q, want 200 bytes to 150 bytes (75%%)", got)
+	for size, want := range map[int]string{
+		150: "200 bytes to 150 bytes (75%)",
+		200: "200 bytes to 200 bytes (100%)",
+		201: "200 bytes to 201 bytes (100%), larger than the input",
+		270: "200 bytes to 270 bytes (135%), larger than the input",
+	} {
+		if err := os.WriteFile(to, make([]byte, size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := sizesNote(in, to); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
 	}
 }
 

@@ -181,9 +181,9 @@ use [AGENTS.md](AGENTS.md).
 | `document pdf form show` | The fields of a PDF form: name, type, value, default, options, locked, pages |
 | `document pdf form edit` | Fill a PDF form from a JSON object of field names and values (`--from`); an unknown field or a value of the wrong kind writes nothing |
 | `document markdown convert` | Markdown (CommonMark, GitHub tables and strikethrough) to a whole HTML5 document, or the body only with `--fragment`; raw HTML in the Markdown and links whose scheme may run code are left out, and a check refuses HTML with a script, event handler or `javascript:` address. PDF and Word need an engine: `ENGINE_MISSING` |
-| `document markdown format` | Markdown written again in one style: `#` headings, `-` lists, fenced code, pipe tables, links in place; raw HTML keeps its text only |
+| `document markdown format` | Markdown written again in one style: `#` headings, `-` lists, fenced code with its language, pipe tables, task lists, links in place; front matter stays as it is; raw HTML keeps its text only; footnotes are read as plain Markdown |
 | `document html read` | The title, meta data, headings, links (relative ones as written), images and number of words of an HTML file; nothing is fetched |
-| `document html convert` | All of an HTML file's body as Markdown; scripts, styles, frames and form fields left out |
+| `document html convert` | All of an HTML file's body as Markdown, code blocks with their language; scripts, styles, frames and form fields left out |
 | `document html format` | HTML pretty-printed (`--indent`, 2 unless given) or with `--minify`; pre, textarea, script and style stay as they are |
 | `document mail read` | A mail message (.eml, up to 64 MiB): its header as `network email read` shows it, its text (text/plain, else the HTML as Markdown) and its attachments |
 | `document mail extract` | Save the attachments of a message into a folder (`--to-dir`, `--name` to choose); each is written under the last part of its name, never outside the folder; up to 500 files |
@@ -308,7 +308,8 @@ opens the file.
 Global flags: `-o text\|json\|auto`, `--pretty`, `--dry-run` (writes), `--yes`
 (a person's yes; an agent adds it only after you agreed).
 File output: `--to` (one file; its extension names the format where the
-command writes several, and a PDF merge writes a PDF whatever the name) and
+command writes several, and a PDF merge writes a PDF whatever the name, and its
+note says so when the name does not end in `.pdf`) and
 `--to-dir` (many results); `-` is not taken for either. An argument that
 names a file or folder that exists is that file or folder, also when its
 name holds `*`, `?` or `[`; only one that names nothing is read as a glob,

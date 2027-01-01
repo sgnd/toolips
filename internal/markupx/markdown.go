@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"regexp"
 	"strings"
 
 	"github.com/yuin/goldmark/v2/extension"
@@ -25,21 +26,20 @@ import (
 // check that it did not.
 var ErrUnsafe = errors.New("the HTML written holds a script, an event handler or a javascript: URL")
 
-// newParser is a CommonMark parser with GitHub's tables and strikethrough.
-func newParser() parser.Parser {
-	return parser.New(parser.WithExtensions(extension.NewTableParser(), extension.NewStrikethroughParser()))
-}
-
-// render writes the HTML of the Markdown src. safe leaves out raw HTML in the Markdown
-// and links whose scheme may run code (javascript:, vbscript:, file:, and
-// data: other than pictures).
+// render writes the HTML of the Markdown src: CommonMark with GitHub's
+// tables and strikethrough. safe leaves out raw HTML in the Markdown and
+// links whose scheme may run code (javascript:, vbscript:, file:, and data:
+// other than pictures). Without safe, for FormatMarkdown, it reads GitHub's
+// task lists too, so their check boxes are not text.
 func render(src []byte, safe bool) ([]byte, error) {
+	exts := []parser.Extension{extension.NewTableParser(), extension.NewStrikethroughParser()}
 	opts := []ghtml.Option{ghtml.WithExtensions(extension.NewTableHTMLRenderer(), extension.NewStrikethroughHTMLRenderer())}
 	if !safe {
-		opts = append(opts, ghtml.WithUnsafe())
+		exts = append(exts, extension.NewTaskListItemParser())
+		opts = append(opts, ghtml.WithExtensions(extension.NewTaskListItemHTMLRenderer()), ghtml.WithUnsafe())
 	}
 	var b bytes.Buffer
-	if err := ghtml.New(opts...).Render(&b, src, newParser().Parse(src)); err != nil {
+	if err := ghtml.New(opts...).Render(&b, src, parser.New(parser.WithExtensions(exts...)).Parse(src)); err != nil {
 		return nil, err
 	}
 	return b.Bytes(), nil
@@ -84,10 +84,12 @@ func firstHeading(body []byte) string {
 }
 
 // FormatMarkdown writes src again in one style: ATX headings (#), - for
-// list items, ``` fences, * and ** for emphasis, pipe tables, and link
-// reference definitions written in place. Raw HTML in the Markdown keeps
-// its text only, and the marks in text are escaped.
+// list items, ``` fences with their language, * and ** for emphasis, pipe
+// tables, and link reference definitions written in place. Front matter
+// stays as it is. Raw HTML in the Markdown keeps its text only, and the marks
+// in text are escaped.
 func FormatMarkdown(src []byte) (string, error) {
+	front, src := cutFrontMatter(src)
 	body, err := render(src, false)
 	if err != nil {
 		return "", err
@@ -98,9 +100,54 @@ func FormatMarkdown(src []byte) (string, error) {
 	}
 	md := webx.MarkdownDocument(node)
 	if md == "\n" {
-		return "", nil
+		return front, nil
 	}
-	return md, nil
+	if front != "" {
+		front += "\n"
+	}
+	return front + md, nil
+}
+
+// yamlKey and tomlKey are a line that sets a key in front matter.
+var (
+	yamlKey = regexp.MustCompile(`^[\pL\pN_"'][^:]*:(?:\s|$)`)
+	tomlKey = regexp.MustCompile(`^[\pL\pN_"'][^=]*=`)
+)
+
+// cutFrontMatter splits src after its front matter: a first line --- (YAML)
+// or +++ (TOML), up to the next line that is the same (or ... for YAML), its
+// line ends written as \n. A byte order mark before it and spaces after a
+// mark stay. A first line with an empty line after it is a rule; so is one
+// that nothing closes, or with no line that sets a key before the close.
+func cutFrontMatter(src []byte) (string, []byte) {
+	open, rest, ok := bytes.Cut(src, []byte("\n"))
+	mark := strings.TrimRight(strings.TrimPrefix(string(open), "\ufeff"), " \t\r")
+	if !ok || (mark != "---" && mark != "+++") {
+		return "", src
+	}
+	key, hasKey := yamlKey, false
+	if mark == "+++" {
+		key = tomlKey
+	}
+	var front strings.Builder
+	front.WriteString(strings.TrimSuffix(string(open), "\r") + "\n")
+	for first := true; len(rest) > 0; first = false {
+		var b []byte
+		b, rest, _ = bytes.Cut(rest, []byte("\n"))
+		line := strings.TrimSuffix(string(b), "\r")
+		if first && strings.TrimSpace(line) == "" {
+			break
+		}
+		front.WriteString(line + "\n")
+		if end := strings.TrimRight(line, " \t"); end == mark || (mark == "---" && end == "...") {
+			if !hasKey {
+				break
+			}
+			return front.String(), rest
+		}
+		hasKey = hasKey || key.MatchString(line)
+	}
+	return "", src
 }
 
 // CheckSafe returns ErrUnsafe when b, read as HTML, holds a script, style,

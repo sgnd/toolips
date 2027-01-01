@@ -15,6 +15,7 @@ import (
 
 	"github.com/sgnd/toolips/internal/out"
 	"github.com/sgnd/toolips/internal/pdfx"
+	"github.com/sgnd/toolips/internal/pdfx/pdftest"
 )
 
 // fivePages writes a PDF whose pages are squares of 10, 20, 30, 40 and 50
@@ -676,21 +677,16 @@ func runTextErr(t *testing.T, args []string) (code int, stdout, stderr string) {
 	return code, so.String(), se.String()
 }
 
-// hostilePDF is a PDF whose page tree names a type that holds an escape
-// sequence (a terminal title change). What pdfcpu says about it is text from
-// the file.
-func hostilePDF(t *testing.T) string {
+// hostilePDF is a PDF whose page tree names the type name for its page, such
+// as one that holds an escape sequence. What pdfcpu says about it is text
+// from the file.
+func hostilePDF(t *testing.T, name string) string {
 	t.Helper()
-	body := "%PDF-1.7\n" +
-		"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
-		"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
-		"3 0 obj\n<< /Type /Pa#1B#5D0;TITLE#07ge /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n" +
-		"trailer\n<< /Size 4 /Root 1 0 R >>\n%%EOF\n"
-	p := filepath.Join(t.TempDir(), "evil.pdf")
-	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return p
+	return writeNamed(t, "evil.pdf", pdftest.Assemble([]string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /" + name + " /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+	}, ""))
 }
 
 // controlsIn lists what a terminal may act on that is left in s: a control
@@ -709,14 +705,16 @@ func controlsIn(s string) []string {
 }
 
 // What a PDF says about itself in an error never reaches a terminal as a
-// control sequence, for the commands that read PDFs.
+// control sequence, for the commands that read PDFs. Only check --strict
+// repeats it, as text. The name holds a change of the terminal's title.
 func TestPDFErrorsNeverPrintControlSequences(t *testing.T) {
-	evil := hostilePDF(t)
+	evil := hostilePDF(t, "Pa#1B#5D0;TITLE#07ge")
 	for _, args := range [][]string{
 		{"document", "pdf", "page", "list", evil},
 		{"document", "pdf", "page", "move", evil, "--pages", "1", "--after", "0", "--to", filepath.Join(t.TempDir(), "o.pdf")},
 		{"document", "pdf", "show", evil},
 		{"document", "pdf", "compress", evil, "--to", filepath.Join(t.TempDir(), "c.pdf")},
+		{"document", "pdf", "check", evil, "--strict"},
 	} {
 		code, _, stderr := runTextErr(t, args)
 		if code == 0 {
@@ -725,8 +723,8 @@ func TestPDFErrorsNeverPrintControlSequences(t *testing.T) {
 		if c := controlsIn(stderr); len(c) != 0 {
 			t.Errorf("%v: stderr carries control characters %q: %q", args, c, stderr)
 		}
-		if !strings.Contains(stderr, `Pa\x1b]0;TITLE\x07ge`) {
-			t.Errorf("%v: stderr %q does not show the name from the file as text", args, stderr)
+		if strict := args[len(args)-1] == "--strict"; strings.Contains(stderr, `Pa\x1b]0;TITLE\x07ge`) != strict {
+			t.Errorf("%v: stderr %q; want the name from the file, as text, only with --strict", args, stderr)
 		}
 	}
 }
@@ -734,18 +732,11 @@ func TestPDFErrorsNeverPrintControlSequences(t *testing.T) {
 // The same with a raw byte in the file that is not UTF-8: 0x9b is the control
 // that starts a sequence in a terminal in 8-bit mode.
 func TestPDFErrorsNeverPrintRawControlBytes(t *testing.T) {
-	body := "%PDF-1.7\n" +
-		"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
-		"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
-		"3 0 obj\n<< /Type /Pa\x9bge /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n" +
-		"trailer\n<< /Size 4 /Root 1 0 R >>\n%%EOF\n"
-	evil := filepath.Join(t.TempDir(), "raw.pdf")
-	if err := os.WriteFile(evil, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	evil := hostilePDF(t, "Pa\x9bge")
 	for _, args := range [][]string{
 		{"document", "pdf", "page", "list", evil},
 		{"document", "pdf", "show", evil},
+		{"document", "pdf", "check", evil, "--strict"},
 	} {
 		code, _, stderr := runTextErr(t, args)
 		if code == 0 {
@@ -754,8 +745,8 @@ func TestPDFErrorsNeverPrintRawControlBytes(t *testing.T) {
 		if c := controlsIn(stderr); len(c) != 0 {
 			t.Errorf("%v: stderr carries %q: %q", args, c, stderr)
 		}
-		if !strings.Contains(stderr, `Pa\x9bge`) {
-			t.Errorf("%v: stderr %q does not show the name from the file as text", args, stderr)
+		if strict := args[len(args)-1] == "--strict"; strings.Contains(stderr, `Pa\x9bge`) != strict {
+			t.Errorf("%v: stderr %q; want the name from the file, as text, only with --strict", args, stderr)
 		}
 	}
 }

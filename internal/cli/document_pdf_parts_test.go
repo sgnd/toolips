@@ -318,3 +318,40 @@ func TestPDFImageExtractWithoutPictures(t *testing.T) {
 		t.Errorf("exit %d, text %q", code, text)
 	}
 }
+
+// Every command that writes one PDF writes it to the name given, and says
+// so when the name does not end in .pdf: in a dry run, and in the note of
+// the real one.
+func TestAPDFUnderAnotherNameIsNoted(t *testing.T) {
+	const want = "the output is a PDF, though its name does not end in .pdf"
+	in := plainPDF(t)
+	img := filepath.Join(t.TempDir(), "p.png")
+	writePNG(t, img, 8, 8)
+	pw := writeText(t, "pw", "s3cret-pass\n")
+	for name, args := range map[string][]string{
+		"merge":   {"document", "pdf", "merge", in, in},
+		"rotate":  {"document", "pdf", "rotate", in},
+		"shrink":  {"document", "pdf", "compress", in},
+		"lock":    {"document", "pdf", "encrypt", in, "--password-file", pw},
+		"extract": {"document", "pdf", "page", "extract", in, "--pages", "1"},
+		"move":    {"document", "pdf", "page", "move", in, "--pages", "2", "--after", "0"},
+		"edit":    {"document", "pdf", "edit", in, "--number"},
+		"resize":  {"document", "pdf", "resize", in, "--paper", "A4"},
+		"strip":   {"document", "pdf", "strip", in},
+		"images":  {"image", "merge", img},
+	} {
+		for file, noted := range map[string]bool{"out.txt": true, "out": true, "out.pdf": false, "OUT2.PDF": false} {
+			to := filepath.Join(t.TempDir(), file)
+			for _, dry := range []string{"--dry-run", "--dry-run=false"} {
+				code, env := runFailure(t, append(slices.Clone(args), "--to", to, dry, "-o", "json"))
+				note, _ := dataOf(env)["note"].(string)
+				if code != 0 || strings.Contains(note, want) != noted {
+					t.Errorf("%s to %s, %s: exit %d, note %q, error %v; want the name noted: %v", name, file, dry, code, note, errOf(env), noted)
+				}
+			}
+			if b, err := os.ReadFile(to); err != nil || !strings.HasPrefix(string(b), "%PDF-") {
+				t.Errorf("%s to %s: no PDF was written there: %v", name, file, err)
+			}
+		}
+	}
+}

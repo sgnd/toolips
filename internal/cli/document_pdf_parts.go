@@ -48,7 +48,7 @@ with the problems found; it does not fail the check, so read its problems.`,
 				}
 				c, err := pdfx.CheckFile(context.Background(), f, strict)
 				if err != nil {
-					rs[i].Error = pdfErr("check the input PDF, or run without --strict", err, f)
+					rs[i].Error = checkErr(err, f, strict)
 					continue
 				}
 				res.Files = append(res.Files, checkFile{File: f, Valid: true, Check: c})
@@ -65,6 +65,21 @@ with the problems found; it does not fail the check, so read its problems.`,
 	}
 	cmd.Flags().BoolVar(&strict, "strict", false, "hold the file to the PDF specification")
 	return cmd
+}
+
+// checkErr is pdfErr for the check. With --strict the library's own words
+// stay, after the plain ones: they name the rule that the file breaks.
+func checkErr(err error, file string, strict bool) *out.Error {
+	e := pdfErr("check the input PDF", err, file)
+	if !strict || e.Code != out.CodePDFInvalid.Name || !looksLikePDF(file) {
+		return e
+	}
+	if pdfx.Damaged(context.Background(), file) {
+		e.Message += " (" + rootCause(err) + ")"
+		return e
+	}
+	return out.E(out.CodePDFInvalid, "to check it as the other commands read it, run it without --strict",
+		"%s does not follow the PDF specification: %s", file, rootCause(err))
 }
 
 // unchecked counts the signatures that could not be checked in full here.
@@ -164,9 +179,9 @@ func pdfWrite(cmd *cobra.Command, args []string, suffix, doing string, check fun
 		return err
 	}
 	if g.dryRun {
-		return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
+		return done(cmd, pdfOut(outPath, signed, "would write "+outPath))
 	}
-	files := newFilesOut([]string{outPath}, signedNote(signed))
+	files := pdfOut(outPath, signed)
 	res, err := run(args[0], outPath, files)
 	if err != nil {
 		return pageErr(err, args...)

@@ -28,7 +28,8 @@ func pdfMerge() *cobra.Command {
 		Long: `Write one PDF with the pages of every input, in the order given. A quoted
 glob ("*.pdf") is read as its files, in name order. Each input becomes a
 bookmark named by its file name. Without --to it writes merged.pdf in the
-current folder.
+current folder. The output is a PDF whatever its name; the result says so
+when the name does not end in .pdf.
 
 ` + signedHelp,
 		Example: `  toolips document pdf merge a.pdf b.pdf --to all.pdf
@@ -66,12 +67,12 @@ current folder.
 				}
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would merge "+strconv.Itoa(len(args))+" files", signedNote(signed))))
+				return done(cmd, pdfOut(outPath, signed, "would merge "+strconv.Itoa(len(args))+" files"))
 			}
 			if err := pdfx.Merge(context.Background(), args, outPath); err != nil {
 				return pdfErr("check the input PDFs", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+			return done(cmd, pdfOut(outPath, signed))
 		},
 	}
 	addWriteFlags(cmd)
@@ -120,7 +121,7 @@ func pdfSplit() *cobra.Command {
 
 func pdfCompress() *cobra.Command {
 	cmd := &cobra.Command{
-		Long:    "Write a smaller copy of a PDF, and say its size before and after.\n\n" + signedHelp,
+		Long:    "Write a smaller copy of a PDF, and say its size before and after. A copy of\na PDF that is small already can be larger: it is written all the same, and\nthe result says that it is larger.\n\n" + signedHelp,
 		Example: `  toolips document pdf compress scan.pdf --to small.pdf`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -139,12 +140,12 @@ func pdfCompress() *cobra.Command {
 				return err
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+				return done(cmd, pdfOut(outPath, signed))
 			}
 			if err := pdfx.Compress(context.Background(), args[0], outPath); err != nil {
 				return pdfErr("check the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, joinNotes(sizesNote(args[0], outPath), signedNote(signed))))
+			return done(cmd, pdfOut(outPath, signed, sizesNote(args[0], outPath)))
 		},
 	}
 	addWriteFlags(cmd)
@@ -152,14 +153,18 @@ func pdfCompress() *cobra.Command {
 }
 
 // sizesNote is "9198 bytes to 8040 bytes (87%)": the size of in, then of
-// out, or "" when either cannot be read.
+// out, and that out is larger when it is; "" when either cannot be read.
 func sizesNote(in, outPath string) string {
 	a, err1 := os.Stat(in)
 	b, err2 := os.Stat(outPath)
 	if err1 != nil || err2 != nil || a.Size() == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%d bytes to %d bytes (%d%%)", a.Size(), b.Size(), b.Size()*100/a.Size())
+	note := fmt.Sprintf("%d bytes to %d bytes (%d%%)", a.Size(), b.Size(), b.Size()*100/a.Size())
+	if b.Size() > a.Size() {
+		note += ", larger than the input"
+	}
+	return note
 }
 
 func pdfRotate() *cobra.Command {
@@ -186,12 +191,12 @@ func pdfRotate() *cobra.Command {
 				return err
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+				return done(cmd, pdfOut(outPath, signed))
 			}
 			if err := pdfx.Rotate(context.Background(), args[0], outPath, degrees, pageSel(pages)); err != nil {
 				return pdfErr("check the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+			return done(cmd, pdfOut(outPath, signed))
 		},
 	}
 	addDegrees(cmd, &degrees)
@@ -265,11 +270,11 @@ func refuseFilledDir(cmd *cobra.Command, dir string) error {
 // pdfErr turns an error of a PDF command into the error it answers with, by
 // what went wrong: a PDF that is too large, one that needs a password, what
 // classify knows (a file that cannot be read or written: inputs are the
-// files the command reads), or else a PDF that is not valid. For that it
-// keeps only the root cause of a pdfcpu error chain
-// ("optimize: prepare PDF context: read context: xref table: X" becomes "X")
-// so the message says what is wrong, not where pdfcpu was. A folder given as
-// an input never gets here: requirePDFFiles has refused it.
+// files the command reads), or else a PDF that is not valid. An input that
+// cannot be read as a PDF is said to be damaged, in place of what pdfcpu
+// stopped at ("EOF"). When every input reads well, the message is the root
+// cause of the error chain ("add watermarks: parse: X" becomes "X"). A folder
+// given as an input never gets here: requirePDFFiles has refused it.
 func pdfErr(hint string, err error, inputs ...string) *out.Error {
 	if errors.Is(err, pdfx.ErrPageArg) {
 		return out.Usage("%s", err.Error())
@@ -294,17 +299,41 @@ func pdfErr(hint string, err error, inputs ...string) *out.Error {
 	if e, ok := classify(err, inputs...); ok {
 		return e
 	}
+	// pdfcpu's message does not say which input it read.
+	for _, in := range inputs {
+		if !looksLikePDF(in) {
+			if st, err := os.Stat(in); err == nil && st.Size() == 0 {
+				return out.E(out.CodePDFInvalid, hint, "%s is empty, not a PDF", in)
+			}
+			return out.E(out.CodePDFInvalid, hint, "%s is not a PDF", in)
+		}
+	}
+	for _, in := range inputs {
+		if pdfx.Damaged(context.Background(), in) {
+			return pdfDamaged(in)
+		}
+	}
+	// An input that reads well, yet ends early in a part only this command
+	// reads.
+	if len(inputs) == 1 && (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) {
+		return pdfDamaged(inputs[0])
+	}
+	return out.E(out.CodePDFInvalid, hint, "%s", rootCause(err))
+}
+
+// pdfDamaged is the answer for a PDF whose content cannot be read.
+func pdfDamaged(in string) *out.Error {
+	return out.E(out.CodePDFInvalid, "get the whole file again, or save it again from the program that made it",
+		"%s is damaged, or not built as a PDF must be, so Toolips cannot read it", in)
+}
+
+// rootCause is the last part of an error chain of pdfcpu.
+func rootCause(err error) string {
 	msg := err.Error()
 	if i := strings.LastIndex(msg, ": "); i >= 0 {
 		msg = msg[i+2:]
 	}
-	// pdfcpu's message does not say which input it read.
-	for _, in := range inputs {
-		if !looksLikePDF(in) {
-			return out.E(out.CodePDFInvalid, hint, "%s is not a PDF (%s)", in, msg)
-		}
-	}
-	return out.E(out.CodePDFInvalid, hint, "%s", msg)
+	return msg
 }
 
 // looksLikePDF says whether the first KiB of path holds the %PDF- header,
@@ -447,7 +476,7 @@ appear in the process list or shell history.`
 				}
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
+				return done(cmd, pdfOut(outPath, signed, "would write "+outPath))
 			}
 			pw, err := readSecretLine(cmd, pwFile, "password", "check --password-file", 4096)
 			if err != nil {
@@ -459,7 +488,7 @@ appear in the process list or shell history.`
 				}
 				return pdfErr("check the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+			return done(cmd, pdfOut(outPath, signed))
 		},
 	}
 	cmd.Flags().StringVar(&pwFile, "password-file", "", flagDict["password-file"].usage)
@@ -506,12 +535,12 @@ func pdfPageCmd(suffix, doing, long, example string, fn func(context.Context, st
 				return err
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
+				return done(cmd, pdfOut(outPath, signed, "would write "+outPath))
 			}
 			if err := fn(context.Background(), args[0], outPath, pages); err != nil {
 				return pageErr(err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+			return done(cmd, pdfOut(outPath, signed))
 		},
 	}
 	addPages(cmd, &pages, "required")
@@ -566,12 +595,12 @@ prints "3 of 10". --number-position is bl, bc, br (bottom) or tl, tc, tr (top).
 				return err
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, joinNotes("would write "+outPath, signedNote(signed))))
+				return done(cmd, pdfOut(outPath, signed, "would write "+outPath))
 			}
 			if err := runPDFSteps(args[0], outPath, steps); err != nil {
 				return pdfErr("check the flags and the input PDF", err, args...)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, signedNote(signed)))
+			return done(cmd, pdfOut(outPath, signed))
 		},
 	}
 	cmd.Flags().SortFlags = false

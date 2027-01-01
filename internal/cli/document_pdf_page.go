@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -67,6 +68,21 @@ func signedNote(signed bool) string {
 		return "the PDF is signed: the signatures would be no longer valid"
 	}
 	return "the PDF is signed: its signatures are no longer valid"
+}
+
+// pdfOut is the files part of the result of a command that writes the PDF
+// outPath: its notes, a name that hides that it is a PDF, and the signed
+// input.
+func pdfOut(outPath string, signed bool, notes ...string) filesOut {
+	return newFilesOut([]string{outPath}, joinNotes(joinNotes(notes...), pdfNameNote(outPath), signedNote(signed)))
+}
+
+// pdfNameNote says that the output is a PDF when its name does not.
+func pdfNameNote(outPath string) string {
+	if strings.EqualFold(filepath.Ext(outPath), ".pdf") {
+		return ""
+	}
+	return "the output is a PDF, though its name does not end in .pdf"
 }
 
 // joinNotes joins the notes of a result that are not empty.
@@ -209,14 +225,11 @@ changed after signing.`, pdfx.Limits.Pages),
 			if g.dryRun {
 				notes = append(notes, "would write "+outPath)
 			}
-			if m.Signed {
-				notes = append(notes, signedNote(true))
-			}
 			if m.Unchanged {
 				notes = append(notes, "the pages are already in this order")
 			}
 			return done(cmd, pageMoveOut{
-				filesOut: newFilesOut([]string{outPath}, strings.Join(notes, "; ")),
+				filesOut: pdfOut(outPath, m.Signed, notes...),
 				Moved:    m.Moved, After: after, dry: g.dryRun,
 			})
 		},

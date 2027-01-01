@@ -70,6 +70,70 @@ func TestMarkdownMainContent(t *testing.T) {
 	}
 }
 
+// A whole document keeps what Markdown can say, and a class or title from
+// the page never ends the fence, the link or the cell it stands in.
+func TestMarkdownDocumentKeepsTheParts(t *testing.T) {
+	for name, tc := range map[string]struct{ in, want string }{
+		"language":                 {`<pre><code class="hljs language-c++">x</code></pre>`, "```c++\nx\n```\n"},
+		"language, lang-":          {`<pre><code class="lang-sh">x</code></pre>`, "```sh\nx\n```\n"},
+		"language on pre":          {`<pre class="language-go">x</pre>`, "```go\nx\n```\n"},
+		"other class":              {`<pre><code class="wide">x</code></pre>`, "```\nx\n```\n"},
+		"empty language":           {`<pre><code class="language-">x</code></pre>`, "```\nx\n```\n"},
+		"backtick in class":        {"<pre><code class=\"language-a```b\">x</code></pre>", "```\nx\n```\n"},
+		"line end in class":        {"<pre><code class=\"language-a&#10;```&#10;#\">x</code></pre>", "```a\nx\n```\n"},
+		"no-break space":           {`<pre><code class="language-a&nbsp;b">x</code></pre>`, "```\nx\n```\n"},
+		"markup in class":          {`<pre><code class="language-<img>">x</code></pre>`, "```\nx\n```\n"},
+		"align attribute":          {`<table><tr><th align="right">a</th><th style="color: red; text-align: center">b</th></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>`, "| a | b |  |\n| ---: | :---: | --- |\n| 1 | 2 | 3 |\n"},
+		"paragraphs in cell":       {`<table><tr><th>a</th></tr><tr><td><p>x</p><p>y</p></td></tr></table>`, "| a |\n| --- |\n| x y |\n"},
+		"code block in cell":       {`<table><tr><th>a</th></tr><tr><td><pre><code class="language-sh">x|y</code></pre></td></tr></table>`, "| a |\n| --- |\n| `x\\|y` |\n"},
+		"table in cell":            {`<table><tr><th>a</th></tr><tr><td><table><tr><td>x</td><td>y</td></tr></table></td></tr></table>`, "| a |\n| --- |\n| x y |\n"},
+		"check boxes":              {`<ul><li><input type="checkbox"> a</li><li><p><input type="checkbox" checked> b</p></li></ul>`, "- [ ] a\n- [x] b\n"},
+		"check box in text":        {`<ul><li>a <input type="checkbox"> b</li></ul>`, "- a b\n"},
+		"title":                    {`<a href="/x" title='a "b" <i> | &amp;#39;'>t</a>`, `[t](/x "a \"b\" \<i\> \| \&#39;")` + "\n"},
+		"backtick in title":        {"<a href=\"/x\" title=\"a`b\">t</a> <code>c</code>", "[t](/x \"a\\`b\") `c`\n"},
+		"link in a link":           {`<a href="/1" title="[x](/3)"><marquee>a <a href="/2" title="T">b</a></marquee></a>`, `[a b](/1 "\[x\](/3)")` + "\n"},
+		"table in a link":          {`<table><tr><td><a href="/1">a<table><tr><td><a href="/2">b</a></td></tr></table></a></td></tr></table>`, "| [ab](/1) |\n| --- |\n"},
+		"links in a row":           {`<a href="/1">a</a><a href="/2">b</a>`, "[a](/1) [b](/2)\n"},
+		"a div for each line":      {`<pre><div>[x](/y)</div><div>  b <b>c</b></div></pre>`, "```\n[x](/y)\n  b c\n```\n"},
+		"div and line end":         {"<pre><code><div>a\n</div><div><br></div><div>b</div>\n<div>c</div></code></pre>", "```\na\n\nb\nc\n```\n"},
+		"text before a div":        {`<pre>a<div>b</div>c<br>d</pre>`, "```\na\nb\nc\nd\n```\n"},
+		"link in code":             {`<pre>a <a href="/x">b</a></pre>`, "```\na b\n```\n"},
+		"divs in a cell":           {`<table><tr><td><pre><div>a</div><div>b</div></pre></td></tr></table>`, "| `a b` |\n| --- |\n"},
+		"return in a quote":        {`<blockquote><pre>a&#13;b&#13;&#10;c</pre></blockquote>`, "> ```\n> a\n> b\n> c\n> ```\n"},
+		"code spans in a row":      {`<code>a</code><code>b</code>`, "`a` `b`\n"},
+		"mark inside a line":       {`<p>a - b 1. c --- d</p>`, "a - b 1. c --- d\n"},
+		"marks in a cell":          {`<table><tr><td>- a</td><td>1. b</td></tr></table>`, "| - a | 1. b |\n| --- | --- |\n"},
+		"span ends in a backslash": {"<code>a\\</code><code>`</code> <code>[x](xx:y)</code>", "`a\\` `` ` `` `[x](xx:y)`\n"},
+		"empty part between spans": {`<code>a</code><b></b><code>b</code>`, "`a` `b`\n"},
+		"ticks as text, then code": {"<p>`<code>a</code></p>", "\\``a`\n"},
+		"! and a comment":          {`<p>a!<!-- c --><a href="/x">b</a></p>`, `a\![b](/x)` + "\n"},
+		"! and an empty part":      {`<p>a!<i></i><a href="/x">b</a></p>`, `a\![b](/x)` + "\n"},
+		"marks in an address":      {"<a href=\"/x?`\\\">t</a> <code>[x](xx:y)</code>", "[t](/x?%60%5C) `[x](xx:y)`\n"},
+		"entity in an address":     {`<a href="xx&amp;colon;y">t</a> <img src="/i?&amp;copy;">`, `[t](xx\&colon;y) ![](/i?\&copy;)` + "\n"},
+		"no text, relative":        {`<a href="script"></a>`, "[](script)\n"},
+		"no text, absolute":        {`<a href="https://e.example/a"></a>`, "<https://e.example/a>\n"},
+		"no text, with entity":     {`<a href="https://e.example/&amp;copy;"></a>`, `[](https://e.example/\&copy;)` + "\n"},
+		"link around blocks":       {`<p>see</p><a href="a.html" title="T"><h2>A</h2><div>b<br>c</div><ul><li>d</li></ul></a>`, "see\n\n## [A](a.html \"T\")\n\n[b c](a.html \"T\")\n\n- [d](a.html \"T\")\n"},
+		"link around no text":      {`<a href="a.html"><div></div></a>`, "[](a.html)\n"},
+		"struck through twice":     {`<p><del><s>a</s></del></p>`, "~~a~~\n"},
+		"rule in a list":           {`<ul><li><hr>a</li></ul>`, "- ***\n\n  a\n"},
+		"line break":               {`<p>a <br>b</p>`, "a  \nb\n"},
+	} {
+		doc, err := Parse([]byte(tc.in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := MarkdownDocument(doc); got != tc.want {
+			t.Errorf("%s: got %q, want %q", name, got, tc.want)
+		}
+	}
+	// The main text of a web page has no titles: they repeat the text.
+	doc, _ := Parse([]byte(`<main><a href="/x" title="T">t</a></main>`))
+	if got := Markdown(doc, mustURL(t, "https://site.test/")); got != "[t](https://site.test/x)\n" {
+		t.Errorf("web page: got %q, want no title", got)
+	}
+}
+
 func TestMarkdownStopsAtDepth(t *testing.T) {
 	// x/net/html refuses more than 512 open elements; the walk stops at
 	// maxDepth before that.
@@ -402,6 +466,7 @@ func FuzzMarkdown(f *testing.F) {
 	f.Add([]byte("<main><h1>x</h1><ul><li>a<ul><li>b</li></ul></li></ul><table><tr><td>1</td></tr></table></main>"))
 	f.Add([]byte("<pre>```</pre><a href='//h/(x)'>[y]</a><blockquote><blockquote>q</blockquote></blockquote>"))
 	f.Add([]byte("<html><body><nav>n</nav><p>t<br>u</p><img src=x alt=']('>"))
+	f.Add([]byte("<pre><code class='language-a`b'>x</code></pre><table><tr><td><pre>a|b</pre></td></tr></table><ul><li><input type=checkbox>c</li></ul>"))
 	base, _ := url.Parse("https://site.test/dir/")
 	f.Fuzz(func(t *testing.T, in []byte) {
 		doc, err := Parse(in)

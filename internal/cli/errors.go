@@ -38,7 +38,7 @@ func classify(err error, reads ...string) (*out.Error, bool) {
 	}
 	if slices.Contains(reads, path) {
 		if errors.Is(err, fs.ErrNotExist) {
-			return out.E(out.CodeInputNotFound, "check the file path", "%s: no such file", path), true
+			return notFound(path, "check the file path", "no such file"), true
 		}
 		return out.E(out.CodeReadFailed, "check that the file can be read", "cannot read %s: %s", path, cause), true
 	}

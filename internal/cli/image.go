@@ -645,7 +645,7 @@ is put in twice. To split a PDF again, use "toolips document pdf split".`,
 				return err
 			}
 			if g.dryRun {
-				return done(cmd, newFilesOut([]string{outPath}, ""))
+				return done(cmd, pdfOut(outPath, false))
 			}
 			if err := fromImage(cmd.Context(), args, outPath); err != nil {
 				if e, ok := classify(err, args...); ok {
@@ -656,7 +656,7 @@ is put in twice. To split a PDF again, use "toolips document pdf split".`,
 				}
 				return out.E(out.CodeImageInvalid, "check the input images", "%v", err)
 			}
-			return done(cmd, newFilesOut([]string{outPath}, ""))
+			return done(cmd, pdfOut(outPath, false))
 		},
 	}
 	addWriteFlags(cmd)

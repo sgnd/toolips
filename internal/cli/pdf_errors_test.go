@@ -310,7 +310,7 @@ func TestMergeNamesTheInputThatIsNotAPDF(t *testing.T) {
 	}
 	code, env := runFailure(t, []string{"document", "pdf", "merge", fivePages(t), fake, "--to", filepath.Join(dir, "z.pdf"), "-o", "json"})
 	e := errOf(env)
-	if msg, _ := e["message"].(string); code != out.ExitInvalid || e["code"] != "PDF_INVALID" || msg != fake+" is not a PDF (no header version available)" {
+	if msg, _ := e["message"].(string); code != out.ExitInvalid || e["code"] != "PDF_INVALID" || msg != fake+" is not a PDF" {
 		t.Errorf("exit %d, error %v", code, e)
 	}
 }
@@ -350,6 +350,95 @@ func TestDryRunOntoAnOutputThatExists(t *testing.T) {
 	}
 	code, env := runFailure(t, []string{"document", "pdf", "merge", fivePages(t), fivePages(t), "--to", to, "--dry-run", "-o", "json"})
 	if e := errOf(env); code != out.ExitExists || e["message"] != to+" already exists; a dry run stops here as the real run would" {
+		t.Errorf("exit %d, error %v", code, e)
+	}
+}
+
+// damagedPDFs are PDFs that end as a PDF should and cannot be read: one with
+// nothing in it, and one whose page content lost its stream, as a file cut
+// in the middle and closed again has.
+func damagedPDFs(t *testing.T) []string {
+	t.Helper()
+	return []string{
+		writeNamed(t, "empty.pdf", []byte("%PDF-1.7\n%%EOF\n")),
+		writeNamed(t, "no-stream.pdf", pdftest.Assemble([]string{
+			"<< /Type /Catalog /Pages 2 0 R >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>",
+			"<< /Length 5 >>",
+		}, "")),
+	}
+}
+
+// Every command says in plain words that a PDF is damaged and which one it
+// is, never the words of the PDF library, and names no flag that was not
+// given.
+func TestADamagedPDFIsSaidToBeDamaged(t *testing.T) {
+	good := fivePages(t)
+	dir := t.TempDir()
+	to := func(name string) string { return filepath.Join(dir, name+".pdf") }
+	for _, bad := range damagedPDFs(t) {
+		want := bad + " is damaged, or not built as a PDF must be, so Toolips cannot read it"
+		for _, args := range [][]string{
+			{"check", bad},
+			{"show", bad},
+			{"merge", good, bad, "--to", to("merge")},
+			{"compress", bad, "--to", to("compress")},
+			{"rotate", bad, "--to", to("rotate")},
+			{"split", bad, "--to-dir", filepath.Join(dir, "split")},
+			{"edit", bad, "--number", "--to", to("edit")},
+			{"resize", bad, "--paper", "A4", "--to", to("resize")},
+			{"strip", bad, "--to", to("strip")},
+			{"page", "list", bad},
+			{"page", "extract", bad, "--pages", "1", "--to", to("extract")},
+			{"image", "list", bad},
+			{"bookmark", "list", bad},
+			{"attachment", "list", bad},
+			{"form", "show", bad},
+		} {
+			code, env := runFailure(t, append(append([]string{"document", "pdf"}, args...), "-o", "json"))
+			e := errOf(env)
+			if code != out.ExitInvalid || e["code"] != "PDF_INVALID" || e["message"] != want {
+				t.Errorf("%v: exit %d, error %v; want PDF_INVALID, %q", args[:2], code, e, want)
+			}
+			if hint, _ := e["hint"].(string); strings.Contains(hint, "--strict") {
+				t.Errorf("%v: hint %q names --strict, which was not given", args[:2], hint)
+			}
+		}
+	}
+}
+
+// With --strict the check keeps the library's words after the plain ones,
+// and names --strict only for a file that passes without it.
+func TestStrictCheckSaysWhichRuleIsBroken(t *testing.T) {
+	unordered := writeNamed(t, "unordered.pdf", []byte(strings.Replace(string(pdftest.Sample()),
+		"/Names [(../escape.txt) 15 0 R (note.txt) 13 0 R]", "/Names [(note.txt) 13 0 R (../escape.txt) 15 0 R]", 1)))
+	if code, env := runFailure(t, []string{"document", "pdf", "check", unordered, "-o", "json"}); code != 0 {
+		t.Fatalf("without --strict: exit %d, %v", code, errOf(env))
+	}
+	code, env := runFailure(t, []string{"document", "pdf", "check", unordered, "--strict", "-o", "json"})
+	e := errOf(env)
+	msg, _ := e["message"].(string)
+	hint, _ := e["hint"].(string)
+	if code != out.ExitInvalid || e["code"] != "PDF_INVALID" || !strings.HasPrefix(msg, unordered+" does not follow the PDF specification: ") ||
+		!strings.Contains(msg, "lexical order") || !strings.Contains(hint, "without --strict") {
+		t.Errorf("exit %d, error %v", code, e)
+	}
+	bad := damagedPDFs(t)[1]
+	code, env = runFailure(t, []string{"document", "pdf", "check", bad, "--strict", "-o", "json"})
+	e = errOf(env)
+	msg, _ = e["message"].(string)
+	hint, _ = e["hint"].(string)
+	if code != out.ExitInvalid || !strings.HasPrefix(msg, bad+" is damaged") || !strings.HasSuffix(msg, ")") || strings.Contains(hint, "--strict") {
+		t.Errorf("damaged: exit %d, error %v", code, e)
+	}
+}
+
+// An empty file, as a failed download leaves, is said to be empty.
+func TestAnEmptyFileIsNotAPDF(t *testing.T) {
+	empty := writeNamed(t, "empty.pdf", nil)
+	code, env := runFailure(t, []string{"document", "pdf", "show", empty, "-o", "json"})
+	if e := errOf(env); code != out.ExitInvalid || e["code"] != "PDF_INVALID" || e["message"] != empty+" is empty, not a PDF" {
 		t.Errorf("exit %d, error %v", code, e)
 	}
 }

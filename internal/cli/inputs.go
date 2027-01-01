@@ -74,7 +74,7 @@ func expandInputs(args []string, keep func(string) bool, kind, hint string) []in
 		}
 		st, err := os.Stat(arg)
 		if err != nil {
-			missing(arg, "%s: no such file", arg)
+			ins = append(ins, input{path: arg, err: notFound(arg, hint, "no such file")})
 			continue
 		}
 		if !st.IsDir() {

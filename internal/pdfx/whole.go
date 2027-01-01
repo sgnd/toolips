@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
@@ -64,4 +65,12 @@ func Readable(ctx context.Context, inFile string) (err error) {
 	defer f.Close()
 	_, err = api.ReadAndValidate(ctx, f, conf())
 	return err
+}
+
+// Damaged says whether inFile fails Readable by what it holds: not because
+// it is locked, over the limits, or a file that cannot be opened or read.
+func Damaged(ctx context.Context, inFile string) bool {
+	err := Readable(ctx, inFile)
+	var pe *fs.PathError
+	return err != nil && !IsLocked(err) && !IsTooLarge(err) && !errors.As(err, &pe)
 }
